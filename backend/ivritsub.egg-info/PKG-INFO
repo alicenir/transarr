@@ -1,0 +1,19 @@
+Metadata-Version: 2.4
+Name: ivritsub
+Version: 0.1.0
+Summary: Self-hosted Hebrew RTL subtitle translation service
+Requires-Python: >=3.12
+Requires-Dist: fastapi>=0.115
+Requires-Dist: uvicorn[standard]>=0.30
+Requires-Dist: sqlalchemy[asyncio]>=2.0.30
+Requires-Dist: aiosqlite>=0.20
+Requires-Dist: pydantic>=2.7
+Requires-Dist: pydantic-settings>=2.3
+Requires-Dist: pysubs2>=1.7
+Requires-Dist: lingua-language-detector>=2.0
+Requires-Dist: httpx>=0.27
+Requires-Dist: cryptography>=42
+Requires-Dist: python-multipart>=0.0.9
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"
+Requires-Dist: pytest-asyncio>=0.23; extra == "dev"

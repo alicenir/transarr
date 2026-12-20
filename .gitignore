@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+node_modules/
+frontend/dist/
+backend/app/static/
+config/
+media/
+.env
+*.db
+*.db-wal
+*.db-shm
+docker-compose.override.yml

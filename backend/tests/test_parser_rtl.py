@@ -1,0 +1,186 @@
+from pathlib import Path
+
+import pysubs2
+import pytest
+
+from app.services import parser as P
+from app.services import rtl_formatter as R
+
+
+# ------------------------------------------------------------------ parsing
+def test_parse_srt_preserves_timing_tags_and_sdh(fixtures_dir: Path):
+    sub = P.parse_subtitle_file(fixtures_dir / "mixed.en.srt")
+    assert len(sub.cues) == 11
+    c1 = sub.cues[0]
+    assert (c1.start_ms, c1.end_ms) == (1000, 3500)
+    assert c1.text == "<i>Previously on the show...</i>"
+    assert sub.cues[1].is_pure_sdh and sub.cues[1].is_sdh
+    assert sub.cues[2].is_sdh and not sub.cues[2].is_pure_sdh  # SPEAKER: prefix + dialogue
+    assert sub.cues[2].text == "JOHN: We need to leave right now,\nbefore they find us."
+    assert sub.cues[9].text.startswith("<b>This is the final warning</b>")
+    assert [c.index for c in sub.cues] == list(range(1, 12))
+
+
+def test_parse_ass_keeps_positioning_prefix_and_skips_comments(fixtures_dir: Path):
+    sub = P.parse_subtitle_file(fixtures_dir / "styled.ass")
+    assert len(sub.cues) == 2
+    sign, dlg = sub.cues
+    assert sign.prefix == r"{\an8\pos(960,100)}"
+    assert sign.text == "Welcome to Springfield"
+    assert sign.style == "Sign"
+    assert dlg.text == "<i>I can't believe</i> it's really you.\nHow have you been?"
+
+
+def test_parse_vtt(fixtures_dir: Path):
+    sub = P.parse_subtitle_file(fixtures_dir / "simple.vtt")
+    assert [c.text for c in sub.cues] == ["Hello there, my old friend.", "<i>Is anyone home?</i>"]
+    assert sub.cues[1].start_ms == 3500
+
+
+def test_markup_roundtrip():
+    ass = r"{\i1}Hi{\i0} there\N{\b1}bold{\b0}"
+    markup, prefix = P.ass_to_markup(ass)
+    assert markup == "<i>Hi</i> there\n<b>bold</b>" and prefix == ""
+    assert P.markup_to_ass(markup) == ass
+
+
+def test_balance_tags():
+    assert P.balance_tags("<i>open") == "<i>open</i>"
+    assert P.balance_tags("stray</b> text") == "stray text"
+    assert P.balance_tags("<i></i>x") == "x"
+
+
+# ------------------------------------------------------------------ SDH
+@pytest.mark.parametrize(
+    "text,pure",
+    [("[DOOR SLAMS]", True), ("(sighs)", True), ("MAN: (shouting) Hey!", False), ("<i>[music]</i>", True)],
+)
+def test_sdh_detection(text, pure):
+    assert P.has_sdh(text)
+    assert P.is_pure_sdh(text) is pure
+
+
+def test_time_is_not_speaker():
+    assert not P.has_sdh("Meet me at 10:30 tomorrow")
+
+
+def test_strip_sdh():
+    assert P.strip_sdh("JOHN: We go now.") == "We go now."
+    assert P.strip_sdh("(sighs) Fine.") == "Fine."
+    assert P.strip_sdh("- [gasps]\n- MARY: Run!") == "- Run!"
+
+
+def test_sdh_modes(fixtures_dir: Path):
+    cues = P.parse_subtitle_file(fixtures_dir / "mixed.en.srt").cues
+    assert len(P.apply_sdh_mode(cues, "translate")) == 11
+    skipped = P.apply_sdh_mode(cues, "skip")
+    assert len(skipped) == 10 and all(not c.is_pure_sdh for c in skipped)
+    stripped = P.apply_sdh_mode(cues, "strip_tags")
+    assert len(stripped) == 10
+    assert stripped[1].text.startswith("We need to leave")
+    assert any(c.text.startswith("Fine.") for c in stripped)
+
+
+def test_passthrough_detection():
+    assert not P.needs_translation("♪")
+    assert not P.needs_translation("...")
+    assert P.needs_translation("♪ la la ♪")
+
+
+# ------------------------------------------------------------------ paths & langs
+@pytest.mark.parametrize("code", ["he", "heb", "iw", "he-IL", "HE_il"])
+def test_hebrew_codes_normalize(code):
+    assert P.normalize_lang(code) == "he"
+
+
+def test_derive_output_path():
+    assert P.derive_output_path("/m/Movie.2020.en.forced.srt").name == "Movie.2020.he.srt"
+    assert P.derive_output_path("/m/Movie.2020.mkv").name == "Movie.2020.he.srt"
+    assert P.derive_output_path("/m/Show.S01E01.eng.ass", "ass_rtl").name == "Show.S01E01.he.ass"
+    assert P.derive_output_path("/m/Up.srt").name == "Up.he.srt"
+
+
+# ------------------------------------------------------------------ wrapping
+def test_short_line_stays_single():
+    assert R.smart_wrap("שלום עולם") == "שלום עולם"
+
+
+def test_wrap_two_lines_max_42_no_orphan():
+    text = "אני לא מאמין שזה באמת אתה אחרי כל השנים האלה שעברו עלינו"
+    out = R.smart_wrap(text, 42, 2)
+    lines = out.split("\n")
+    assert len(lines) == 2
+    assert all(len(ln) <= 42 for ln in lines)
+    assert not R.has_orphan_tail(out)
+
+
+def test_wrap_avoids_single_word_tail():
+    # naive greedy fill would leave "סוף" alone on line 2
+    text = "א" * 20 + " " + "ב" * 20 + " סוף"
+    out = R.smart_wrap(text, 42, 2)
+    assert not R.has_orphan_tail(out)
+
+
+def test_dialogue_lines_preserved():
+    text = "- אתה בא איתי?\n- אני לא יכול, לא הלילה."
+    assert R.smart_wrap(text) == text
+
+
+def test_wrap_ignores_tags_in_length():
+    text = "<i>" + "מילה " * 8 + "</i>"
+    assert "\n" not in R.smart_wrap(text.strip(), 42, 2)
+
+
+def test_wrap_strips_existing_bidi():
+    assert R.smart_wrap("\u200fשלום") == "שלום"
+
+
+# ------------------------------------------------------------------ bidi
+def test_rtl_marks_isolates_latin_and_numbers():
+    out = R.add_rtl_marks("פגוש אותי ב-10:30 בכביש Route 66.")
+    assert out.startswith(R.RLM)
+    assert f"{R.LRI}10:30{R.PDI}" in out
+    assert f"{R.LRI}Route 66{R.PDI}" in out
+    assert out.endswith(".")  # trailing punctuation stays outside the isolate
+
+
+def test_rtl_marks_per_line_and_tags_untouched():
+    out = R.add_rtl_marks("<i>שורה S01E02</i>\nשורה שנייה")
+    lines = out.split("\n")
+    assert all(ln.startswith(R.RLM) for ln in lines)
+    assert "<i>" in lines[0] and "</i>" in lines[0]
+    assert f"{R.LRI}S01E02{R.PDI}" in lines[0]
+
+
+def test_clean_profile_has_no_controls():
+    out = R.format_text("שלום Bob, מה קורה?", "clean_utf8")
+    assert R.RLM not in out and R.LRI not in out
+
+
+# ------------------------------------------------------------------ serialisation
+def test_write_srt_with_bom_roundtrips():
+    cues = [R.OutCue(1000, 2500, "<i>שלום</i>"), R.OutCue(3000, 4000, "שורה\nשנייה")]
+    srt = R.write_srt(cues, bom=True)
+    assert srt.startswith("\ufeff1\n00:00:01,000 --> 00:00:02,500\n<i>שלום</i>\n")
+    back = P.parse_subtitle_text(srt, "srt")
+    assert [c.text for c in back.cues] == ["<i>שלום</i>", "שורה\nשנייה"]
+    assert back.cues[0].start_ms == 1000
+
+
+def test_write_ass_rtl_keeps_styles_and_prefix(fixtures_dir: Path):
+    src = P.parse_subtitle_file(fixtures_dir / "styled.ass")
+    out_cues = [
+        R.OutCue(c.start_ms, c.end_ms, R.format_text("ברוכים הבאים", "ass_rtl"), c.prefix, c.style) for c in src.cues
+    ]
+    ass = R.write_ass_rtl(out_cues, src.source)
+    parsed = pysubs2.SSAFile.from_string(ass)
+    assert parsed.styles["Sign"].encoding == 177
+    assert parsed.events[0].text.startswith(r"{\an8\pos(960,100)}" + R.RLM)
+    assert parsed.events[0].style == "Sign"
+
+
+def test_write_ass_rtl_from_srt_sets_hebrew_defaults():
+    ass = R.write_ass_rtl([R.OutCue(0, 1000, R.RLM + "שלום")])
+    parsed = pysubs2.SSAFile.from_string(ass)
+    assert parsed.styles["Default"].encoding == 177
+    assert parsed.styles["Default"].alignment == pysubs2.Alignment.BOTTOM_CENTER

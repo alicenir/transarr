@@ -1,0 +1,28 @@
+services:
+  ivritsub:
+    build: .
+    image: ivritsub:latest
+    container_name: ivritsub
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      - TZ=${TZ:-Asia/Jerusalem}
+      - IVRISUB_SECRET_KEY=${IVRISUB_SECRET_KEY:-}
+      - IVRISUB_BATCH_SIZE=${IVRISUB_BATCH_SIZE:-25}
+      - IVRISUB_SDH_MODE=${IVRISUB_SDH_MODE:-translate}
+      - IVRISUB_DEFAULT_PROFILE=${IVRISUB_DEFAULT_PROFILE:-rtl_marks}
+      - IVRISUB_WRITE_BOM=${IVRISUB_WRITE_BOM:-false}
+      - IVRISUB_WORKER_CONCURRENCY=${IVRISUB_WORKER_CONCURRENCY:-2}
+      - IVRISUB_WATCH_PATHS=${IVRISUB_WATCH_PATHS:-}
+      - IVRISUB_WATCH_INTERVAL_SECONDS=${IVRISUB_WATCH_INTERVAL_SECONDS:-300}
+      - IVRISUB_LOG_LEVEL=${IVRISUB_LOG_LEVEL:-INFO}
+    volumes:
+      - ${CONFIG_PATH:-./config}:/config
+      - ${MEDIA_PATH:-./media}:/media
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8787/api/health', timeout=5).status == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s

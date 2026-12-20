@@ -12,3 +12,4 @@ media/
 *.db-wal
 *.db-shm
 docker-compose.override.yml
+*.egg-info/

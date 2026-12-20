@@ -94,10 +94,51 @@ def test_hebrew_codes_normalize(code):
 
 
 def test_derive_output_path():
-    assert P.derive_output_path("/m/Movie.2020.en.forced.srt").name == "Movie.2020.he.srt"
-    assert P.derive_output_path("/m/Movie.2020.mkv").name == "Movie.2020.he.srt"
-    assert P.derive_output_path("/m/Show.S01E01.eng.ass", "ass_rtl").name == "Show.S01E01.he.ass"
-    assert P.derive_output_path("/m/Up.srt").name == "Up.he.srt"
+    assert P.derive_output_path("/m/Movie.2020.en.forced.srt", "he").name == "Movie.2020.he.srt"
+    assert P.derive_output_path("/m/Movie.2020.mkv", "he").name == "Movie.2020.he.srt"
+    assert P.derive_output_path("/m/Show.S01E01.eng.ass", "he", ext=".ass").name == "Show.S01E01.he.ass"
+    assert P.derive_output_path("/m/Up.srt", "ar").name == "Up.ar.srt"
+    assert P.derive_output_path("/m/Up.mkv", "es", tag="transarr").name == "Up.es.transarr.srt"
+    # source sidecar named after the video: output is named after the video
+    assert P.derive_output_path("/m/Up.en.sdh.srt", "he", video_path="/m/Up.mkv").name == "Up.he.srt"
+
+
+@pytest.mark.parametrize(
+    "name,lang,caption,tags",
+    [
+        ("Movie.en.srt", "en", "none", []),
+        ("Movie.eng.sdh.srt", "en", "sdh", []),
+        ("Movie.en.hi.srt", "en", "sdh", []),
+        ("Movie.hi.srt", "hi", "none", []),
+        ("Movie.pt-BR.forced.srt", "pt-br", "forced", []),
+        ("Movie.he.transarr.srt", "he", "none", ["transarr"]),
+        ("Movie.srt", None, "none", []),
+        ("Movie.English.srt", "en", "none", []),
+    ],
+)
+def test_parse_sidecar_name(name, lang, caption, tags):
+    n = P.parse_sidecar_name(f"/m/{name}", "Movie")
+    assert (n.lang, n.caption, n.tags) == (lang, caption, tags)
+
+
+def test_cp1255_hebrew_is_decoded():
+    raw = "1\n00:00:01,000 --> 00:00:02,000\nשלום עולם, מה שלומך?\n".encode("cp1255")
+    assert "שלום עולם" in P.decode_subtitle_bytes(raw)
+
+
+def test_cp1251_cyrillic_is_decoded():
+    raw = "1\n00:00:01,000 --> 00:00:02,000\nПривет, как дела?\n".encode("cp1251")
+    assert "Привет" in P.decode_subtitle_bytes(raw)
+
+
+def test_valid_sub_checks_script(tmp_path):
+    fake = tmp_path / "Movie.he.srt"
+    fake.write_text("1\n00:00:01,000 --> 00:00:02,000\nThis is actually English text\n", encoding="utf-8")
+    real = tmp_path / "Movie2.he.srt"
+    real.write_text("1\n00:00:01,000 --> 00:00:02,000\nזה באמת עברית\n", encoding="utf-8")
+    assert not P.is_valid_sub_for(fake, "he")
+    assert P.is_valid_sub_for(real, "he")
+    assert P.is_valid_sub_for(fake, "es")  # Latin targets: can't tell by script
 
 
 # ------------------------------------------------------------------ wrapping
@@ -153,8 +194,17 @@ def test_rtl_marks_per_line_and_tags_untouched():
 
 
 def test_clean_profile_has_no_controls():
-    out = R.format_text("שלום Bob, מה קורה?", "clean_utf8")
+    out = R.format_text("שלום Bob, מה קורה?", "he", rtl_marks=False)
     assert R.RLM not in out and R.LRI not in out
+
+
+def test_ltr_target_never_gets_bidi_marks():
+    out = R.format_text("Hola Bob, ¿qué tal?", "es", rtl_marks=True)
+    assert R.RLM not in out and R.LRI not in out
+
+
+def test_arabic_target_gets_rtl_marks():
+    assert R.format_text("مرحبا Bob", "ar").startswith(R.RLM)
 
 
 # ------------------------------------------------------------------ serialisation
@@ -170,17 +220,22 @@ def test_write_srt_with_bom_roundtrips():
 def test_write_ass_rtl_keeps_styles_and_prefix(fixtures_dir: Path):
     src = P.parse_subtitle_file(fixtures_dir / "styled.ass")
     out_cues = [
-        R.OutCue(c.start_ms, c.end_ms, R.format_text("ברוכים הבאים", "ass_rtl"), c.prefix, c.style) for c in src.cues
+        R.OutCue(c.start_ms, c.end_ms, R.format_text("ברוכים הבאים", "he"), c.prefix, c.style) for c in src.cues
     ]
-    ass = R.write_ass_rtl(out_cues, src.source)
+    ass = R.write_ass(out_cues, "he", src.source)
     parsed = pysubs2.SSAFile.from_string(ass)
     assert parsed.styles["Sign"].encoding == 177
     assert parsed.events[0].text.startswith(r"{\an8\pos(960,100)}" + R.RLM)
     assert parsed.events[0].style == "Sign"
 
 
+def test_write_ass_cyrillic_charset():
+    ass = R.write_ass([R.OutCue(0, 1000, "Привет")], "ru")
+    assert pysubs2.SSAFile.from_string(ass).styles["Default"].encoding == 204
+
+
 def test_write_ass_rtl_from_srt_sets_hebrew_defaults():
-    ass = R.write_ass_rtl([R.OutCue(0, 1000, R.RLM + "שלום")])
+    ass = R.write_ass([R.OutCue(0, 1000, R.RLM + "שלום")], "he")
     parsed = pysubs2.SSAFile.from_string(ass)
     assert parsed.styles["Default"].encoding == 177
     assert parsed.styles["Default"].alignment == pysubs2.Alignment.BOTTOM_CENTER

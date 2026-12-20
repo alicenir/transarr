@@ -1,0 +1,182 @@
+"""Background tasks on cron schedules (from settings), with persisted state and run-now.
+
+Tasks run in their own asyncio tasks, so a long library sync never blocks the translation workers.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from croniter import croniter
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from ..config import get_settings, redact
+from ..models import AuthSession, TaskState, TranslationCache, TranslationRequest
+from ..settings_store import SettingsStore
+from .events import bus
+
+log = logging.getLogger(__name__)
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+@dataclass
+class TaskDef:
+    name: str
+    title: str
+    func: Callable[[], Awaitable[str]]  # returns a one-line result message
+    schedule_key: str | None = None  # settings key holding the cron expression
+    fixed_schedule: str | None = None
+    enabled: Callable[[], bool] = lambda: True
+
+
+class TaskRunner:
+    def __init__(self, sessionmaker: async_sessionmaker[AsyncSession], store: SettingsStore):
+        self.sessionmaker = sessionmaker
+        self.store = store
+        self.tasks: dict[str, TaskDef] = {}
+        self._running: dict[str, asyncio.Task] = {}
+        self._loop_task: asyncio.Task | None = None
+        self._next: dict[str, datetime] = {}
+        self._wake = asyncio.Event()
+
+    def register(self, task: TaskDef) -> None:
+        self.tasks[task.name] = task
+
+    # ------------------------------------------------------------------ schedule
+    def schedule_of(self, t: TaskDef) -> str | None:
+        return self.store[t.schedule_key] if t.schedule_key else t.fixed_schedule
+
+    def _compute_next(self) -> None:
+        tz = datetime.now().astimezone().tzinfo
+        now = datetime.now(tz)
+        self._next = {}
+        for t in self.tasks.values():
+            expr = self.schedule_of(t)
+            if expr and t.enabled():
+                self._next[t.name] = croniter(expr, now).get_next(datetime).astimezone(timezone.utc)
+
+    async def on_settings_change(self, changed: set[str]) -> None:
+        keys = {t.schedule_key for t in self.tasks.values() if t.schedule_key} | {"automation_enabled"}
+        if changed & keys:
+            self._compute_next()
+            self._wake.set()
+
+    async def _loop(self) -> None:
+        self._compute_next()
+        while True:
+            now = utcnow()
+            due = [n for n, at in self._next.items() if at <= now]
+            for name in due:
+                self.run_now(name, trigger="schedule")
+            if due:
+                self._compute_next()
+            upcoming = min(self._next.values(), default=now + timedelta(minutes=5))
+            delay = max(1.0, min(300.0, (upcoming - utcnow()).total_seconds()))
+            self._wake.clear()
+            try:
+                await asyncio.wait_for(self._wake.wait(), timeout=delay)
+            except asyncio.TimeoutError:
+                pass
+
+    def start(self) -> None:
+        if self._loop_task is None:
+            self._loop_task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        tasks = [t for t in [self._loop_task, *self._running.values()] if t]
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._loop_task = None
+        self._running.clear()
+
+    # ------------------------------------------------------------------ running
+    def is_running(self, name: str) -> bool:
+        return name in self._running
+
+    def run_now(self, name: str, trigger: str = "manual") -> bool:
+        if name not in self.tasks:
+            raise KeyError(name)
+        if name in self._running:
+            return False
+        task = asyncio.create_task(self._run(self.tasks[name], trigger))
+        self._running[name] = task
+        task.add_done_callback(lambda _t, n=name: self._running.pop(n, None))
+        return True
+
+    async def _run(self, t: TaskDef, trigger: str) -> None:
+        t0 = time.monotonic()
+        bus.publish("task.state", {"name": t.name, "status": "running", "message": f"started ({trigger})"})
+        status, message = "ok", ""
+        try:
+            message = await t.func()
+        except asyncio.CancelledError:
+            status, message = "cancelled", "stopped"
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.exception("task %s failed", t.name)
+            status, message = "error", redact(str(e))[:500]
+        finally:
+            ms = int((time.monotonic() - t0) * 1000)
+            try:
+                async with self.sessionmaker() as session:
+                    st = await session.get(TaskState, t.name) or TaskState(name=t.name)
+                    session.add(st)
+                    st.last_run_at, st.last_status, st.last_message, st.last_duration_ms = utcnow(), status, message, ms
+                    await session.commit()
+            except Exception:  # noqa: BLE001
+                log.exception("could not persist task state for %s", t.name)
+            log.info("task %s: %s (%s, %d ms)", t.name, message, status, ms)
+            bus.publish(
+                "task.state",
+                {"name": t.name, "status": status, "message": message, "last_run_at": utcnow().isoformat()},
+            )
+
+    async def describe(self) -> list[dict]:
+        async with self.sessionmaker() as session:
+            states = {s.name: s for s in (await session.execute(select(TaskState))).scalars()}
+        out = []
+        for t in self.tasks.values():
+            st = states.get(t.name)
+            nxt = self._next.get(t.name)
+            out.append(
+                {
+                    "name": t.name,
+                    "title": t.title,
+                    "schedule": self.schedule_of(t),
+                    "schedule_key": t.schedule_key,
+                    "enabled": t.enabled(),
+                    "running": self.is_running(t.name),
+                    "next_run_at": nxt.isoformat() if nxt else None,
+                    "last_run_at": st.last_run_at.isoformat() if st and st.last_run_at else None,
+                    "last_status": st.last_status if st else None,
+                    "last_message": st.last_message if st else None,
+                    "last_duration_ms": st.last_duration_ms if st else None,
+                }
+            )
+        return out
+
+
+async def cleanup(sessionmaker: async_sessionmaker[AsyncSession]) -> str:
+    """Drop finished requests older than history_days, cache entries older than a year, expired sessions."""
+    days = get_settings().history_days
+    cutoff = utcnow() - timedelta(days=days)
+    async with sessionmaker() as session:
+        r1 = await session.execute(
+            delete(TranslationRequest).where(
+                TranslationRequest.status.in_(("completed", "cancelled", "failed")),
+                TranslationRequest.completed_at < cutoff,
+            )
+        )
+        r2 = await session.execute(delete(TranslationCache).where(TranslationCache.created_at < utcnow() - timedelta(days=365)))
+        r3 = await session.execute(delete(AuthSession).where(AuthSession.expires_at < utcnow()))
+        await session.commit()
+    return f"removed {r1.rowcount} old requests, {r2.rowcount} cache entries, {r3.rowcount} sessions"

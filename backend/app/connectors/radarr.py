@@ -1,49 +1,54 @@
 """Radarr v3 connector."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from datetime import datetime
 
-from .base import ArrClient, lang_names_to_codes
+from .base import ArrClient, parse_arr_date, poster_of
 
 
 @dataclass
-class ArrMediaItem:
-    """Normalised movie/episode as reported by Radarr/Sonarr (paths NOT yet remapped)."""
-
-    media_type: str  # movie|episode
-    arr_item_id: int
+class RadarrMovie:
+    radarr_id: int
     title: str
+    sort_title: str
+    year: int | None
+    tmdb_id: int | None
+    imdb_id: str | None
     monitored: bool
-    has_file: bool
-    file_path: str | None
-    external_id: str | None  # tmdb:123 | tvdb:456 (series id for episodes -> glossary lookup)
-    audio_langs: list[str] = field(default_factory=list)
-    embedded_sub_langs: list[str] = field(default_factory=list)
-    series_id: int | None = None
+    poster_url: str | None
+    added_at: datetime | None
+    file_path: str | None  # as Radarr reports it (not mapped)
+    file_added_at: datetime | None
 
 
 class RadarrClient(ArrClient):
     @staticmethod
-    def to_item(m: dict) -> ArrMediaItem:
+    def to_movie(m: dict) -> RadarrMovie:
         mf = m.get("movieFile") or {}
-        mi = mf.get("mediaInfo") or {}
-        year = m.get("year")
-        title = f"{m.get('title', '?')} ({year})" if year else m.get("title", "?")
-        tmdb = m.get("tmdbId")
-        return ArrMediaItem(
-            media_type="movie",
-            arr_item_id=int(m["id"]),
-            title=title,
+        path = mf.get("path") if m.get("hasFile") else None
+        return RadarrMovie(
+            radarr_id=int(m["id"]),
+            title=m.get("title") or "?",
+            sort_title=(m.get("sortTitle") or m.get("title") or "").lower(),
+            year=m.get("year") or None,
+            tmdb_id=m.get("tmdbId") or None,
+            imdb_id=m.get("imdbId") or None,
             monitored=bool(m.get("monitored", True)),
-            has_file=bool(m.get("hasFile")) and bool(mf.get("path")),
-            file_path=mf.get("path"),
-            external_id=f"tmdb:{tmdb}" if tmdb else None,
-            audio_langs=lang_names_to_codes(mi.get("audioLanguages")),
-            embedded_sub_langs=lang_names_to_codes(mi.get("subtitles")),
+            poster_url=poster_of(m.get("images")),
+            added_at=parse_arr_date(m.get("added")),
+            file_path=path,
+            file_added_at=parse_arr_date(mf.get("dateAdded")),
         )
 
-    async def movies(self) -> list[ArrMediaItem]:
-        return [self.to_item(m) for m in (await self.get("/movie") or [])]
+    async def movies(self) -> list[RadarrMovie]:
+        return [self.to_movie(m) for m in (await self.get("/movie") or [])]
 
-    async def movie(self, movie_id: int) -> ArrMediaItem:
-        return self.to_item(await self.get(f"/movie/{movie_id}"))
+    async def movie(self, movie_id: int) -> RadarrMovie:
+        return self.to_movie(await self.get(f"/movie/{movie_id}"))
+
+    async def root_folders(self) -> list[str]:
+        return [r["path"] for r in (await self.get("/rootfolder") or []) if r.get("path")]
+
+    async def rescan(self, movie_id: int) -> None:
+        await self.request("POST", "/command", json={"name": "RescanMovie", "movieId": movie_id})

@@ -1,30 +1,33 @@
 """Service container + FastAPI dependencies (kept apart from main.py to avoid import cycles)."""
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
-from fastapi import HTTPException, Request
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import Depends, HTTPException, Request, WebSocket
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from .config import get_settings
-from .services.eligibility import EligibilityService
-from .services.glossary import find_by_external_id
+from .services import auth
+from .services.automation import Automation
+from .services.library import LibraryService
 from .services.router import AdapterRegistry
-from .services.scheduler import SyncScheduler
-from .services.watcher import FolderWatcher
-from .services.worker import JobQueue, TranslationPipeline, create_job
+from .services.tasks import TaskRunner
+from .services.translator import Translator
+from .settings_store import SettingsStore
 
 
 @dataclass
 class Services:
+    sessionmaker: async_sessionmaker[AsyncSession]
+    store: SettingsStore
     registry: AdapterRegistry
-    pipeline: TranslationPipeline
-    queue: JobQueue
-    eligibility: EligibilityService
-    scheduler: SyncScheduler
-    watcher: FolderWatcher | None
+    library: LibraryService
+    translator: Translator
+    automation: Automation
+    tasks: TaskRunner
     http: httpx.AsyncClient | None = None
 
 
@@ -32,14 +35,52 @@ def get_services(request: Request) -> Services:
     return request.app.state.services
 
 
+async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
+    async with request.app.state.services.sessionmaker() as session:
+        yield session
+
+
+# ---------------------------------------------------------------------------- auth
+def _provided_key(headers, query) -> str | None:  # noqa: ANN001
+    return headers.get("x-api-key") or query.get("apikey") or query.get("api_key")
+
+
+async def _authorised(services: Services, headers, query, cookies) -> bool:  # noqa: ANN001
+    if not services.store["auth_enabled"]:
+        return True
+    if auth.api_key_ok(_provided_key(headers, query), services.store["api_key"]):
+        return True
+    async with services.sessionmaker() as session:
+        return await auth.user_for_token(session, cookies.get(auth.SESSION_COOKIE)) is not None
+
+
+async def require_auth(request: Request) -> None:
+    services = get_services(request)
+    if not await _authorised(services, request.headers, request.query_params, request.cookies):
+        raise HTTPException(401, "authentication required")
+
+
+async def require_api_key_or_auth(request: Request) -> None:
+    """Webhooks: always need the API key once auth is on; also accepted while auth is off if sent."""
+    await require_auth(request)
+
+
+async def ws_authorised(ws: WebSocket) -> bool:
+    services: Services = ws.app.state.services
+    return await _authorised(services, ws.headers, ws.query_params, ws.cookies)
+
+
+Authed = Depends(require_auth)
+
+
+# ---------------------------------------------------------------------------- paths
 def allowed_roots() -> list[Path]:
     s = get_settings()
-    roots = [s.media_dir, s.config_dir / "uploads", *s.watch_path_list]
-    return [r.resolve() for r in roots]
+    return [s.media_dir.resolve(), (s.config_dir / "uploads").resolve()]
 
 
 def ensure_path_allowed(path: str) -> Path:
-    """Only files under /media, watch paths or /config/uploads may be read or written via the API."""
+    """Only files under the media folder (or /config/uploads) may be read or written via the API."""
     from .connectors.probe import split_embedded_ref
 
     video, _ = split_embedded_ref(path)
@@ -47,22 +88,4 @@ def ensure_path_allowed(path: str) -> Path:
     for root in allowed_roots():
         if p == root or root in p.parents:
             return p
-    raise HTTPException(403, f"path outside allowed roots ({', '.join(str(r) for r in allowed_roots())})")
-
-
-def make_enqueue(queue: JobQueue):  # noqa: ANN201
-    """create_and_enqueue callback used by eligibility sync and the folder watcher."""
-
-    async def create_and_enqueue(session: AsyncSession, source: str, external_id: str | None, video_path: str | None = None):
-        g = await find_by_external_id(session, external_id)
-        output = None
-        if video_path:
-            from .services.parser import derive_output_path
-
-            output = str(derive_output_path(source, get_settings().default_profile, video_path))
-        job, created = await create_job(session, source, glossary_id=g.id if g else None, output_path=output)
-        if created:
-            await queue.enqueue(job.id)
-        return job.id
-
-    return create_and_enqueue
+    raise HTTPException(403, "path is outside the media folder")

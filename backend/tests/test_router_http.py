@@ -1,9 +1,5 @@
-"""Mocked-HTTP tests: adapters, JSON repair, surgical retries, fallback, worker + cache, watcher."""
+"""Mocked-HTTP tests: adapters, JSON repair, surgical retries, service cascade, prompts."""
 import json
-import os
-import shutil
-import time
-from pathlib import Path
 
 import httpx
 import pytest
@@ -34,8 +30,8 @@ def openai_reply(obj, tin=100, tout=50, raw: str | None = None) -> httpx.Respons
     )
 
 
-def cfg(id=1, vendor="openai", role="primary", **kw) -> R.ProviderConfig:  # noqa: A002
-    return R.ProviderConfig(id=id, name=f"p{id}", vendor=vendor, model_name="m", api_key="sk-test-secret-123456", role=role, **kw)
+def cfg(id=1, vendor="openai", **kw) -> R.ProviderConfig:  # noqa: A002
+    return R.ProviderConfig(id=id, name=f"p{id}", vendor=vendor, model_name="m", api_key="sk-test-secret-123456", **kw)
 
 
 def adapter(handler, **kw) -> R.BaseProviderAdapter:
@@ -156,7 +152,7 @@ async def test_openai_compat_no_response_format_and_fence_repair():
         return openai_reply(None, raw='```json\n{"translations":[{"id":1,"text":"שלום",}]}\n```')
 
     a = adapter(handler, vendor="openai_compat", base_url="http://llm.local/v1")
-    router = R.ProviderRouter(a, primary_retries=0)
+    router = R.ProviderRouter([a], primary_retries=0)
     out = await router.translate_cues([R.BatchCue(1, "Hello there friend")])
     assert out[1].status == "ok" and out[1].text == "שלום"
 
@@ -190,7 +186,7 @@ async def test_partial_retry_only_resends_failed_ids():
                                                   {"id": 4, "text": he(4)}, {"id": 5, "text": he(5)}]})
         return openai_reply({"translations": [{"id": i, "text": he(i)} for i in ids]})
 
-    router = R.ProviderRouter(adapter(handler), primary_retries=2)
+    router = R.ProviderRouter([adapter(handler)], primary_retries=2)
     batch = cues(5)
     out = await router.translate_cues(batch, all_ids=[c.id for c in batch])
     assert requests[0][0] == [1, 2, 3, 4, 5]
@@ -215,11 +211,11 @@ async def test_fallback_used_after_primary_retries_then_flag():
         fb_calls.append(ids)
         return openai_reply({"translations": [{"id": i, "text": he(i)} for i in ids]})
 
-    router = R.ProviderRouter(adapter(primary), adapter(fallback, id=2, role="fallback"), primary_retries=2, fallback_retries=1)
+    router = R.ProviderRouter([adapter(primary), adapter(fallback, id=2)], primary_retries=2, fallback_retries=1)
     out = await router.translate_cues(cues(3))
     assert prim_calls == [[1, 2, 3], [2], [2]]
     assert fb_calls == [[2]]
-    assert out[2].status == "retried" and out[2].retry_count == 3 and out[2].provider_id == 2
+    assert out[2].status == "retried" and out[2].retry_count == 3 and out[2].service_name == "p2"
 
 
 async def test_flagged_when_everything_fails_keeps_last_text():
@@ -227,10 +223,10 @@ async def test_flagged_when_everything_fails_keeps_last_text():
         ids = [c["id"] for c in user_payload(req)["cues"]]
         return openai_reply({"translations": [{"id": i, "text": "no hebrew here at all"} for i in ids]})
 
-    router = R.ProviderRouter(adapter(bad), adapter(bad, id=2, role="fallback"), primary_retries=2, fallback_retries=1)
+    router = R.ProviderRouter([adapter(bad), adapter(bad, id=2)], primary_retries=2, fallback_retries=1)
     out = await router.translate_cues(cues(2))
     assert all(o.status == "flagged" for o in out.values())
-    assert out[1].flag_reason == "no_hebrew"
+    assert "wrong_script" in out[1].flag_reason
     assert out[1].text == "no hebrew here at all"
     assert out[1].retry_count == 3
 
@@ -245,7 +241,7 @@ async def test_bad_json_then_recovery():
             return openai_reply(None, raw="Sorry, I can't format that.")
         return openai_reply({"translations": [{"id": i, "text": he(i)} for i in ids]})
 
-    out = await R.ProviderRouter(adapter(handler), primary_retries=1).translate_cues(cues(2))
+    out = await R.ProviderRouter([adapter(handler)], primary_retries=1).translate_cues(cues(2))
     assert all(o.status == "retried" for o in out.values())
 
 
@@ -259,196 +255,100 @@ async def test_secondary_lang_marked_in_prompt_and_glossary_injected():
         seen["cues"] = p["cues"]
         return openai_reply({"translations": [{"id": c["id"], "text": he(c["id"])} for c in p["cues"]]})
 
-    terms = [{"source_term": "Springfield", "hebrew_term": "ספרינגפילד", "gender": "f", "case_sensitive": False, "notes": None},
-             {"source_term": "Unused", "hebrew_term": "לא", "gender": None, "case_sensitive": False, "notes": None}]
-    g = GlossaryContext(1, "Show", "Casual teen slang", terms, compute_hash("Casual teen slang", terms))
+    terms = [{"source_term": "Springfield", "target_term": "ספרינגפילד", "case_sensitive": False, "notes": "a town"},
+             {"source_term": "Unused", "target_term": "לא", "case_sensitive": False, "notes": None}]
+    g = GlossaryContext("he", terms, compute_hash(terms))
     batch = [R.BatchCue(1, "Welcome to Springfield, everyone!"),
              R.BatchCue(2, "¿Dónde está mi hermano ahora mismo?", lang="es", is_secondary=True)]
-    await R.ProviderRouter(adapter(handler)).translate_cues(batch, glossary=g)
+    await R.ProviderRouter([adapter(handler)]).translate_cues(batch, glossary=g)
     assert seen["cues"][1]["lang"] == "es" and "lang" not in seen["cues"][0]
-    assert "Springfield → ספרינגפילד" in seen["user"]
+    assert "Springfield → ספרינגפילד — a town" in seen["user"]
     assert "Unused" not in seen["user"]  # only relevant terms
-    assert "Casual teen slang" in seen["user"]
 
 
 async def test_polish_pass_only_accepts_valid_output():
-    def primary(req):
+    def handler(req):
+        user = json.loads(req.content)["messages"][-1]["content"]
+        if '"draft"' in user:  # proofread pass
+            return openai_reply({"translations": [{"id": 1, "text": "ליטוש מעולה"}, {"id": 2, "text": "English leak"}]})
         ids = [c["id"] for c in user_payload(req)["cues"]]
         return openai_reply({"translations": [{"id": i, "text": he(i)} for i in ids]})
 
-    def polish(req):
-        return openai_reply({"translations": [{"id": 1, "text": "ליטוש מעולה"}, {"id": 2, "text": "English leak"}]})
-
-    r = R.ProviderRouter(adapter(primary), polish=adapter(polish, id=3, role="polish"), enable_polish=True)
+    r = R.ProviderRouter([adapter(handler)], enable_polish=True)
     out = await r.translate_cues(cues(2))
     assert out[1].text == "ליטוש מעולה"
     assert out[2].text == he(2)
 
 
 def test_glossary_hash_stable_and_order_independent():
-    a = [{"source_term": "A", "hebrew_term": "א"}, {"source_term": "B", "hebrew_term": "ב"}]
-    assert compute_hash(None, a) == compute_hash(None, list(reversed(a)))
-    assert compute_hash(None, []) == "none"
-    assert compute_hash("tone", a) != compute_hash(None, a)
+    a = [{"source_term": "A", "target_term": "א"}, {"source_term": "B", "target_term": "ב"}]
+    assert compute_hash(a) == compute_hash(list(reversed(a)))
+    assert compute_hash([]) == "none"
+    assert compute_hash(a) != compute_hash(a[:1])
 
 
-# ============================================================================ worker end-to-end
-@pytest.fixture
-def translator_transport():
-    state = {"calls": 0, "cue_ids": []}
+# ============================================================================ cascade + prompts
+async def test_three_service_cascade_in_order():
+    calls = []
+
+    def make(name, good):
+        def h(req):
+            ids = [c["id"] for c in user_payload(req)["cues"]]
+            calls.append(name)
+            return openai_reply({"translations": [{"id": i, "text": he(i) if good else "nope english"} for i in ids]})
+        return h
+
+    r = R.ProviderRouter([adapter(make("a", False)), adapter(make("b", False), id=2), adapter(make("c", True), id=3)],
+                         primary_retries=0, fallback_retries=1)
+    out = await r.translate_cues(cues(1))
+    assert calls == ["a", "b", "c"]
+    assert out[1].service_name == "p3" and out[1].status == "retried"
+
+
+async def test_spanish_target_prompt_and_validation():
+    seen = {}
 
     def handler(req):
-        state["calls"] += 1
+        body = json.loads(req.content)
+        seen["system"] = body["messages"][0]["content"]
         p = user_payload(req)
-        state["cue_ids"].extend(c["id"] for c in p["cues"])
+        seen["target"] = p["target_language"]
+        return openai_reply({"translations": [{"id": c["id"], "text": "Esta es la frase en español"} for c in p["cues"]]})
+
+    r = R.ProviderRouter([adapter(handler)], target_lang="es", custom_instructions="Use Latin American Spanish.")
+    out = await r.translate_cues(cues(1))
+    assert out[1].status == "ok"
+    assert seen["target"] == "es"
+    assert "spoken Spanish" in seen["system"] and "Hebrew" not in seen["system"]
+    assert "Use Latin American Spanish." in seen["system"]
+
+
+def test_hebrew_prompt_has_hebrew_rules():
+    assert "Israeli register" in R.system_prompt("he")
+    assert "Israeli register" not in R.system_prompt("fr")
+
+
+async def test_context_entries_carry_known_translations():
+    seen = {}
+
+    def handler(req):
+        p = user_payload(req)
+        seen.update(p)
         return openai_reply({"translations": [{"id": c["id"], "text": he(c["id"])} for c in p["cues"]]})
 
-    return state, httpx.MockTransport(handler)
+    lookup = {i: R.BatchCue(i, f"Sentence number {i} here.", 2000, translation=he(i) if i < 3 else None) for i in range(1, 6)}
+    await R.ProviderRouter([adapter(handler)]).translate_cues([lookup[3]], context_lookup=lookup, all_ids=[1, 2, 3, 4, 5])
+    assert seen["context_before"][-1] == {"id": 2, "text": "Sentence number 2 here.", "translation": he(2)}
+    assert seen["context_after"][0] == {"id": 4, "text": "Sentence number 4 here."}
 
 
-async def _seed_provider(session):
-    from app.config import encrypt_secret
-    from app.models import Provider
-
-    session.add(Provider(name="mock", vendor="openai", model_name="gpt-test", api_key_enc=encrypt_secret("sk-abcdef123456"),
-                         role="primary", cost_per_1m_in=1.0, cost_per_1m_out=2.0))
-    await session.commit()
-
-
-async def test_worker_end_to_end_with_cache(db_session, tmp_path, fixtures_dir, translator_transport):
-    from sqlalchemy import func, select
-
-    from app import db as dbmod
-    from app.models import Cue, Job, TranslationCache
-    from app.services import worker as W
-
-    state, transport = translator_transport
-    await _seed_provider(db_session)
-    src = tmp_path / "Show.S01E01.en.srt"
-    shutil.copy(fixtures_dir / "mixed.en.srt", src)
-
-    registry = R.AdapterRegistry(client=httpx.AsyncClient(transport=transport), backoff_base=0)
-    hooks_called = []
-
-    async def hook(job):
-        hooks_called.append(job.output_path)
-
-    pipe = W.TranslationPipeline(dbmod.session_factory(), registry, [hook])
-    job, created = await W.create_job(db_session, str(src), "rtl_marks")
-    assert created and job.output_path.endswith("Show.S01E01.he.srt")
-    dup, created2 = await W.create_job(db_session, str(src), "rtl_marks")
-    assert not created2 and dup.id == job.id  # deduplicated while active
-
-    done = await pipe.run_job(job.id)
-    assert done.status == "completed", done.error_message
-    assert done.detected_primary_lang == "en"
-    assert set(json.loads(done.detected_secondary_langs_json)) >= {"es", "fr"}
-    assert done.total_cues == 11 and done.flagged_cues == 0
-    assert done.tokens_in > 0 and done.estimated_cost_usd > 0
-    out = Path(done.output_path).read_text(encoding="utf-8")
-    assert "\u200f" in out and "המשפט מספר" in out
-    assert "♪" in out  # note-only cue passed through untouched
-    assert 11 not in state["cue_ids"]  # passthrough cue never sent to the model
-    assert hooks_called == [done.output_path]
-
-    async with dbmod.session_factory()() as s:
-        n_cache = (await s.execute(select(func.count()).select_from(TranslationCache))).scalar()
-        assert n_cache == 10
-        sec = (await s.execute(select(Cue).where(Cue.job_id == job.id, Cue.cue_index == 4))).scalar_one()
-        assert sec.is_secondary_lang and sec.detected_lang == "es"
-
-    # second run of the same content: 100% cache hits, no HTTP calls
-    calls_before = state["calls"]
-    src2 = tmp_path / "Copy.en.srt"
-    shutil.copy(fixtures_dir / "mixed.en.srt", src2)
-    job2, _ = await W.create_job(db_session, str(src2), "clean_utf8")
-    done2 = await pipe.run_job(job2.id)
-    assert done2.status == "completed"
-    assert state["calls"] == calls_before
-    async with dbmod.session_factory()() as s:
-        hits = (await s.execute(select(func.count()).select_from(Cue).where(Cue.job_id == job2.id, Cue.cache_hit.is_(True)))).scalar()
-        assert hits == 10
-        j2 = await s.get(Job, job2.id)
-        assert "\u200f" not in Path(j2.output_path).read_text(encoding="utf-8")
-
-
-async def test_worker_fails_cleanly_without_provider(db_session, tmp_path, fixtures_dir):
-    from app import db as dbmod
-    from app.services import worker as W
-
-    src = tmp_path / "a.en.srt"
-    shutil.copy(fixtures_dir / "mixed.en.srt", src)
-    pipe = W.TranslationPipeline(dbmod.session_factory(), R.AdapterRegistry())
-    job, _ = await W.create_job(db_session, str(src))
-    done = await pipe.run_job(job.id)
-    assert done.status == "failed" and "primary provider" in done.error_message
-
-
-async def test_worker_flags_and_retranslate(db_session, tmp_path, fixtures_dir):
-    from sqlalchemy import select
-
-    from app import db as dbmod
-    from app.models import Cue
-    from app.services import worker as W
-
-    mode = {"bad": True}
-
+async def test_deepseek_uses_its_base_url():
     def handler(req):
-        p = user_payload(req)
-        return openai_reply({"translations": [
-            {"id": c["id"], "text": ("Untranslated" if mode["bad"] and c["id"] == 8 else he(c["id"]))} for c in p["cues"]]})
+        assert req.url.host == "api.deepseek.com"
+        ids = [c["id"] for c in user_payload(req)["cues"]]
+        return openai_reply({"translations": [{"id": i, "text": he(i)} for i in ids]})
 
-    await _seed_provider(db_session)
-    src = tmp_path / "b.en.srt"
-    shutil.copy(fixtures_dir / "mixed.en.srt", src)
-    registry = R.AdapterRegistry(client=httpx.AsyncClient(transport=httpx.MockTransport(handler)), backoff_base=0)
-    pipe = W.TranslationPipeline(dbmod.session_factory(), registry)
-    job, _ = await W.create_job(db_session, str(src))
-    done = await pipe.run_job(job.id)
-    assert done.status == "needs_review" and done.flagged_cues == 1
-    assert Path(done.output_path).exists()  # still written, flagged cue keeps best attempt
-
-    mode["bad"] = False
-    again = await pipe.retranslate_flagged(job.id)
-    assert again.status == "completed" and again.flagged_cues == 0
-    async with dbmod.session_factory()() as s:
-        c8 = (await s.execute(select(Cue).where(Cue.job_id == job.id, Cue.cue_index == 8))).scalar_one()
-        assert c8.status == "retried" and c8.translated_text == he(8)
+    out = await R.ProviderRouter([adapter(handler, vendor="deepseek")]).translate_cues(cues(1))
+    assert out[1].status == "ok"
 
 
-async def test_queue_recovers_interrupted_jobs(db_session, tmp_path):
-    from app import db as dbmod
-    from app.models import Job
-    from app.services import worker as W
-
-    db_session.add(Job(file_path="/x.srt", output_path="/x.he.srt", status="translating"))
-    await db_session.commit()
-    q = W.JobQueue(W.TranslationPipeline(dbmod.session_factory(), R.AdapterRegistry()), concurrency=1)
-    assert await q.recover() == 1
-    assert q.depth == 1
-
-
-# ============================================================================ watcher
-async def test_watcher_waits_for_stable_file_and_skips_existing_hebrew(tmp_path, fixtures_dir):
-    from app.services.watcher import FolderWatcher
-
-    lib = tmp_path / "lib"
-    lib.mkdir()
-    (lib / "Movie.mkv").write_bytes(b"\0" * 10)
-    shutil.copy(fixtures_dir / "mixed.en.srt", lib / "Movie.en.srt")
-    (lib / "Done.mkv").write_bytes(b"\0" * 10)
-    (lib / "Done.he.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nשלום עולם, מה שלומכם היום\n", encoding="utf-8")
-    shutil.copy(fixtures_dir / "mixed.en.srt", lib / "Done.en.srt")
-    (lib / "NoSubs.mkv").write_bytes(b"\0" * 10)
-
-    queued = []
-
-    async def enqueue(p):
-        queued.append(p.name)
-        return True
-
-    w = FolderWatcher([lib], 60, enqueue)
-    assert await w.run_once() == 0  # first sighting: not yet stable
-    assert await w.run_once() == 1
-    assert queued == ["Movie.mkv"]
-    assert await w.run_once() == 0  # not re-queued

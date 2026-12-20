@@ -1,4 +1,9 @@
-"""Runtime settings, Fernet secret handling and log redaction."""
+"""Infrastructure settings (env), Fernet secret handling and log redaction.
+
+Only things that must be known before the database opens live here. Everything a user would
+change at runtime (connections, languages, automation, output options) lives in the settings
+table, see ``app.settings_store``.
+"""
 from __future__ import annotations
 
 import logging
@@ -7,69 +12,39 @@ import re
 import threading
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
 
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-SdhMode = Literal["translate", "strip_tags", "skip"]
-OutputProfile = Literal["clean_utf8", "rtl_marks", "ass_rtl"]
-
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="IVRISUB_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="TRANSARR_", env_file=".env", extra="ignore")
 
     config_dir: Path = Path("/config")
     media_dir: Path = Path("/media")
-    database_url: str | None = None  # default: sqlite+aiosqlite:///{config_dir}/ivritsub.db
+    database_url: str | None = None  # default: sqlite+aiosqlite:///{config_dir}/transarr.db
     secret_key: str | None = None
     static_dir: Path = Path(__file__).parent / "static"
     port: int = 8787
     log_level: str = "INFO"
 
-    # pipeline
-    batch_size: int = 25
-    context_before: int = 3
-    context_after: int = 2
-    prompt_version: str = "v1"
-    sdh_mode: SdhMode = "translate"
-    default_profile: OutputProfile = "rtl_marks"
-    write_bom: bool = False
-    max_line_chars: int = 42
-    max_lines: int = 2
-    leak_threshold: float = 0.45
-    secondary_min_alpha: int = 12
-    primary_retries: int = 2
-    fallback_retries: int = 1
-    enable_polish: bool = False
+    # concurrent translation requests (each request also batches internally)
     worker_concurrency: int = 2
+    # batches of one request translated in parallel
+    batch_parallelism: int = 3
+    # languages the offline detector can tell apart (more = more RAM)
     detect_langs: str = (
         "en,he,es,fr,de,it,pt,ru,uk,ar,tr,ja,ko,zh,hi,nl,pl,sv,da,no,fi,el,cs,ro,hu,th,vi,id,fa"
     )
-
-    # probe cache
     probe_ttl_seconds: int = 6 * 3600
-
-    # watcher
-    watch_paths: str = ""
-    watch_interval_seconds: int = 300
-
-    # optional shared secret for /api/webhooks/* (?token=...)
-    webhook_token: str | None = None
-
-    @property
-    def effective_batch_size(self) -> int:
-        return max(10, min(50, self.batch_size))
+    # keep finished translation requests (and their per-line history) this many days
+    history_days: int = 60
 
     @property
     def db_url(self) -> str:
         if self.database_url:
             return self.database_url
-        return f"sqlite+aiosqlite:///{(self.config_dir / 'ivritsub.db').as_posix()}"
-
-    @property
-    def watch_path_list(self) -> list[Path]:
-        return [Path(p.strip()) for p in self.watch_paths.split(",") if p.strip()]
+        return f"sqlite+aiosqlite:///{(self.config_dir / 'transarr.db').as_posix()}"
 
 
 @lru_cache
@@ -92,7 +67,6 @@ def _load_or_create_key(settings: Settings) -> bytes:
         return key_path.read_bytes().strip()
     settings.config_dir.mkdir(parents=True, exist_ok=True)
     key = Fernet.generate_key()
-    # write with restrictive perms where the OS supports it
     fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as fh:
         fh.write(key)
@@ -127,7 +101,7 @@ def decrypt_secret(token: str | None) -> str | None:
     try:
         plain = get_fernet().decrypt(token.encode()).decode()
     except InvalidToken:
-        logging.getLogger(__name__).error("Unable to decrypt stored secret (wrong IVRISUB_SECRET_KEY?)")
+        logging.getLogger(__name__).error("Unable to decrypt stored secret (wrong TRANSARR_SECRET_KEY?)")
         return None
     register_secret(plain)
     return plain
@@ -145,7 +119,7 @@ _PATTERNS = [
     re.compile(r"(sk-[A-Za-z0-9_\-]{8,})"),
     re.compile(r"(sk-ant-[A-Za-z0-9_\-]{8,})"),
     re.compile(r"(AIza[0-9A-Za-z_\-]{20,})"),
-    re.compile(r"((?:api[_-]?key|apikey|x-api-key|authorization|key)=)([^&\s\"']+)", re.I),
+    re.compile(r"((?:api[_-]?key|apikey|x-api-key|authorization|key|token)=)([^&\s\"']+)", re.I),
     re.compile(r"(Bearer\s+)([A-Za-z0-9\._\-]+)", re.I),
 ]
 

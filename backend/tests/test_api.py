@@ -1,0 +1,168 @@
+"""HTTP API: auth, settings auto-save, services, library views, requests, webhooks."""
+import httpx
+import pytest
+
+from app.main import create_app
+
+from .conftest import SRT_EN, make_video
+
+
+@pytest.fixture
+async def client(services):
+    app = create_app()
+    app.state.services = services
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        yield c
+
+
+async def test_health_and_status(client):
+    assert (await client.get("/api/health")).json()["status"] == "ok"
+    st = (await client.get("/api/status")).json()
+    assert st["radarr"] and st["sonarr"] and st["services"] == 1
+
+
+async def test_settings_mask_secrets_and_validate(client):
+    s = (await client.get("/api/settings")).json()
+    assert s["radarr_api_key"] == {"set": True, "masked": s["radarr_api_key"]["masked"]}
+    assert "rk-123456789" not in str(s)
+    r = await client.patch("/api/settings", json={"max_line_chars": 5})
+    assert r.status_code == 422
+    r = await client.patch("/api/settings", json={"automation_schedule": "not cron"})
+    assert r.status_code == 422
+    r = await client.patch("/api/settings", json={"target_languages": ["Hebrew", "ar"], "radarr_api_key": s["radarr_api_key"]})
+    assert r.status_code == 200 and r.json()["changed"] == ["target_languages"]
+    assert r.json()["settings"]["target_languages"] == ["he", "ar"]
+
+
+async def test_auth_flow(client):
+    r = await client.patch("/api/settings", json={"auth_enabled": True})
+    assert r.status_code == 422  # need a user first
+    assert (await client.post("/api/auth/users", json={"username": "admin", "password": "correct horse"})).status_code == 200
+    assert (await client.patch("/api/settings", json={"auth_enabled": True})).status_code == 200
+    assert (await client.get("/api/movies")).status_code == 401
+    assert (await client.post("/api/auth/users", json={"username": "x", "password": "12345678"})).status_code == 401
+    assert (await client.post("/api/auth/login", json={"username": "admin", "password": "wrong"})).status_code == 401
+    assert (await client.post("/api/auth/login", json={"username": "admin", "password": "correct horse"})).status_code == 200
+    assert (await client.get("/api/movies")).status_code == 200  # cookie session
+    await client.post("/api/auth/logout")
+    assert (await client.get("/api/movies")).status_code == 401
+    key = client._transport.app.state.services.store["api_key"]  # type: ignore[attr-defined]
+    assert (await client.get("/api/movies", headers={"X-Api-Key": key})).status_code == 200
+    assert (await client.get(f"/api/movies?apikey={key}")).status_code == 200
+    assert (await client.get("/api/health")).status_code == 200  # always public
+    assert (await client.get("/api/auth/state")).json()["auth_enabled"] is True
+
+
+async def test_services_crud_and_test(client):
+    lst = (await client.get("/api/services")).json()
+    assert lst[0]["has_api_key"] and "llm-key" not in str(lst)
+    r = await client.post("/api/services", json={"provider": "anthropic", "name": "Claude", "model": "claude-haiku-5-5",
+                                                 "api_key": "sk-ant-secret-abcdef"})
+    sid = r.json()["id"]
+    assert r.json()["api_key_masked"].endswith("cdef") and "secret" not in r.json()["api_key_masked"]
+    await client.post("/api/services/reorder", json={"ids": [sid, lst[0]["id"]]})
+    assert [s["id"] for s in (await client.get("/api/services")).json()] == [sid, lst[0]["id"]]
+    t = (await client.post(f"/api/services/{lst[0]['id']}/test")).json()
+    assert t["ok"] and t["lines"][0]["target"]
+    assert (await client.post("/api/services", json={"provider": "nope", "name": "x", "model": "m"})).status_code == 422
+
+
+async def test_connection_test_reports_version(client):
+    r = (await client.post("/api/connections/test", json={"kind": "radarr"})).json()
+    assert r["ok"] and r["version"] == "5.0" and r["root_folders"] == ["/movies"]
+
+
+async def test_movies_listing_filters_and_translate(client, services, world):
+    md = services.media / "movies"
+    make_video(md / "A", "A", {"en": SRT_EN})
+    make_video(md / "B", "B", {"en": SRT_EN, "he": "1\n00:00:01,000 --> 00:00:02,000\nשלום\n"})
+    make_video(md / "C", "C")
+    world.add_movie(1, "A", "/movies/A/A.mkv")
+    world.add_movie(2, "B", "/movies/B/B.mkv")
+    world.add_movie(3, "C", "/movies/C/C.mkv")
+    await services.library.sync_movies()
+    all_ = (await client.get("/api/movies")).json()
+    assert all_["total"] == 3
+    missing = (await client.get("/api/movies?filter=missing")).json()
+    assert [m["title"] for m in missing["items"]] == ["A", "C"]
+    no_subs = (await client.get("/api/movies?filter=no_subtitles")).json()
+    assert [m["title"] for m in no_subs["items"]] == ["C"]
+    a = missing["items"][0]
+    assert a["targets"]["he"]["state"] == "missing" and a["source"]["lang"] == "en"
+    r = (await client.post(f"/api/movies/{a['id']}/translate", json={})).json()
+    assert r["queued"] == 1
+    a2 = (await client.get(f"/api/movies/{a['id']}")).json()
+    assert a2["targets"]["he"]["request"]["status"] == "pending"
+    assert (await client.get("/api/movies?filter=translating")).json()["total"] == 1
+    c = missing["items"][1]
+    r = (await client.post(f"/api/movies/{c['id']}/translate", json={})).json()
+    assert r == {"queued": 0, "reason": "no source subtitle"}
+    r = await client.patch(f"/api/movies/{c['id']}", json={"include": False, "delay_hours": 12})
+    assert r.json() == {"ok": True, "include": False, "delay_hours": 12}
+
+
+async def test_request_detail_edit_and_download(client, services, world):
+    make_video(services.media / "movies" / "A", "A", {"en": SRT_EN})
+    world.add_movie(1, "A", "/movies/A/A.mkv")
+    await services.library.sync_movies()
+    movie = (await client.get("/api/movies")).json()["items"][0]
+    await client.post(f"/api/movies/{movie['id']}/translate", json={})
+    req = (await client.get("/api/requests")).json()["items"][0]
+    await services.translator.run(req["id"])
+    detail = (await client.get(f"/api/requests/{req['id']}")).json()
+    assert detail["status"] == "completed" and detail["rtl"] and len(detail["lines"]) == 7
+    line = detail["lines"][0]
+    r = await client.patch(f"/api/requests/{req['id']}/lines/{line['id']}", json={"target": "שורה ערוכה ידנית"})
+    assert r.json()["line"]["status"] == "edited"
+    dl = await client.get(f"/api/requests/{req['id']}/download")
+    assert "שורה ערוכה ידנית" in dl.content.decode("utf-8")
+    assert (await client.post(f"/api/requests/{req['id']}/cancel")).status_code == 409
+
+
+async def test_file_request_outside_media_forbidden(client):
+    r = await client.post("/api/requests", json={"source_path": "/etc/passwd.srt", "target_lang": "he"})
+    assert r.status_code == 403
+
+
+async def test_shows_listing_rollup(client, services, world):
+    tv = services.media / "tv" / "S"
+    make_video(tv, "S.S01E01", {"en": SRT_EN})
+    make_video(tv, "S.S01E02", {"en": SRT_EN, "he": "1\n00:00:01,000 --> 00:00:02,000\nשלום\n"})
+    world.add_series(9, "S", "/tv/S", [(1, 1, "/tv/S/S.S01E01.mkv"), (1, 2, "/tv/S/S.S01E02.mkv")])
+    await services.library.sync_shows()
+    shows = (await client.get("/api/shows")).json()
+    assert shows["items"][0]["episodes"] == 2 and shows["items"][0]["missing"] == 1
+    detail = (await client.get(f"/api/shows/{shows['items'][0]['id']}")).json()
+    assert detail["seasons"][0]["missing"] == 1 and len(detail["seasons"][0]["episodes"]) == 2
+    r = (await client.post(f"/api/shows/{detail['id']}/translate", json={})).json()
+    assert r["queued"] == 1 and r["skipped"] == 1
+
+
+async def test_webhooks(client, services, world):
+    assert (await client.post("/api/webhooks/radarr", json={"eventType": "Test"})).json()["ok"]
+    make_video(services.media / "movies" / "W", "W", {"en": SRT_EN})
+    world.add_movie(11, "W", "/movies/W/W.mkv")
+    r = (await client.post("/api/webhooks/radarr", json={"eventType": "Download", "movie": {"id": 11}})).json()
+    assert r["ok"] and r["queued"] == 1
+    tv = services.media / "tv" / "S"
+    make_video(tv, "S.S01E01", {"en": SRT_EN})
+    world.add_series(9, "S", "/tv/S", [(1, 1, "/tv/S/S.S01E01.mkv")])
+    r = (await client.post("/api/webhooks/sonarr", json={"eventType": "Download", "series": {"id": 9},
+                                                         "episodes": [{"id": 9001}]})).json()
+    assert r["ok"] and r["queued"] == 1
+
+
+async def test_glossary_crud(client):
+    r = await client.post("/api/glossary", json={"source_term": "Walter", "target_term": "וולטר", "target_lang": "heb"})
+    assert r.json()["target_lang"] == "he" and r.json()["scope"] == "global"
+    assert len((await client.get("/api/glossary")).json()) == 1
+    assert (await client.post("/api/glossary", json={"source_term": "x", "target_term": "y", "show_id": 999})).status_code == 404
+
+
+async def test_tasks_and_languages(client):
+    tasks = {t["name"]: t for t in (await client.get("/api/tasks")).json()}
+    assert set(tasks) == {"library_sync", "automation", "cleanup"}
+    assert tasks["automation"]["enabled"] is False
+    langs = (await client.get("/api/languages")).json()
+    he = next(x for x in langs if x["code"] == "he")
+    assert he["rtl"] is True

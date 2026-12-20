@@ -1,6 +1,6 @@
 """Offline per-file and per-cue language detection with lingua.
 
-The detector is built lazily from a curated language set (IVRISUB_DETECT_LANGS) because loading
+The detector is built lazily from a curated language set (TRANSARR_DETECT_LANGS) because loading
 all 75 lingua models costs ~1 GB RAM; the curated set keeps it small while still covering the
 languages that commonly appear as secondary dialogue inside English/other-language shows.
 """
@@ -11,8 +11,11 @@ import threading
 from collections import Counter
 from dataclasses import dataclass
 
+from .. import languages
 from ..config import get_settings
 from .parser import ParsedCue, alpha_count, strip_markup, strip_sdh
+
+SECONDARY_MIN_ALPHA = 12
 
 _HEBREW = re.compile(r"[\u0590-\u05FF]")
 _LETTER = re.compile(r"[^\W\d_]", re.UNICODE)
@@ -123,14 +126,19 @@ def analyze_cues(
     cues: list[ParsedCue],
     min_alpha: int | None = None,
     min_confidence: float = 0.5,
+    target_lang: str | None = "he",
 ) -> FileLanguageReport:
     """Detect primary language and flag secondary-language cues.
 
     A cue is secondary when it has >= ``min_alpha`` letters, its detected language differs from
-    the primary, it is not Hebrew, and lingua is reasonably confident (guards against short
-    English lines being mis-detected as Dutch/Danish etc.).
+    the primary, it is not already in the target language, and lingua is reasonably confident
+    (guards against short English lines being mis-detected as Dutch/Danish etc.).
     """
-    min_alpha = get_settings().secondary_min_alpha if min_alpha is None else min_alpha
+    min_alpha = SECONDARY_MIN_ALPHA if min_alpha is None else min_alpha
+
+    def is_target(code: str | None) -> bool:
+        return bool(target_lang) and languages.same_language(code, target_lang)
+
     primary = detect_primary(cues)
     per_cue: dict[int, str | None] = {}
     secondary_cues: set[int] = set()
@@ -151,13 +159,13 @@ def analyze_cues(
             lang
             and primary
             and lang != primary
-            and lang != "he"
+            and not is_target(lang)
             and conf >= min_confidence
             and values.get(primary, 0.0) < conf
         ):
             secondary_cues.add(c.index)
             secondary_counts[lang] += 1
-        elif lang and lang != primary and lang != "he" and conf < min_confidence:
+        elif lang and lang != primary and not is_target(lang) and conf < min_confidence:
             # low confidence: treat as primary to avoid false secondary flags
             per_cue[c.index] = primary
     return FileLanguageReport(

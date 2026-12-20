@@ -1,12 +1,15 @@
-"""Hebrew RTL/BiDi formatting and subtitle serialisation.
+"""Line wrapping, RTL/BiDi formatting and subtitle serialisation.
 
-Profiles
-  clean_utf8 : logical-order UTF-8, bidi controls stripped, smart 2-line wrap, optional BOM.
-  rtl_marks  : clean_utf8 + RLM (U+200F) at the start of every line and LRI…PDI (U+2066…U+2069)
-               isolates around embedded Latin words, numbers and codes, so punctuation and
-               numbers render on the correct side even in players without full bidi support.
-  ass_rtl    : .he.ass with Hebrew charset (Encoding 177), RLM per line, original positioning
-               override tags re-applied.
+Every target gets: logical-order UTF-8, bidi controls stripped, balanced 2-line wrap without
+single-word orphans, optional BOM.
+
+RTL targets (Hebrew, Arabic, Persian, Urdu, Yiddish) additionally get, when ``rtl_marks`` is on:
+RLM (U+200F) at the start of every line and LRI…PDI (U+2066…U+2069) isolates around embedded
+Latin words, numbers and codes, so punctuation and numbers render on the correct side even in
+players without full bidi support.
+
+ASS output keeps the source styles and positioning override tags and sets the charset of the
+target script (177 Hebrew, 178 Arabic, 204 Cyrillic, 161 Greek...).
 """
 from __future__ import annotations
 
@@ -16,6 +19,7 @@ from dataclasses import dataclass
 
 import pysubs2
 
+from .. import languages
 from .parser import markup_to_ass, strip_markup
 
 RLM = "\u200f"
@@ -108,11 +112,14 @@ def add_rtl_marks(text: str) -> str:
     return "\n".join(out_lines)
 
 
-def format_text(text: str, profile: str, max_chars: int = 42, max_lines: int = 2) -> str:
+def format_text(text: str, target_lang: str, rtl_marks: bool = True, max_chars: int = 42, max_lines: int = 2) -> str:
     wrapped = smart_wrap(text, max_chars, max_lines)
-    if profile in ("rtl_marks", "ass_rtl"):
+    if rtl_marks and languages.is_rtl(target_lang):
         return add_rtl_marks(wrapped)
     return wrapped
+
+
+_ASS_CHARSET = {"hebrew": 177, "arabic": 178, "cyrillic": 204, "greek": 161, "thai": 222, "han": 134, "kana": 128, "hangul": 129}
 
 
 # ------------------------------------------------------------------ serialisation
@@ -141,7 +148,7 @@ def write_srt(cues: Iterable[OutCue], bom: bool = False) -> str:
     return ("\ufeff" if bom else "") + body
 
 
-def write_ass_rtl(cues: Iterable[OutCue], source: pysubs2.SSAFile | None = None) -> str:
+def write_ass(cues: Iterable[OutCue], target_lang: str, source: pysubs2.SSAFile | None = None) -> str:
     subs = pysubs2.SSAFile()
     if source is not None and source.format in ("ass", "ssa"):
         subs.info.update(source.info)
@@ -155,9 +162,12 @@ def write_ass_rtl(cues: Iterable[OutCue], source: pysubs2.SSAFile | None = None)
         default.alignment = pysubs2.Alignment.BOTTOM_CENTER
         default.outline = 1.5
         default.shadow = 0.5
+    charset = _ASS_CHARSET.get(languages.script(target_lang), 1)
     for style in subs.styles.values():
-        style.encoding = 177  # Hebrew charset
-    subs.info["Title"] = subs.info.get("Title", "IvritSub Hebrew")
+        style.encoding = charset
+    if languages.is_rtl(target_lang) and (source is None or source.format not in ("ass", "ssa")):
+        default.alignment = pysubs2.Alignment.BOTTOM_CENTER
+    subs.info["Title"] = subs.info.get("Title", f"TransArr {languages.name(target_lang)}")
     for c in cues:
         style = c.style if c.style in subs.styles else "Default"
         subs.events.append(

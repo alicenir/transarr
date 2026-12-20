@@ -1,0 +1,298 @@
+"""Automatic translation: decide what to translate and queue it.
+
+The same rules apply to the scheduled run, webhooks and the "translate missing" bulk action:
+  included (movie / show+season+episode) · monitored (if skip_unmonitored) · video file found ·
+  delay elapsed since the file was added · a target language is missing · a usable source exists ·
+  the output file does not exist yet (we never overwrite automatically) · no active request for it ·
+  no failure for the same output in the last 24 h.
+The scheduled run walks the library round-robin with a cursor persisted in the database, so a
+limited budget per run still reaches every item over time.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import selectinload
+
+from .. import languages
+from ..models import Episode, Movie, Season, Show, TaskState, TranslationRequest
+from ..settings_store import SettingsStore
+from .selection import missing_targets, pick_source
+from .translator import ACTIVE, RequestSpec, Translator, create_request, output_path_for
+
+log = logging.getLogger(__name__)
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _aware(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+@dataclass
+class Decision:
+    specs: list[RequestSpec] = field(default_factory=list)
+    reason: str | None = None  # why nothing was queued
+
+
+@dataclass
+class RunSummary:
+    queued: int = 0
+    checked: int = 0
+    skipped: dict[str, int] = field(default_factory=dict)
+
+    def skip(self, reason: str) -> None:
+        self.skipped[reason] = self.skipped.get(reason, 0) + 1
+
+    def message(self) -> str:
+        top = ", ".join(f"{k}: {v}" for k, v in sorted(self.skipped.items(), key=lambda x: -x[1])[:4])
+        return f"queued {self.queued} of {self.checked} checked" + (f" ({top})" if top else "")
+
+
+def episode_title(show: Show, ep: Episode) -> str:
+    t = f"{show.title} S{ep.season_number:02d}E{ep.episode_number:02d}"
+    return f"{t} · {ep.title}" if ep.title else t
+
+
+class Automation:
+    def __init__(
+        self,
+        sessionmaker: async_sessionmaker[AsyncSession],
+        store: SettingsStore,
+        translator: Translator,
+    ):
+        self.sessionmaker = sessionmaker
+        self.store = store
+        self.translator = translator
+
+    # ------------------------------------------------------------------ rules
+    async def _blocked_outputs(self, session: AsyncSession) -> set[str]:
+        """Outputs with an active request, or that failed in the last 24 h."""
+        since = utcnow() - timedelta(hours=24)
+        rows = await session.execute(
+            select(TranslationRequest.output_path, TranslationRequest.status, TranslationRequest.completed_at).where(
+                TranslationRequest.status.in_(ACTIVE + ("failed",))
+            )
+        )
+        out = set()
+        for path, status, completed in rows:
+            if status in ACTIVE or (_aware(completed) or utcnow()) >= since:
+                out.add(path)
+        return out
+
+    def decide(
+        self,
+        *,
+        title: str,
+        media_type: str,
+        owner: Movie | Episode,
+        included: bool,
+        monitored: bool,
+        delay_hours: int,
+        blocked: set[str],
+        respect_rules: bool = True,
+        targets: list[str] | None = None,
+        allow_overwrite: bool = False,
+        source_path: str | None = None,
+        options: dict | None = None,
+    ) -> Decision:
+        """respect_rules: include / monitored / delay. allow_overwrite: replace an existing output file."""
+        s = self.store
+        if respect_rules:
+            if not included:
+                return Decision(reason="excluded")
+            if s["skip_unmonitored"] and not monitored:
+                return Decision(reason="unmonitored")
+        if not owner.file_path or owner.file_missing:
+            return Decision(reason="file not found")
+        if respect_rules and delay_hours > 0:
+            added = _aware(owner.added_at) or (
+                datetime.fromtimestamp(owner.file_mtime, timezone.utc) if owner.file_mtime else None
+            )
+            if added and utcnow() - added < timedelta(hours=delay_hours):
+                return Decision(reason="waiting for delay")
+        all_targets = s["target_languages"]
+        wanted = targets or missing_targets(owner.subtitles, all_targets, s["first_target_only"])
+        if not wanted:
+            return Decision(reason="already translated")
+        if source_path:
+            source = next((x for x in owner.subtitles if x.path == source_path), None)
+        else:
+            source = pick_source(
+                owner.subtitles, s["source_languages"], all_targets, s["prefer_non_sdh_source"], s["use_embedded_subtitles"]
+            )
+        if source is None:
+            return Decision(reason="no source subtitle")
+        d = Decision()
+        for target in wanted:
+            spec = RequestSpec(
+                source_path=source.path,
+                target_lang=target,
+                title=title,
+                media_type=media_type,
+                movie_id=owner.id if media_type == "movie" else None,
+                episode_id=owner.id if media_type == "episode" else None,
+                video_path=owner.file_path,
+                source_lang=source.lang,
+                trigger="automation",
+                options=dict(options or {}),
+            )
+            out = output_path_for(self.store, spec)
+            if out in blocked and respect_rules:
+                continue
+            if not allow_overwrite and os.path.exists(out):
+                continue
+            d.specs.append(spec)
+        if not d.specs:
+            d.reason = "already queued or output exists"
+        return d
+
+    async def _queue(self, session: AsyncSession, specs: list[RequestSpec], trigger: str) -> list[int]:
+        ids = []
+        for spec in specs:
+            spec.trigger = trigger
+            req, created = await create_request(session, self.store, spec)
+            if created:
+                await self.translator.enqueue(req.id)
+                ids.append(req.id)
+        return ids
+
+    # ------------------------------------------------------------------ single items (webhooks, buttons)
+    async def queue_movie(
+        self,
+        movie_id: int,
+        trigger: str,
+        respect_rules: bool = True,
+        targets: list[str] | None = None,
+        allow_overwrite: bool = False,
+        source_path: str | None = None,
+        options: dict | None = None,
+    ) -> Decision:
+        async with self.sessionmaker() as session:
+            m = await session.get(Movie, movie_id)
+            if m is None:
+                return Decision(reason="not found")
+            d = self.decide(
+                title=f"{m.title} ({m.year})" if m.year else m.title, media_type="movie", owner=m,
+                included=m.include, monitored=m.monitored,
+                delay_hours=m.delay_hours if m.delay_hours is not None else self.store["movie_delay_hours"],
+                blocked=await self._blocked_outputs(session), respect_rules=respect_rules, targets=targets,
+                allow_overwrite=allow_overwrite, source_path=source_path, options=options,
+            )
+            await self._queue(session, d.specs, trigger)
+            return d
+
+    async def queue_episode(
+        self,
+        episode_id: int,
+        trigger: str,
+        respect_rules: bool = True,
+        targets: list[str] | None = None,
+        allow_overwrite: bool = False,
+        source_path: str | None = None,
+        options: dict | None = None,
+    ) -> Decision:
+        async with self.sessionmaker() as session:
+            ep = await session.get(Episode, episode_id)
+            if ep is None:
+                return Decision(reason="not found")
+            show = await session.get(Show, ep.show_id)
+            season = await session.get(Season, ep.season_id)
+            assert show is not None and season is not None
+            d = self.decide(
+                title=episode_title(show, ep), media_type="episode", owner=ep,
+                included=show.include and season.include and ep.include,
+                monitored=show.monitored and ep.monitored,
+                delay_hours=show.delay_hours if show.delay_hours is not None else self.store["show_delay_hours"],
+                blocked=await self._blocked_outputs(session), respect_rules=respect_rules, targets=targets,
+                allow_overwrite=allow_overwrite, source_path=source_path, options=options,
+            )
+            await self._queue(session, d.specs, trigger)
+            return d
+
+    # ------------------------------------------------------------------ scheduled run
+    async def run(self, budget: int | None = None) -> RunSummary:
+        budget = budget or int(self.store["max_translations_per_run"])
+        summary = RunSummary()
+        async with self.sessionmaker() as session:
+            state = await session.get(TaskState, "automation") or TaskState(name="automation")
+            session.add(state)
+            cursor = json.loads(state.cursor_json or "{}")
+            blocked = await self._blocked_outputs(session)
+            first = cursor.get("first", "movies")
+            order = ["movies", "shows"] if first == "movies" else ["shows", "movies"]
+            for kind in order:
+                if summary.queued >= budget:
+                    break
+                if kind == "movies":
+                    await self._run_movies(session, cursor, blocked, budget, summary)
+                else:
+                    await self._run_episodes(session, cursor, blocked, budget, summary)
+            cursor["first"] = "shows" if first == "movies" else "movies"
+            state.cursor_json = json.dumps(cursor)
+            await session.commit()
+        return summary
+
+    async def _run_movies(self, session, cursor, blocked, budget, summary) -> None:  # noqa: ANN001
+        movies = list((await session.execute(select(Movie).order_by(Movie.id))).scalars())
+        start = cursor.get("movie", 0)
+        ordered = [m for m in movies if m.id > start] + [m for m in movies if m.id <= start]
+        default_delay = self.store["movie_delay_hours"]
+        for m in ordered:
+            if summary.queued >= budget:
+                break
+            summary.checked += 1
+            cursor["movie"] = m.id
+            d = self.decide(
+                title=f"{m.title} ({m.year})" if m.year else m.title, media_type="movie", owner=m,
+                included=m.include, monitored=m.monitored,
+                delay_hours=m.delay_hours if m.delay_hours is not None else default_delay, blocked=blocked,
+            )
+            if not d.specs:
+                summary.skip(d.reason or "skipped")
+                continue
+            ids = await self._queue(session, d.specs[: budget - summary.queued], "automation")
+            summary.queued += len(ids)
+
+    async def _run_episodes(self, session, cursor, blocked, budget, summary) -> None:  # noqa: ANN001
+        shows = {s.id: s for s in (await session.execute(select(Show))).scalars()}
+        seasons = {s.id: s for s in (await session.execute(select(Season))).scalars()}
+        eps = list(
+            (await session.execute(select(Episode).options(selectinload(Episode.subtitles)).order_by(Episode.id))).scalars()
+        )
+        start = cursor.get("episode", 0)
+        ordered = [e for e in eps if e.id > start] + [e for e in eps if e.id <= start]
+        default_delay = self.store["show_delay_hours"]
+        for ep in ordered:
+            if summary.queued >= budget:
+                break
+            show, season = shows.get(ep.show_id), seasons.get(ep.season_id)
+            if show is None or season is None:
+                continue
+            summary.checked += 1
+            cursor["episode"] = ep.id
+            d = self.decide(
+                title=episode_title(show, ep), media_type="episode", owner=ep,
+                included=show.include and season.include and ep.include,
+                monitored=show.monitored and ep.monitored,
+                delay_hours=show.delay_hours if show.delay_hours is not None else default_delay, blocked=blocked,
+            )
+            if not d.specs:
+                summary.skip(d.reason or "skipped")
+                continue
+            ids = await self._queue(session, d.specs[: budget - summary.queued], "automation")
+            summary.queued += len(ids)
+
+
+def describe_target(code: str) -> str:
+    return languages.name(code)

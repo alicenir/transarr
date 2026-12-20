@@ -3,10 +3,10 @@
 * BaseProviderAdapter: shared httpx.AsyncClient, per-provider semaphore (max_concurrency),
   sliding-window RPM limiter, exponential backoff with full jitter on 429/5xx/transport errors
   (Retry-After honoured).
-* Vendors: openai, anthropic, gemini, openai_compat.
+* Vendors: openai, anthropic, gemini, deepseek, mistral, xai, openai_compat (Ollama, LM Studio...).
 * repair_json(): markdown fences, prose around the object, trailing commas, smart quotes.
 * ProviderRouter.translate_cues(): batch call -> validate -> surgical retry of failed ids only
-  (N x primary, M x fallback) -> optional polish pass -> per-cue outcome.
+  (N x primary, then each fallback in order) -> optional proofread pass -> per-cue outcome.
 """
 from __future__ import annotations
 
@@ -22,35 +22,60 @@ from typing import Any
 
 import httpx
 
-from ..config import get_settings, redact
+from ..config import redact
 from .glossary import GlossaryContext
 from .validator import SourceCue, validate_batch
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
-SYSTEM_PROMPT = """You are a professional Hebrew subtitle translator for film and TV.
-Translate every cue in "cues" into natural, idiomatic, spoken Israeli Hebrew suitable for subtitles.
+SYSTEM_PROMPT = """You are a professional subtitle translator for film and TV.
+Translate every cue in "cues" into natural, idiomatic, spoken {target_name} suitable for subtitles.
 
 Rules:
-1. Translate ALL cues into Hebrew, including cues written in languages other than the main source
-   language (cues marked "lang" are foreign-language dialogue inside the show: translate them too,
-   never leave them untranslated or transliterated).
-2. "context_before" / "context_after" are read-only context. Do NOT translate or return them.
-3. Keep inline tags <i> <b> <u> around the corresponding Hebrew words. Keep ♪ symbols.
-   Keep SDH annotations such as [door slams] or (sighs) as bracketed Hebrew, e.g. [הדלת נטרקת].
+1. Translate ALL cues into {target_name}, including cues written in languages other than the main
+   source language (cues marked "lang" are foreign-language dialogue inside the show: translate them
+   too, never leave them untranslated or transliterated).
+2. "context_before" / "context_after" are read-only context. Do NOT translate or return them. When a
+   context entry has a "translation", stay consistent with it (names, terms, tone, forms of address).
+3. Keep inline tags <i> <b> <u> around the corresponding words. Keep ♪ symbols.
+   Keep SDH annotations such as [door slams] or (sighs) as bracketed {target_name}.
 4. Keep each cue concise (subtitle length). Use "\\n" only where a line break is natural.
-5. Use correct grammatical gender and number from context and the glossary. Prefer everyday
-   register; keep profanity at the same intensity. Names: transliterate to Hebrew unless the
-   glossary says otherwise. Numbers, times and codes stay as digits/Latin.
-6. Return ONLY a JSON object, no markdown, exactly:
-   {"translations":[{"id":<cue id>,"text":"<hebrew>"}]}
+5. Keep profanity at the same intensity; do not censor. Numbers, times and codes stay as digits.
+{target_rules}6. Return ONLY a JSON object, no markdown, exactly:
+   {{"translations":[{{"id":<cue id>,"text":"<translation>"}}]}}
    with one entry per cue id in "cues", same ids, nothing else."""
 
-POLISH_PROMPT = """You are a senior Hebrew subtitle editor. You receive source cues and a Hebrew draft.
-Improve fluency, gender agreement, punctuation and subtitle brevity WITHOUT changing meaning.
-Keep tags <i> <b> <u> and ♪. Return ONLY {"translations":[{"id":<id>,"text":"<hebrew>"}]} for the same ids."""
+TARGET_RULES = {
+    "he": (
+        "   Hebrew: everyday Israeli register (not biblical/literary). Use correct grammatical gender and\n"
+        "   number from context and the glossary. Transliterate names to Hebrew letters unless the glossary\n"
+        "   says otherwise. No niqqud.\n"
+    ),
+    "ar": "   Arabic: Modern Standard Arabic unless the glossary/instructions say otherwise. Respect gender.\n",
+    "fa": "   Persian: natural colloquial-but-clean register. Use Persian digits only if the source uses words.\n",
+}
+
+POLISH_PROMPT = """You are a senior {target_name} subtitle editor. You receive source cues and a {target_name} draft.
+Improve fluency, grammatical agreement, punctuation and subtitle brevity WITHOUT changing meaning.
+Keep tags <i> <b> <u> and ♪. Return ONLY {{"translations":[{{"id":<id>,"text":"<text>"}}]}} for the same ids."""
+
+
+def system_prompt(target_lang: str, custom_instructions: str = "") -> str:
+    from .. import languages
+
+    rules = TARGET_RULES.get(languages.base(target_lang) or "", "")
+    text = SYSTEM_PROMPT.format(target_name=languages.name(target_lang), target_rules=rules)
+    if custom_instructions.strip():
+        text += "\n\nAdditional instructions from the user:\n" + custom_instructions.strip()
+    return text
+
+
+def polish_prompt(target_lang: str) -> str:
+    from .. import languages
+
+    return POLISH_PROMPT.format(target_name=languages.name(target_lang))
 
 
 # =========================================================================== JSON repair
@@ -163,16 +188,18 @@ def parse_translations(obj: Any) -> dict[int, str]:
 
 # =========================================================================== rate limiting
 class RateLimiter:
-    """Sliding 60s window, async-safe."""
+    """Sliding 60s window, async-safe. rpm <= 0 means unlimited."""
 
     def __init__(self, rpm: int, clock=time.monotonic, sleep=asyncio.sleep):  # noqa: ANN001
-        self.rpm = max(1, rpm)
+        self.rpm = rpm
         self._hits: deque[float] = deque()
         self._lock = asyncio.Lock()
         self._clock = clock
         self._sleep = sleep
 
     async def acquire(self) -> None:
+        if self.rpm <= 0:
+            return
         while True:
             async with self._lock:
                 now = self._clock()
@@ -194,7 +221,7 @@ class ProviderConfig:
     model_name: str
     api_key: str | None = None
     base_url: str | None = None
-    role: str = "primary"
+    position: int = 0
     max_concurrency: int = 2
     rpm_limit: int = 60
     cost_per_1m_in: float = 0.0
@@ -377,11 +404,29 @@ class GeminiAdapter(BaseProviderAdapter):
         return Completion(text, int(usage.get("promptTokenCount", 0)), int(usage.get("candidatesTokenCount", 0)))
 
 
+class DeepSeekAdapter(OpenAIAdapter):
+    vendor = "deepseek"
+    default_base_url = "https://api.deepseek.com/v1"
+
+
+class MistralAdapter(OpenAIAdapter):
+    vendor = "mistral"
+    default_base_url = "https://api.mistral.ai/v1"
+
+
+class XAIAdapter(OpenAIAdapter):
+    vendor = "xai"
+    default_base_url = "https://api.x.ai/v1"
+
+
 ADAPTERS: dict[str, type[BaseProviderAdapter]] = {
     "openai": OpenAIAdapter,
-    "openai_compat": OpenAICompatAdapter,
     "anthropic": AnthropicAdapter,
     "gemini": GeminiAdapter,
+    "deepseek": DeepSeekAdapter,
+    "mistral": MistralAdapter,
+    "xai": XAIAdapter,
+    "openai_compat": OpenAICompatAdapter,
 }
 
 
@@ -401,6 +446,7 @@ class BatchCue:
     duration_ms: int = 0
     lang: str | None = None
     is_secondary: bool = False
+    translation: str | None = None  # known translation (used when the cue is context)
 
 
 @dataclass
@@ -411,7 +457,7 @@ class CueOutcome:
     retry_count: int = 0
     flag_reason: str | None = None
     warnings: str | None = None
-    provider_id: int | None = None
+    service_name: str | None = None
 
 
 @dataclass
@@ -420,14 +466,14 @@ class Usage:
     tokens_out: int = 0
     cost_usd: float = 0.0
     calls: int = 0
-    by_provider: dict[int, int] = field(default_factory=dict)
+    by_service: dict[str, int] = field(default_factory=dict)
 
     def add(self, cfg: ProviderConfig, c: Completion) -> None:
         self.tokens_in += c.tokens_in
         self.tokens_out += c.tokens_out
         self.cost_usd += c.tokens_in / 1e6 * cfg.cost_per_1m_in + c.tokens_out / 1e6 * cfg.cost_per_1m_out
         self.calls += 1
-        self.by_provider[cfg.id] = self.by_provider.get(cfg.id, 0) + 1
+        self.by_service[cfg.name] = self.by_service.get(cfg.name, 0) + 1
 
 
 def build_user_prompt(
@@ -435,12 +481,20 @@ def build_user_prompt(
     before: list[BatchCue],
     after: list[BatchCue],
     source_lang: str | None,
+    target_lang: str,
     glossary: GlossaryContext | None,
 ) -> str:
+    def ctx(c: BatchCue) -> dict:
+        d: dict[str, Any] = {"id": c.id, "text": c.text}
+        if c.translation:
+            d["translation"] = c.translation
+        return d
+
     payload: dict[str, Any] = {
-        "task": "translate_to_hebrew",
+        "task": "translate_subtitles",
         "source_language": source_lang or "auto",
-        "context_before": [{"id": c.id, "text": c.text} for c in before],
+        "target_language": target_lang,
+        "context_before": [ctx(c) for c in before],
         "cues": [
             {"id": c.id, "text": c.text, **({"lang": c.lang} if c.is_secondary and c.lang else {})} for c in cues
         ],
@@ -452,36 +506,37 @@ def build_user_prompt(
 
 
 class ProviderRouter:
-    """Holds adapters by role and runs the validate/retry loop."""
+    """Runs the validate / surgical-retry loop over an ordered cascade of services.
+
+    services[0] is the primary (1 + primary_retries attempts for failed cues); every following
+    service is a fallback tried in order (fallback_retries attempts each, at least one).
+    """
 
     def __init__(
         self,
-        primary: BaseProviderAdapter | None,
-        fallback: BaseProviderAdapter | None = None,
-        polish: BaseProviderAdapter | None = None,
-        primary_retries: int | None = None,
-        fallback_retries: int | None = None,
-        enable_polish: bool | None = None,
-        leak_threshold: float | None = None,
-        max_line_chars: int | None = None,
+        services: list[BaseProviderAdapter],
+        target_lang: str = "he",
+        primary_retries: int = 2,
+        fallback_retries: int = 1,
+        enable_polish: bool = False,
+        leak_threshold: float = 0.45,
+        max_line_chars: int = 42,
+        custom_instructions: str = "",
     ):
-        s = get_settings()
-        self.primary = primary
-        self.fallback = fallback
-        self.polish = polish
-        self.primary_retries = s.primary_retries if primary_retries is None else primary_retries
-        self.fallback_retries = s.fallback_retries if fallback_retries is None else fallback_retries
-        self.enable_polish = s.enable_polish if enable_polish is None else enable_polish
-        self.leak_threshold = s.leak_threshold if leak_threshold is None else leak_threshold
-        self.max_line_chars = s.max_line_chars if max_line_chars is None else max_line_chars
+        self.services = services
+        self.target_lang = target_lang
+        self.primary_retries = primary_retries
+        self.fallback_retries = max(1, fallback_retries)
+        self.enable_polish = enable_polish
+        self.leak_threshold = leak_threshold
+        self.max_line_chars = max_line_chars
+        self.system = system_prompt(target_lang, custom_instructions)
 
-    async def _call(
-        self,
-        adapter: BaseProviderAdapter,
-        system: str,
-        user: str,
-        usage: Usage,
-    ) -> dict[int, str]:
+    @property
+    def primary(self) -> BaseProviderAdapter | None:
+        return self.services[0] if self.services else None
+
+    async def _call(self, adapter: BaseProviderAdapter, system: str, user: str, usage: Usage) -> dict[int, str]:
         comp = await adapter.complete(system, user)
         usage.add(adapter.cfg, comp)
         return parse_translations(repair_json(comp.text))
@@ -498,8 +553,8 @@ class ProviderRouter:
         ctx_after: int = 2,
     ) -> dict[int, CueOutcome]:
         """Translate a batch; failed ids are retried on their own (with fresh context)."""
-        if self.primary is None:
-            raise ProviderError("no active primary provider configured")
+        if not self.services:
+            raise ProviderError("no translation service configured")
         usage = usage if usage is not None else Usage()
         by_id = {c.id: c for c in cues}
         lookup = context_lookup or by_id
@@ -523,30 +578,25 @@ class ProviderRouter:
         async def run(adapter: BaseProviderAdapter, ids: list[int]) -> list[int]:
             batch = [by_id[i] for i in ids]
             before, after = context_for(ids)
-            user = build_user_prompt(batch, before, after, source_lang, glossary)
+            user = build_user_prompt(batch, before, after, source_lang, self.target_lang, glossary)
             try:
-                result = await self._call(adapter, SYSTEM_PROMPT, user, usage)
+                result = await self._call(adapter, self.system, user, usage)
             except (ProviderError, JSONRepairError) as e:
                 log.warning("batch of %d failed on %s: %s", len(ids), adapter.cfg.name, e)
                 for i in ids:
-                    last_reason[i] = "provider_error" if isinstance(e, ProviderError) else "bad_json"
+                    last_reason[i] = "service_error" if isinstance(e, ProviderError) else "bad_json"
                 return ids
             val = validate_batch(
                 [SourceCue(c.id, c.text, c.duration_ms) for c in batch],
                 result,
+                self.target_lang,
                 entries,
                 self.leak_threshold,
                 self.max_line_chars,
             )
             for i, txt in val.ok.items():
                 outcomes[i] = CueOutcome(
-                    i,
-                    txt,
-                    "ok" if attempts[i] == 0 else "retried",
-                    attempts[i],
-                    None,
-                    val.warnings.get(i),
-                    adapter.cfg.id,
+                    i, txt, "ok" if attempts[i] == 0 else "retried", attempts[i], None, val.warnings.get(i), adapter.cfg.name
                 )
             for i, reason in val.failed.items():
                 last_reason[i] = reason
@@ -554,53 +604,54 @@ class ProviderRouter:
                     last_text[i] = result[i]
             return sorted(val.failed)
 
-        pending = await run(self.primary, [c.id for c in cues])
+        pending = await run(self.services[0], [c.id for c in cues])
         for _ in range(self.primary_retries):
             if not pending:
                 break
             for i in pending:
                 attempts[i] += 1
-            pending = await run(self.primary, pending)
-        if pending and self.fallback is not None:
+            pending = await run(self.services[0], pending)
+        for fallback in self.services[1:]:
             for _ in range(self.fallback_retries):
                 if not pending:
                     break
                 for i in pending:
                     attempts[i] += 1
-                pending = await run(self.fallback, pending)
+                pending = await run(fallback, pending)
         for i in pending:
             outcomes[i] = CueOutcome(i, last_text.get(i), "flagged", attempts[i], last_reason.get(i, "unknown"))
 
-        if self.enable_polish and self.polish is not None:
+        if self.enable_polish:
             await self._polish(outcomes, by_id, usage, entries)
         return outcomes
 
     async def _polish(self, outcomes: dict[int, CueOutcome], by_id: dict[int, BatchCue], usage: Usage, entries) -> None:  # noqa: ANN001
         good = [o for o in outcomes.values() if o.status in ("ok", "retried") and o.text]
-        if not good or self.polish is None:
+        if not good or not self.services:
             return
-        payload = {
-            "cues": [{"id": o.id, "source": by_id[o.id].text, "draft": o.text} for o in good],
-        }
+        payload = {"cues": [{"id": o.id, "source": by_id[o.id].text, "draft": o.text} for o in good]}
         try:
-            result = await self._call(self.polish, POLISH_PROMPT, json.dumps(payload, ensure_ascii=False), usage)
+            result = await self._call(
+                self.services[0], polish_prompt(self.target_lang), json.dumps(payload, ensure_ascii=False), usage
+            )
         except (ProviderError, JSONRepairError) as e:
-            log.info("polish pass skipped: %s", e)
+            log.info("proofread pass skipped: %s", e)
             return
         val = validate_batch(
             [SourceCue(o.id, by_id[o.id].text, by_id[o.id].duration_ms) for o in good],
             result,
+            self.target_lang,
             entries,
             self.leak_threshold,
             self.max_line_chars,
         )
         for i, txt in val.ok.items():
-            outcomes[i].text = txt  # only accept polished text that still validates
+            outcomes[i].text = txt  # only accept proofread text that still validates
 
 
 # =========================================================================== registry
 class AdapterRegistry:
-    """Keeps one adapter per provider so semaphores / rate limiters are shared across jobs."""
+    """Keeps one adapter per service so semaphores / rate limiters are shared across requests."""
 
     def __init__(self, client: httpx.AsyncClient | None = None, **adapter_kw):
         self._client = client
@@ -610,20 +661,15 @@ class AdapterRegistry:
     def get(self, cfg: ProviderConfig) -> BaseProviderAdapter:
         cached = self._adapters.get(cfg.id)
         if cached and cached[0] == cfg.signature():
-            cached[1].cfg = cfg  # cost fields etc. may change freely
+            cached[1].cfg = cfg  # cost fields / name may change freely
             return cached[1]
         adapter = make_adapter(cfg, client=self._client, **self._adapter_kw)
         self._adapters[cfg.id] = (cfg.signature(), adapter)
         return adapter
 
-    def router_for(self, configs: list[ProviderConfig], **kw) -> ProviderRouter:
-        def pick(role: str) -> BaseProviderAdapter | None:
-            for c in configs:
-                if c.role == role:
-                    return self.get(c)
-            return None
-
-        return ProviderRouter(pick("primary"), pick("fallback"), pick("polish"), **kw)
+    def router_for(self, configs: list[ProviderConfig], target_lang: str, **kw) -> ProviderRouter:
+        ordered = sorted(configs, key=lambda c: c.position)
+        return ProviderRouter([self.get(c) for c in ordered], target_lang, **kw)
 
     async def aclose(self) -> None:
         for _, a in self._adapters.values():

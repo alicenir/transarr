@@ -1,0 +1,469 @@
+"""Library sync from Radarr/Sonarr, subtitle indexing, and path-mapping auto-detection."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+
+import httpx
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from .. import languages
+from ..config import get_settings
+from ..connectors import probe as probe_mod
+from ..connectors.base import ArrError, PathMappings
+from ..connectors.bazarr import BazarrClient
+from ..connectors.radarr import RadarrClient
+from ..connectors.sonarr import SonarrClient
+from ..models import Episode, Movie, PathMapping, Season, Show, Subtitle
+from ..settings_store import SettingsStore
+from . import parser as P
+from .events import bus
+
+log = logging.getLogger(__name__)
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+# ============================================================================ scanning (I/O, no DB)
+@dataclass
+class FoundSub:
+    kind: str
+    path: str
+    lang: str | None
+    caption: str
+    fmt: str | None
+    title: str | None = None
+    created_by_us: bool = False
+    valid: bool = True
+
+
+@dataclass
+class ScanResult:
+    exists: bool
+    size: int | None = None
+    mtime: float | None = None
+    sidecars: list[FoundSub] = field(default_factory=list)
+    embedded: list[FoundSub] | None = None  # None = not probed this time (keep previous rows)
+    probe_error: str | None = None
+
+    @property
+    def sig(self) -> str | None:
+        return f"{self.size}:{int(self.mtime or 0)}" if self.exists else None
+
+
+def scan_sidecars(video_path: str, our_tag: str, target_langs: list[str]) -> list[FoundSub]:
+    vp = Path(video_path)
+    out = []
+    for p in P.find_sidecar_subs(vp):
+        name = P.parse_sidecar_name(p, vp.stem)
+        valid = True
+        if name.lang and languages.script(name.lang) != "latin" and any(
+            languages.same_language(name.lang, t) for t in target_langs
+        ):
+            # a '.he.srt' that is really English must not count as "already translated"
+            valid = P.is_valid_sub_for(p, name.lang)
+        out.append(
+            FoundSub(
+                kind="sidecar",
+                path=str(p),
+                lang=name.lang,
+                caption=name.caption,
+                fmt=p.suffix.lower().lstrip("."),
+                created_by_us=bool(our_tag) and our_tag.lower() in name.tags,
+                valid=valid,
+            )
+        )
+    return out
+
+
+async def scan_video(
+    video_path: str | None, previous_sig: str | None, use_embedded: bool, our_tag: str, target_langs: list[str]
+) -> ScanResult:
+    if not video_path:
+        return ScanResult(exists=False)
+    try:
+        st = await asyncio.to_thread(os.stat, video_path)
+    except OSError:
+        return ScanResult(exists=False)
+    res = ScanResult(exists=True, size=st.st_size, mtime=st.st_mtime)
+    res.sidecars = await asyncio.to_thread(scan_sidecars, video_path, our_tag, target_langs)
+    if use_embedded and res.sig != previous_sig:
+        pr = await probe_mod.probe(video_path)
+        if pr.error:
+            res.probe_error = pr.error
+            res.embedded = None if pr.error == "ffprobe_not_found" else []
+        else:
+            res.embedded = [
+                FoundSub(
+                    kind="embedded" if s.text_based else "image",
+                    path=f"{video_path}{probe_mod.EMBEDDED_SEP}{s.index}",
+                    lang=s.lang,
+                    caption="forced" if s.forced else ("sdh" if s.sdh else "none"),
+                    fmt=s.codec,
+                    title=s.title,
+                )
+                for s in pr.subtitles
+            ]
+    return res
+
+
+def apply_scan(owner: Movie | Episode, res: ScanResult, session: AsyncSession) -> None:
+    """Replace the owner's subtitle rows with what the scan found."""
+    owner.file_missing = not res.exists
+    if not res.exists:
+        return
+    owner.file_size, owner.file_mtime = res.size, res.mtime
+    keep_embedded = res.embedded is None
+    for s in list(owner.subtitles):
+        if s.kind == "sidecar" or not keep_embedded:
+            owner.subtitles.remove(s)
+    for f in res.sidecars + (res.embedded or []):
+        owner.subtitles.append(
+            Subtitle(
+                kind=f.kind, path=f.path, lang=f.lang, caption=f.caption, fmt=f.fmt, title=f.title,
+                created_by_us=f.created_by_us, valid=f.valid,
+            )
+        )
+    if not keep_embedded:
+        owner.scan_sig = res.sig
+    owner.scanned_at = utcnow()
+
+
+# ============================================================================ service
+@dataclass
+class SyncSummary:
+    kind: str
+    total: int = 0
+    added: int = 0
+    removed: int = 0
+    missing_files: int = 0
+    errors: list[str] = field(default_factory=list)
+
+    def message(self) -> str:
+        msg = f"{self.total} {self.kind}, {self.added} new, {self.removed} removed"
+        if self.missing_files:
+            msg += f", {self.missing_files} files not found (check path mapping)"
+        return msg
+
+
+class LibraryService:
+    def __init__(
+        self,
+        sessionmaker: async_sessionmaker[AsyncSession],
+        store: SettingsStore,
+        http: httpx.AsyncClient | None = None,
+    ):
+        self.sessionmaker = sessionmaker
+        self.store = store
+        self.http = http
+        self.scan_parallelism = 4
+        self._locks = {"movies": asyncio.Lock(), "shows": asyncio.Lock()}
+
+    # ------------------------------------------------------------------ clients
+    def radarr(self) -> RadarrClient | None:
+        if not self.store.radarr_configured():
+            return None
+        return RadarrClient(self.store["radarr_url"], self.store["radarr_api_key"], client=self.http)
+
+    def sonarr(self) -> SonarrClient | None:
+        if not self.store.sonarr_configured():
+            return None
+        return SonarrClient(self.store["sonarr_url"], self.store["sonarr_api_key"], client=self.http)
+
+    def bazarr(self) -> BazarrClient | None:
+        if not self.store.bazarr_configured():
+            return None
+        return BazarrClient(self.store["bazarr_url"], self.store["bazarr_api_key"], client=self.http)
+
+    async def mappings(self, session: AsyncSession | None = None) -> PathMappings:
+        async def load(s: AsyncSession) -> PathMappings:
+            rows = (await s.execute(select(PathMapping))).scalars().all()
+            return PathMappings([(r.remote_prefix, r.local_prefix) for r in rows])
+
+        if session is not None:
+            return await load(session)
+        async with self.sessionmaker() as s:
+            return await load(s)
+
+    def _scan_args(self) -> tuple[bool, str, list[str]]:
+        return bool(self.store["use_embedded_subtitles"]), self.store["subtitle_tag"], self.store["target_languages"]
+
+    async def _scan_many(self, owners: list[Movie | Episode], force: bool = False) -> list[ScanResult]:
+        use_embedded, tag, targets = self._scan_args()
+        sem = asyncio.Semaphore(self.scan_parallelism)
+
+        async def one(o: Movie | Episode) -> ScanResult:
+            async with sem:
+                return await scan_video(o.file_path, None if force else o.scan_sig, use_embedded, tag, targets)
+
+        return await asyncio.gather(*(one(o) for o in owners))
+
+    # ------------------------------------------------------------------ movies
+    async def sync_movies(self, only_radarr_id: int | None = None) -> SyncSummary:
+        summary = SyncSummary("movies")
+        client = self.radarr()
+        if client is None:
+            summary.errors.append("Radarr is not configured")
+            return summary
+        async with self._locks["movies"]:
+            try:
+                remote = [await client.movie(only_radarr_id)] if only_radarr_id else await client.movies()
+            except ArrError as e:
+                summary.errors.append(f"Radarr: {e}")
+                return summary
+            finally:
+                await client.aclose()
+            async with self.sessionmaker() as session:
+                maps = await self.mappings(session)
+                q = select(Movie)
+                if only_radarr_id:
+                    q = q.where(Movie.radarr_id == only_radarr_id)
+                existing = {m.radarr_id: m for m in (await session.execute(q)).scalars()}
+                seen: set[int] = set()
+                touched: list[Movie] = []
+                for rm in remote:
+                    if not rm.file_path:
+                        continue  # not downloaded yet
+                    seen.add(rm.radarr_id)
+                    m = existing.get(rm.radarr_id)
+                    if m is None:
+                        m = Movie(radarr_id=rm.radarr_id, include=bool(self.store["radarr_default_include"]), subtitles=[])
+                        session.add(m)
+                        summary.added += 1
+                    m.title, m.sort_title, m.year = rm.title, rm.sort_title or rm.title.lower(), rm.year
+                    m.tmdb_id, m.imdb_id, m.monitored, m.poster_url = rm.tmdb_id, rm.imdb_id, rm.monitored, rm.poster_url
+                    new_local = maps.map(rm.file_path)
+                    if m.file_path != new_local:
+                        m.scan_sig = None  # different file: re-probe
+                    m.remote_path, m.file_path = rm.file_path, new_local
+                    m.added_at = rm.file_added_at or rm.added_at
+                    m.synced_at = utcnow()
+                    touched.append(m)
+                for rid, m in existing.items():
+                    if rid not in seen:
+                        await session.delete(m)
+                        summary.removed += 1
+                await session.flush()
+                results = await self._scan_many(touched)
+                for m, res in zip(touched, results):
+                    apply_scan(m, res, session)
+                summary.missing_files = sum(1 for m in touched if m.file_missing)
+                summary.total = len(touched) if only_radarr_id else len(seen)
+                await session.commit()
+        bus.publish("library.changed", {"kind": "movies"})
+        return summary
+
+    # ------------------------------------------------------------------ shows
+    async def sync_shows(self, only_sonarr_id: int | None = None) -> SyncSummary:
+        summary = SyncSummary("shows")
+        client = self.sonarr()
+        if client is None:
+            summary.errors.append("Sonarr is not configured")
+            return summary
+        async with self._locks["shows"]:
+            try:
+                series = [await client.series_one(only_sonarr_id)] if only_sonarr_id else await client.series()
+                sem = asyncio.Semaphore(4)
+
+                async def eps(sid: int):
+                    async with sem:
+                        return await client.episodes(sid)
+
+                episode_lists = await asyncio.gather(*(eps(s.sonarr_id) for s in series))
+            except ArrError as e:
+                summary.errors.append(f"Sonarr: {e}")
+                return summary
+            finally:
+                await client.aclose()
+
+            async with self.sessionmaker() as session:
+                maps = await self.mappings(session)
+                q = select(Show)
+                if only_sonarr_id:
+                    q = q.where(Show.sonarr_id == only_sonarr_id)
+                shows = {s.sonarr_id: s for s in (await session.execute(q)).scalars()}
+                default_include = bool(self.store["sonarr_default_include"])
+                touched_eps: list[Episode] = []
+                seen_series: set[int] = set()
+                for rs, rep in zip(series, episode_lists):
+                    with_files = [e for e in rep if e.file_path]
+                    if not with_files:
+                        continue
+                    seen_series.add(rs.sonarr_id)
+                    show = shows.get(rs.sonarr_id)
+                    if show is None:
+                        show = Show(sonarr_id=rs.sonarr_id, include=default_include)
+                        session.add(show)
+                        summary.added += 1
+                    show.title, show.sort_title, show.year = rs.title, rs.sort_title or rs.title.lower(), rs.year
+                    show.tvdb_id, show.monitored, show.poster_url = rs.tvdb_id, rs.monitored, rs.poster_url
+                    show.remote_path, show.added_at, show.synced_at = rs.path, rs.added_at, utcnow()
+                    await session.flush()
+
+                    seasons = {
+                        s.number: s
+                        for s in (await session.execute(select(Season).where(Season.show_id == show.id))).scalars()
+                    }
+                    episodes = {
+                        e.sonarr_id: e
+                        for e in (await session.execute(select(Episode).where(Episode.show_id == show.id))).scalars()
+                    }
+                    seen_eps: set[int] = set()
+                    for re_ in with_files:
+                        season = seasons.get(re_.season_number)
+                        if season is None:
+                            season = Season(show_id=show.id, number=re_.season_number, include=True)
+                            session.add(season)
+                            await session.flush()
+                            seasons[re_.season_number] = season
+                        season.monitored = rs.seasons.get(re_.season_number, True)
+                        ep = episodes.get(re_.sonarr_id)
+                        if ep is None:
+                            ep = Episode(sonarr_id=re_.sonarr_id, show_id=show.id, season_id=season.id, include=True, subtitles=[])
+                            session.add(ep)
+                        seen_eps.add(re_.sonarr_id)
+                        ep.season_id, ep.season_number, ep.episode_number = season.id, re_.season_number, re_.episode_number
+                        ep.title, ep.air_date, ep.monitored = re_.title, re_.air_date, re_.monitored
+                        new_local = maps.map(re_.file_path)
+                        if ep.file_path != new_local:
+                            ep.scan_sig = None
+                        ep.remote_path, ep.file_path = re_.file_path, new_local
+                        ep.added_at, ep.synced_at = re_.file_added_at, utcnow()
+                        touched_eps.append(ep)
+                    for sid, ep in episodes.items():
+                        if sid not in seen_eps:
+                            await session.delete(ep)
+                    for num, season in seasons.items():
+                        if not any(e.season_number == num for e in with_files):
+                            await session.delete(season)
+                for sid, show in shows.items():
+                    if sid not in seen_series:
+                        await session.delete(show)
+                        summary.removed += 1
+                await session.flush()
+                results = await self._scan_many(touched_eps)
+                for ep, res in zip(touched_eps, results):
+                    apply_scan(ep, res, session)
+                summary.missing_files = sum(1 for e in touched_eps if e.file_missing)
+                summary.total = len(seen_series)
+                await session.commit()
+        bus.publish("library.changed", {"kind": "shows"})
+        return summary
+
+    # ------------------------------------------------------------------ rescans
+    async def rescan(self, movie_id: int | None = None, episode_id: int | None = None, force: bool = False) -> None:
+        async with self.sessionmaker() as session:
+            owner: Movie | Episode | None = (
+                await session.get(Movie, movie_id) if movie_id else await session.get(Episode, episode_id)
+            )
+            if owner is None:
+                return
+            (res,) = await self._scan_many([owner], force=force)
+            apply_scan(owner, res, session)
+            await session.commit()
+        bus.publish("library.changed", {"kind": "movies" if movie_id else "shows"})
+
+    # ------------------------------------------------------------------ post-write notifications
+    async def notify_written(self, movie_id: int | None, episode_id: int | None) -> None:
+        """After writing a subtitle: re-index it and tell Bazarr (and the *arr) to rescan."""
+        await self.rescan(movie_id=movie_id, episode_id=episode_id)
+        async with self.sessionmaker() as session:
+            movie = await session.get(Movie, movie_id) if movie_id else None
+            ep = await session.get(Episode, episode_id) if episode_id else None
+            show = await session.get(Show, ep.show_id) if ep else None
+        bazarr = self.bazarr()
+        if bazarr is not None:
+            try:
+                if movie:
+                    await bazarr.scan_movie(movie.radarr_id)
+                elif show:
+                    await bazarr.scan_series(show.sonarr_id)
+            except ArrError as e:
+                log.warning("Bazarr rescan failed: %s", e)
+            finally:
+                await bazarr.aclose()
+
+    # ------------------------------------------------------------------ path mapping detection
+    async def detect_mappings(self) -> dict:
+        """Look at a few real file paths from Radarr/Sonarr and find where they live under media_dir."""
+        media_dir = get_settings().media_dir
+        samples: list[tuple[str, str]] = []  # (source, remote path)
+        roots: dict[str, list[str]] = {}
+        errors: list[str] = []
+        radarr, sonarr = self.radarr(), self.sonarr()
+        try:
+            if radarr:
+                try:
+                    movies = [m for m in await radarr.movies() if m.file_path]
+                    step = max(1, len(movies) // 5)
+                    samples += [("radarr", m.file_path) for m in movies[::step][:5]]
+                    roots["radarr"] = await radarr.root_folders()
+                except ArrError as e:
+                    errors.append(f"Radarr: {e}")
+            if sonarr:
+                try:
+                    series = [s for s in await sonarr.series() if s.path]
+                    step = max(1, len(series) // 5)
+                    samples += [("sonarr", s.path) for s in series[::step][:5]]
+                    roots["sonarr"] = await sonarr.root_folders()
+                except ArrError as e:
+                    errors.append(f"Sonarr: {e}")
+        finally:
+            for c in (radarr, sonarr):
+                if c:
+                    await c.aclose()
+
+        proposals: dict[tuple[str, str], dict] = {}
+        unmatched: list[dict] = []
+        for source, remote in samples:
+            found = await asyncio.to_thread(locate, remote, media_dir)
+            if found is None:
+                unmatched.append({"source": source, "remote_path": remote})
+                continue
+            key = found
+            p = proposals.setdefault(
+                key, {"remote_prefix": key[0], "local_prefix": key[1], "matched": 0, "sources": set()}
+            )
+            p["matched"] += 1
+            p["sources"].add(source)
+        out = []
+        for p in proposals.values():
+            p["sources"] = sorted(p["sources"])
+            p["identity"] = p["remote_prefix"] == p["local_prefix"]
+            out.append(p)
+        out.sort(key=lambda p: -p["matched"])
+        return {"proposals": out, "unmatched": unmatched, "sampled": len(samples), "root_folders": roots, "errors": errors}
+
+
+def _remote_parts(remote: str) -> list[str]:
+    r = remote.replace("\\", "/")
+    if len(r) > 1 and r[1] == ":":  # drop Windows drive letter
+        r = r[2:]
+    return [x for x in r.split("/") if x]
+
+
+def locate(remote: str, media_dir: Path) -> tuple[str, str] | None:
+    """Find the (remote_prefix, local_prefix) pair under which ``remote`` exists locally.
+
+    Tries the path as-is, then media_dir + progressively shorter tails of the remote path, so
+    '/data/movies/X (2020)/x.mkv' with the share mounted at /media/movies gives
+    ('/data/movies', '/media/movies') or ('/data', '/media').
+    """
+    if os.path.exists(remote):
+        parts = _remote_parts(remote)
+        return ("/" + parts[0], "/" + parts[0]) if parts else None
+    parts = _remote_parts(remote)
+    for i in range(len(parts)):
+        tail = parts[i:]
+        local = media_dir.joinpath(*tail)
+        if local.exists():
+            remote_prefix = "/" + "/".join(parts[:i]) if i else "/"
+            return remote_prefix, str(PurePosixPath(media_dir.as_posix()))
+    return None

@@ -1,57 +1,85 @@
-"""Sonarr v3/v4 connector."""
+"""Sonarr v3/v4 connector. Two calls per series (episodes + episode files): no N+1."""
 from __future__ import annotations
 
-from .base import ArrClient, lang_names_to_codes
-from .radarr import ArrMediaItem
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from .base import ArrClient, parse_arr_date, poster_of
+
+
+@dataclass
+class SonarrEpisode:
+    sonarr_id: int
+    season_number: int
+    episode_number: int
+    title: str | None
+    air_date: str | None
+    monitored: bool
+    file_path: str | None
+    file_added_at: datetime | None
+
+
+@dataclass
+class SonarrSeries:
+    sonarr_id: int
+    title: str
+    sort_title: str
+    year: int | None
+    tvdb_id: int | None
+    monitored: bool
+    poster_url: str | None
+    added_at: datetime | None
+    path: str | None
+    seasons: dict[int, bool] = field(default_factory=dict)  # season number -> monitored
 
 
 class SonarrClient(ArrClient):
-    async def series(self) -> list[dict]:
-        return await self.get("/series") or []
+    @staticmethod
+    def to_series(s: dict) -> SonarrSeries:
+        return SonarrSeries(
+            sonarr_id=int(s["id"]),
+            title=s.get("title") or "?",
+            sort_title=(s.get("sortTitle") or s.get("title") or "").lower(),
+            year=s.get("year") or None,
+            tvdb_id=s.get("tvdbId") or None,
+            monitored=bool(s.get("monitored", True)),
+            poster_url=poster_of(s.get("images")),
+            added_at=parse_arr_date(s.get("added")),
+            path=s.get("path"),
+            seasons={int(x["seasonNumber"]): bool(x.get("monitored", True)) for x in s.get("seasons") or []},
+        )
 
-    async def episodes_for_series(self, series: dict, only_episode_ids: set[int] | None = None) -> list[ArrMediaItem]:
-        sid = int(series["id"])
-        episodes = await self.get("/episode", seriesId=sid) or []
-        files = {int(f["id"]): f for f in (await self.get("/episodefile", seriesId=sid) or [])}
-        tvdb = series.get("tvdbId")
+    async def series(self) -> list[SonarrSeries]:
+        return [self.to_series(s) for s in (await self.get("/series") or [])]
+
+    async def series_one(self, series_id: int) -> SonarrSeries:
+        return self.to_series(await self.get(f"/series/{series_id}"))
+
+    async def episodes(self, series_id: int) -> list[SonarrEpisode]:
+        eps = await self.get("/episode", seriesId=series_id) or []
+        files = {int(f["id"]): f for f in (await self.get("/episodefile", seriesId=series_id) or [])}
         out = []
-        for ep in episodes:
-            if only_episode_ids is not None and int(ep["id"]) not in only_episode_ids:
-                continue
+        for ep in eps:
             f = files.get(int(ep.get("episodeFileId") or 0)) or {}
-            mi = f.get("mediaInfo") or {}
-            code = f"S{int(ep.get('seasonNumber', 0)):02d}E{int(ep.get('episodeNumber', 0)):02d}"
             out.append(
-                ArrMediaItem(
-                    media_type="episode",
-                    arr_item_id=int(ep["id"]),
-                    title=f"{series.get('title', '?')} {code} {ep.get('title') or ''}".strip(),
-                    monitored=bool(series.get("monitored", True)) and bool(ep.get("monitored", True)),
-                    has_file=bool(ep.get("hasFile")) and bool(f.get("path")),
-                    file_path=f.get("path"),
-                    external_id=f"tvdb:{tvdb}" if tvdb else None,
-                    audio_langs=lang_names_to_codes(mi.get("audioLanguages")),
-                    embedded_sub_langs=lang_names_to_codes(mi.get("subtitles")),
-                    series_id=sid,
+                SonarrEpisode(
+                    sonarr_id=int(ep["id"]),
+                    season_number=int(ep.get("seasonNumber", 0)),
+                    episode_number=int(ep.get("episodeNumber", 0)),
+                    title=ep.get("title"),
+                    air_date=ep.get("airDate"),
+                    monitored=bool(ep.get("monitored", True)),
+                    file_path=f.get("path") if ep.get("hasFile") else None,
+                    file_added_at=parse_arr_date(f.get("dateAdded")),
                 )
             )
         return out
 
-    async def episode(self, episode_id: int) -> dict:
-        return await self.get(f"/episode/{episode_id}")
+    async def episode_series_id(self, episode_id: int) -> int:
+        return int((await self.get(f"/episode/{episode_id}"))["seriesId"])
 
-    async def all_episodes(self, only_episode_ids: set[int] | None = None) -> list[ArrMediaItem]:
-        items: list[ArrMediaItem] = []
-        if only_episode_ids:
-            # targeted: resolve the owning series first to avoid walking the whole library
-            series_ids = set()
-            for eid in only_episode_ids:
-                ep = await self.episode(eid)
-                series_ids.add(int(ep["seriesId"]))
-            for sid in series_ids:
-                s = await self.get(f"/series/{sid}")
-                items.extend(await self.episodes_for_series(s, only_episode_ids))
-            return items
-        for s in await self.series():
-            items.extend(await self.episodes_for_series(s))
-        return items
+    async def root_folders(self) -> list[str]:
+        return [r["path"] for r in (await self.get("/rootfolder") or []) if r.get("path")]
+
+    async def rescan(self, series_id: int) -> None:
+        await self.request("POST", "/command", json={"name": "RescanSeries", "seriesId": series_id})

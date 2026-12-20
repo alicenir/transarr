@@ -1,0 +1,221 @@
+"""Runtime settings edited in the UI: typed defaults, validation, encrypted secrets, change events.
+
+Values are cached in memory (loaded at startup) so hot paths never hit the database; writes go
+through ``SettingsStore.update`` which validates, persists and notifies listeners.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import secrets as pysecrets
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+from croniter import croniter
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from . import languages
+from .config import decrypt_secret, encrypt_secret, mask_secret
+from .models import Setting
+
+log = logging.getLogger(__name__)
+
+
+class SettingError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Spec:
+    default: Any
+    kind: str  # bool|int|float|str|secret|cron|lang|langs|choice|url
+    choices: tuple[str, ...] = ()
+    min: float | None = None
+    max: float | None = None
+
+
+SPECS: dict[str, Spec] = {
+    # --- connections
+    "radarr_url": Spec("", "url"),
+    "radarr_api_key": Spec("", "secret"),
+    "sonarr_url": Spec("", "url"),
+    "sonarr_api_key": Spec("", "secret"),
+    "bazarr_url": Spec("", "url"),
+    "bazarr_api_key": Spec("", "secret"),
+    "radarr_default_include": Spec(True, "bool"),
+    "sonarr_default_include": Spec(True, "bool"),
+    "skip_unmonitored": Spec(True, "bool"),
+    # --- languages
+    "source_languages": Spec(["en"], "langs"),
+    "target_languages": Spec(["he"], "langs"),
+    "first_target_only": Spec(False, "bool"),
+    # --- subtitle output
+    "output_format": Spec("srt", "choice", ("srt", "ass")),
+    "rtl_marks": Spec(True, "bool"),
+    "write_bom": Spec(False, "bool"),
+    "max_line_chars": Spec(42, "int", min=20, max=80),
+    "max_lines": Spec(2, "int", min=1, max=4),
+    "subtitle_tag": Spec("", "str"),
+    "sdh_mode": Spec("translate", "choice", ("translate", "strip_tags", "skip")),
+    "prefer_non_sdh_source": Spec(True, "bool"),
+    "use_embedded_subtitles": Spec(True, "bool"),
+    # --- automation
+    "sync_schedule": Spec("0 */6 * * *", "cron"),
+    "automation_enabled": Spec(False, "bool"),
+    "automation_schedule": Spec("15 * * * *", "cron"),
+    "max_translations_per_run": Spec(10, "int", min=1, max=500),
+    "movie_delay_hours": Spec(6, "int", min=0, max=24 * 60),
+    "show_delay_hours": Spec(6, "int", min=0, max=24 * 60),
+    # --- quality
+    "batch_size": Spec(25, "int", min=10, max=50),
+    "context_before": Spec(3, "int", min=0, max=10),
+    "context_after": Spec(2, "int", min=0, max=10),
+    "primary_retries": Spec(2, "int", min=0, max=5),
+    "fallback_retries": Spec(1, "int", min=0, max=5),
+    "proofread_enabled": Spec(False, "bool"),
+    "leak_threshold": Spec(0.45, "float", min=0.05, max=0.95),
+    "custom_instructions": Spec("", "str"),
+    # --- security
+    "auth_enabled": Spec(False, "bool"),
+    "api_key": Spec("", "secret"),
+    # --- internal
+    "onboarding_done": Spec(False, "bool"),
+}
+
+SECRET_KEYS = {k for k, s in SPECS.items() if s.kind == "secret"}
+Listener = Callable[[set[str]], Awaitable[None]]
+
+
+def _validate(key: str, value: Any) -> Any:
+    spec = SPECS.get(key)
+    if spec is None:
+        raise SettingError(f"unknown setting {key!r}")
+    k = spec.kind
+    try:
+        if k == "bool":
+            if isinstance(value, str):
+                value = value.strip().lower() in ("1", "true", "yes", "on")
+            return bool(value)
+        if k in ("int", "float"):
+            num = int(value) if k == "int" else float(value)
+            if spec.min is not None and num < spec.min:
+                raise SettingError(f"{key} must be ≥ {spec.min:g}")
+            if spec.max is not None and num > spec.max:
+                raise SettingError(f"{key} must be ≤ {spec.max:g}")
+            return num
+    except (TypeError, ValueError) as e:
+        if isinstance(e, SettingError):
+            raise
+        raise SettingError(f"{key}: expected a number") from e
+    if k in ("str", "secret", "url"):
+        value = "" if value is None else str(value).strip()
+        if k == "url" and value:
+            if not value.startswith(("http://", "https://")):
+                raise SettingError(f"{key}: must start with http:// or https://")
+            value = value.rstrip("/")
+        if key == "subtitle_tag" and value and not value.replace("-", "").replace("_", "").isalnum():
+            raise SettingError("subtitle_tag: letters, digits, - and _ only")
+        return value
+    if k == "cron":
+        value = str(value).strip()
+        if not croniter.is_valid(value):
+            raise SettingError(f"{key}: not a valid cron expression")
+        return value
+    if k == "choice":
+        if value not in spec.choices:
+            raise SettingError(f"{key}: must be one of {', '.join(spec.choices)}")
+        return value
+    if k == "langs":
+        if not isinstance(value, list):
+            raise SettingError(f"{key}: expected a list")
+        out: list[str] = []
+        for v in value:
+            code = languages.normalize(v)
+            if not code:
+                raise SettingError(f"{key}: unknown language {v!r}")
+            if code not in out:
+                out.append(code)
+        if key == "target_languages" and not out:
+            raise SettingError("pick at least one target language")
+        return out
+    raise SettingError(f"{key}: unsupported kind {k}")  # pragma: no cover
+
+
+class SettingsStore:
+    def __init__(self, sessionmaker: async_sessionmaker[AsyncSession]):
+        self.sessionmaker = sessionmaker
+        self._values: dict[str, Any] = {k: s.default for k, s in SPECS.items()}
+        self._listeners: list[Listener] = []
+
+    # ------------------------------------------------------------------ reading
+    def get(self, key: str) -> Any:
+        if key not in SPECS:
+            raise KeyError(key)
+        v = self._values.get(key, SPECS[key].default)
+        return list(v) if isinstance(v, list) else v
+
+    def __getitem__(self, key: str) -> Any:
+        return self.get(key)
+
+    def snapshot(self) -> dict[str, Any]:
+        return {k: self.get(k) for k in SPECS}
+
+    def public(self) -> dict[str, Any]:
+        """For the API: secrets become {'set': bool, 'masked': '••••abcd'}."""
+        out: dict[str, Any] = {}
+        for k in SPECS:
+            v = self.get(k)
+            out[k] = {"set": bool(v), "masked": mask_secret(v)} if k in SECRET_KEYS else v
+        return out
+
+    # ------------------------------------------------------------------ persistence
+    async def load(self) -> None:
+        async with self.sessionmaker() as session:
+            rows = (await session.execute(select(Setting))).scalars().all()
+        for row in rows:
+            if row.key not in SPECS:
+                continue
+            try:
+                raw = json.loads(row.value)
+                if row.key in SECRET_KEYS:
+                    raw = decrypt_secret(raw) or ""
+                self._values[row.key] = _validate(row.key, raw)
+            except Exception as e:  # noqa: BLE001
+                log.warning("ignoring stored setting %s: %s", row.key, e)
+        if not self._values.get("api_key"):
+            await self.update({"api_key": pysecrets.token_hex(16)})
+
+    async def update(self, changes: dict[str, Any]) -> set[str]:
+        """Validate all first (all-or-nothing), then persist. Returns the keys that changed."""
+        clean = {k: _validate(k, v) for k, v in changes.items()}
+        changed = {k for k, v in clean.items() if self._values.get(k) != v}
+        if not changed:
+            return set()
+        async with self.sessionmaker() as session:
+            for k in changed:
+                v = clean[k]
+                stored = encrypt_secret(v) if (k in SECRET_KEYS and v) else v
+                await session.merge(Setting(key=k, value=json.dumps(stored, ensure_ascii=False)))
+            await session.commit()
+        self._values.update({k: clean[k] for k in changed})
+        for fn in list(self._listeners):
+            try:
+                await fn(changed)
+            except Exception:  # noqa: BLE001
+                log.exception("settings listener failed")
+        return changed
+
+    def on_change(self, fn: Listener) -> None:
+        self._listeners.append(fn)
+
+    # ------------------------------------------------------------------ helpers
+    def radarr_configured(self) -> bool:
+        return bool(self.get("radarr_url") and self.get("radarr_api_key"))
+
+    def sonarr_configured(self) -> bool:
+        return bool(self.get("sonarr_url") and self.get("sonarr_api_key"))
+
+    def bazarr_configured(self) -> bool:
+        return bool(self.get("bazarr_url") and self.get("bazarr_api_key"))

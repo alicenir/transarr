@@ -1,114 +1,78 @@
-"""Radarr / Sonarr / Bazarr webhooks.
+"""Radarr / Sonarr webhooks: re-sync the item, then apply the same rules as scheduled automation.
 
-Configure in Radarr/Sonarr: Settings -> Connect -> Webhook, URL
-  http://ivritsub:8787/api/webhooks/radarr?instance_id=<id>[&token=<IVRISUB_WEBHOOK_TOKEN>]
-Events: On Import / On Upgrade (Test is answered immediately).
-Bazarr (custom post-processing, e.g. curl) may POST {"radarr_id": N} or
-{"sonarr_episode_id": N} to /api/webhooks/bazarr.
-Re-evaluation runs in the background so the *arr never times out.
+If the item's delay has not elapsed yet it is simply left for the scheduled run.
 """
 from __future__ import annotations
 
-import hmac
 import logging
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..config import get_settings
-from ..db import get_session
-from ..deps import Services, get_services
-from ..models import ArrInstance
+from ..deps import Services, get_services, require_auth
+from ..models import Episode, Movie, Show
 
 log = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
+router = APIRouter(prefix="/api/webhooks", tags=["webhooks"], dependencies=[Depends(require_auth)])
 
-# Radarr: Download (import/upgrade), MovieAdded, Rename. Sonarr: Download, SeriesAdd, Rename.
-REEVALUATE_EVENTS = {"download", "movieadded", "rename", "seriesadd"}
-
-
-def _check_token(token: str | None) -> None:
-    expected = get_settings().webhook_token
-    if expected and not hmac.compare_digest(token or "", expected):
-        raise HTTPException(401, "bad webhook token")
+HANDLED = {"Download", "MovieFileImported", "EpisodeFileImported", "Rename"}
 
 
-async def _instances(session: AsyncSession, kind: str, instance_id: int | None) -> list[int]:
-    stmt = select(ArrInstance.id).where(ArrInstance.kind == kind, ArrInstance.enabled.is_(True))
-    if instance_id:
-        stmt = stmt.where(ArrInstance.id == instance_id)
-    return list((await session.execute(stmt)).scalars())
-
-
-async def _reevaluate(svc: Services, instance_ids: list[int], item_ids: set[int]) -> None:
-    for iid in instance_ids:
-        try:
-            await svc.eligibility.sync_instance(iid, trigger="webhook", only_item_ids=item_ids)
-        except Exception:  # noqa: BLE001
-            log.exception("webhook re-evaluation failed for instance %s", iid)
-
-
-async def _payload(request: Request) -> dict:
+async def _json(request: Request) -> dict:
     try:
         data = await request.json()
         return data if isinstance(data, dict) else {}
-    except Exception:  # noqa: BLE001
+    except ValueError:
         return {}
 
 
-@router.post("/radarr", status_code=202)
-async def radarr_hook(
-    request: Request, bg: BackgroundTasks, instance_id: int | None = None, token: str | None = Query(None),
-    session: AsyncSession = Depends(get_session), svc: Services = Depends(get_services),
-):
-    _check_token(token)
-    data = await _payload(request)
-    event = str(data.get("eventType", "")).lower()
-    if event == "test":
-        return {"ok": True, "event": "Test"}
-    movie_id = (data.get("movie") or {}).get("id")
-    if movie_id is None or (event and event not in REEVALUATE_EVENTS):
-        return {"ok": True, "ignored": event or "unknown"}
-    ids = await _instances(session, "radarr", instance_id)
-    bg.add_task(_reevaluate, svc, ids, {int(movie_id)})
-    return {"ok": True, "queued_reevaluation": {"instances": ids, "movie_id": movie_id}}
+@router.post("/radarr")
+async def radarr_hook(request: Request, services: Services = Depends(get_services)):
+    data = await _json(request)
+    event = data.get("eventType", "")
+    if event == "Test":
+        return {"ok": True, "message": "TransArr received the test"}
+    if event not in HANDLED:
+        return {"ok": True, "ignored": event}
+    radarr_id = (data.get("movie") or {}).get("id")
+    if not radarr_id:
+        return {"ok": False, "error": "no movie id"}
+    summary = await services.library.sync_movies(only_radarr_id=int(radarr_id))
+    if summary.errors:
+        return {"ok": False, "error": "; ".join(summary.errors)}
+    async with services.sessionmaker() as session:
+        m = (await session.execute(select(Movie).where(Movie.radarr_id == int(radarr_id)))).scalar_one_or_none()
+    if m is None:
+        return {"ok": True, "queued": 0, "reason": "no file yet"}
+    d = await services.automation.queue_movie(m.id, "webhook")
+    log.info("radarr webhook %s for %s: queued %d (%s)", event, m.title, len(d.specs), d.reason or "ok")
+    return {"ok": True, "queued": len(d.specs), "reason": d.reason}
 
 
-@router.post("/sonarr", status_code=202)
-async def sonarr_hook(
-    request: Request, bg: BackgroundTasks, instance_id: int | None = None, token: str | None = Query(None),
-    session: AsyncSession = Depends(get_session), svc: Services = Depends(get_services),
-):
-    _check_token(token)
-    data = await _payload(request)
-    event = str(data.get("eventType", "")).lower()
-    if event == "test":
-        return {"ok": True, "event": "Test"}
-    ep_ids = {int(e["id"]) for e in data.get("episodes") or [] if e.get("id") is not None}
-    if not ep_ids or (event and event not in REEVALUATE_EVENTS):
-        return {"ok": True, "ignored": event or "unknown"}
-    ids = await _instances(session, "sonarr", instance_id)
-    bg.add_task(_reevaluate, svc, ids, ep_ids)
-    return {"ok": True, "queued_reevaluation": {"instances": ids, "episode_ids": sorted(ep_ids)}}
-
-
-@router.post("/bazarr", status_code=202)
-async def bazarr_hook(
-    request: Request, bg: BackgroundTasks, token: str | None = Query(None),
-    session: AsyncSession = Depends(get_session), svc: Services = Depends(get_services),
-):
-    _check_token(token)
-    data = await _payload(request)
-    data.update({k: v for k, v in request.query_params.items() if k != "token"})
-    if str(data.get("eventType", "")).lower() == "test":
-        return {"ok": True, "event": "Test"}
-    if data.get("radarr_id"):
-        ids = await _instances(session, "radarr", None)
-        bg.add_task(_reevaluate, svc, ids, {int(data["radarr_id"])})
-        return {"ok": True, "queued_reevaluation": {"instances": ids, "movie_id": int(data["radarr_id"])}}
-    if data.get("sonarr_episode_id"):
-        ids = await _instances(session, "sonarr", None)
-        bg.add_task(_reevaluate, svc, ids, {int(data["sonarr_episode_id"])})
-        return {"ok": True, "queued_reevaluation": {"instances": ids, "episode_id": int(data["sonarr_episode_id"])}}
-    return {"ok": True, "ignored": "no radarr_id / sonarr_episode_id"}
+@router.post("/sonarr")
+async def sonarr_hook(request: Request, services: Services = Depends(get_services)):
+    data = await _json(request)
+    event = data.get("eventType", "")
+    if event == "Test":
+        return {"ok": True, "message": "TransArr received the test"}
+    if event not in HANDLED:
+        return {"ok": True, "ignored": event}
+    series_id = (data.get("series") or {}).get("id")
+    episode_ids = [int(e["id"]) for e in data.get("episodes") or [] if e.get("id")]
+    if not series_id:
+        return {"ok": False, "error": "no series id"}
+    summary = await services.library.sync_shows(only_sonarr_id=int(series_id))
+    if summary.errors:
+        return {"ok": False, "error": "; ".join(summary.errors)}
+    queued, reasons = 0, []
+    async with services.sessionmaker() as session:
+        show = (await session.execute(select(Show).where(Show.sonarr_id == int(series_id)))).scalar_one_or_none()
+        q = select(Episode.id).where(Episode.sonarr_id.in_(episode_ids)) if episode_ids else select(Episode.id).where(False)
+        ids = [r[0] for r in await session.execute(q)]
+    for eid in ids:
+        d = await services.automation.queue_episode(eid, "webhook")
+        queued += len(d.specs)
+        if d.reason:
+            reasons.append(d.reason)
+    log.info("sonarr webhook %s for %s: queued %d", event, show.title if show else series_id, queued)
+    return {"ok": True, "queued": queued, "reasons": sorted(set(reasons))}

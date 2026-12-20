@@ -1,34 +1,31 @@
-"""Per-cue validation of model output. Pure functions: no I/O.
+"""Per-cue validation of model output for any target language. Pure functions: no I/O.
 
 Hard failures (trigger a surgical retry of that cue id only):
-  missing_id   : id requested but absent from the response
-  empty        : source has letters, output has none
-  no_hebrew    : source has words, output contains no Hebrew letters
-  leak:<r>     : >45% of output letters are Latin/Cyrillic/CJK after removing glossary terms
-  too_long     : output wildly longer than source (merged neighbour / hallucination)
-  too_short    : output wildly shorter than a long source (truncation)
+  missing_id    : id requested but absent from the response
+  empty         : source has letters, output has none
+  wrong_script  : non-Latin target (Hebrew, Arabic, Cyrillic...) but no letters of that script
+  leak:<r>      : >45% of output letters are in another script (glossary terms excluded)
+  untranslated  : output identical to a multi-word source (the model echoed it back)
+  too_long      : output wildly longer than source (merged neighbour / hallucination)
+  too_short     : output wildly shorter than a long source (truncation)
 Soft warnings (recorded, never retried):
-  high_cps     : reading speed above 25 chars/sec for the cue duration
-  long_lines   : a line exceeds the configured max line length after wrapping
+  high_cps      : reading speed above 25 chars/sec for the cue duration
+  long_lines    : a line exceeds the configured max line length after wrapping
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
 
+from .. import languages
 from .parser import alpha_count, balance_tags, strip_markup
 from .rtl_formatter import strip_bidi
-
-_HEB = re.compile(r"[\u05D0-\u05EA]")
-_LATIN = re.compile(r"[A-Za-z\u00C0-\u024F]")
-_CYR = re.compile(r"[\u0400-\u04FF]")
-_CJK = re.compile(r"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]")
 
 
 @dataclass
 class GlossaryEntry:
     source_term: str
-    hebrew_term: str
+    target_term: str
     case_sensitive: bool = False
 
 
@@ -64,7 +61,6 @@ def normalize_model_text(source: str, out: str) -> str:
     t = balance_tags(t)
     src_plain = strip_markup(source).strip()
     out_plain = strip_markup(t).strip()
-    # preserve music notes if the model dropped them
     if src_plain.startswith("♪") and not out_plain.startswith("♪"):
         t = "♪ " + t
     if src_plain.endswith("♪") and not strip_markup(t).strip().endswith("♪"):
@@ -74,7 +70,7 @@ def normalize_model_text(source: str, out: str) -> str:
 
 def _remove_glossary_terms(text: str, glossary: list[GlossaryEntry]) -> str:
     for g in sorted(glossary, key=lambda x: len(x.source_term), reverse=True):
-        for term in (g.source_term, g.hebrew_term):
+        for term in (g.source_term, g.target_term):
             if not term:
                 continue
             flags = 0 if g.case_sensitive else re.I
@@ -82,19 +78,28 @@ def _remove_glossary_terms(text: str, glossary: list[GlossaryEntry]) -> str:
     return text
 
 
-def leak_ratio(text: str, glossary: list[GlossaryEntry] | None = None) -> float:
+def leak_ratio(text: str, target_lang: str = "he", glossary: list[GlossaryEntry] | None = None) -> float:
+    """Share of letters NOT in the target's script (0 for Latin targets: can't tell by script)."""
+    target_script = languages.script(target_lang)
+    if target_script == "latin":
+        return 0.0
     plain = strip_markup(text)
     if glossary:
         plain = _remove_glossary_terms(plain, glossary)
-    heb = len(_HEB.findall(plain))
-    foreign = len(_LATIN.findall(plain)) + len(_CYR.findall(plain)) + len(_CJK.findall(plain))
-    total = heb + foreign
-    return foreign / total if total else 0.0
+    found = languages.letters(plain)
+    if not found:
+        return 0.0
+    return 1.0 - languages.script_ratio(plain, target_script)
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W\d_]+", strip_markup(text).lower())
 
 
 def validate_cue(
     src: SourceCue,
     out: str | None,
+    target_lang: str = "he",
     glossary: list[GlossaryEntry] | None = None,
     leak_threshold: float = 0.45,
     max_line_chars: int = 42,
@@ -107,16 +112,25 @@ def validate_cue(
     warnings: list[str] = []
     src_alpha = alpha_count(src.text)
     out_plain = strip_markup(text).strip()
+    target_script = languages.script(target_lang)
 
     if src_alpha > 0 and alpha_count(text) == 0:
         reasons.append("empty")
     else:
         remaining = _remove_glossary_terms(out_plain, glossary)
-        if src_alpha >= 2 and not _HEB.search(out_plain) and alpha_count(remaining) > 0:
-            reasons.append("no_hebrew")
-        ratio = leak_ratio(text, glossary)
-        if ratio > leak_threshold and "no_hebrew" not in reasons:
+        if (
+            target_script != "latin"
+            and src_alpha >= 2
+            and not languages.has_script(out_plain, target_script)
+            and alpha_count(remaining) > 0
+        ):
+            reasons.append("wrong_script")
+        ratio = leak_ratio(text, target_lang, glossary)
+        if ratio > leak_threshold and "wrong_script" not in reasons:
             reasons.append(f"leak:{ratio:.2f}")
+        src_words = _words(src.text)
+        if len(src_words) >= 3 and _words(text) == src_words and not glossary_covers(src.text, glossary):
+            reasons.append("untranslated")
 
         src_len = len(strip_markup(src.text).strip())
         out_len = len(out_plain)
@@ -132,9 +146,17 @@ def validate_cue(
     return CueCheck(src.id, not reasons, text, reasons, warnings)
 
 
+def glossary_covers(text: str, glossary: list[GlossaryEntry]) -> bool:
+    """True when the whole cue is glossary terms (e.g. a name that must stay as-is)."""
+    if not glossary:
+        return False
+    return alpha_count(_remove_glossary_terms(strip_markup(text), glossary)) == 0
+
+
 def validate_batch(
     sources: list[SourceCue],
     translations: dict[int, str],
+    target_lang: str = "he",
     glossary: list[GlossaryEntry] | None = None,
     leak_threshold: float = 0.45,
     max_line_chars: int = 42,
@@ -143,7 +165,7 @@ def validate_batch(
     wanted = {s.id for s in sources}
     result.unexpected_ids = sorted(set(translations) - wanted)
     for s in sources:
-        chk = validate_cue(s, translations.get(s.id), glossary, leak_threshold, max_line_chars)
+        chk = validate_cue(s, translations.get(s.id), target_lang, glossary, leak_threshold, max_line_chars)
         if chk.ok and chk.text is not None:
             result.ok[s.id] = chk.text
         else:

@@ -26,7 +26,7 @@ def test_empty_output_fails():
 
 def test_untranslated_echo_fails():
     chk = V.validate_cue(S(1, "We need to leave right now"), "We need to leave right now")
-    assert not chk.ok and "no_hebrew" in chk.reasons
+    assert not chk.ok and "wrong_script" in chk.reasons and "untranslated" in chk.reasons
 
 
 def test_latin_leak_over_threshold_fails():
@@ -74,3 +74,24 @@ def test_normalization_restores_music_notes_and_newlines():
 
 def test_no_letters_source_passes_any_output():
     assert V.validate_cue(S(1, "..."), "...").ok
+
+
+# ------------------------------------------------------------------ non-Hebrew targets
+def test_spanish_target_echo_is_untranslated():
+    chk = V.validate_cue(S(1, "We need to leave right now"), "We need to leave right now", "es")
+    assert not chk.ok and chk.reasons == ["untranslated"]
+
+
+def test_spanish_target_translation_passes():
+    chk = V.validate_cue(S(1, "We need to leave right now"), "Tenemos que irnos ahora mismo", "es")
+    assert chk.ok
+
+
+def test_arabic_target_hebrew_output_is_wrong_script():
+    chk = V.validate_cue(S(1, "We need to leave right now"), "אנחנו חייבים ללכת עכשיו", "ar")
+    assert not chk.ok and "wrong_script" in chk.reasons
+
+
+def test_russian_target_latin_leak():
+    chk = V.validate_cue(S(1, "Call the doctor right now please"), "Позвони the doctor right now please", "ru")
+    assert not chk.ok and any(r.startswith("leak") for r in chk.reasons)

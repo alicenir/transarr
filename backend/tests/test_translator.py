@@ -1,0 +1,254 @@
+"""Translation requests end-to-end (mock LLM), resume/retry/cancel, and automation rules."""
+import asyncio
+import os
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+
+from app.models import Episode, Movie, TranslationLine, TranslationRequest
+from app.services.rtl_formatter import RLM
+from app.services.translator import RequestSpec, create_request
+
+from .conftest import HE_WORDS, SRT_EN, make_video
+
+
+async def _sync_alpha(services, world, subs=None):
+    video = make_video(services.media / "movies" / "Alpha", "Alpha", subs if subs is not None else {"en": SRT_EN})
+    world.add_movie(1, "Alpha", "/movies/Alpha/Alpha.mkv")
+    await services.library.sync_movies()
+    return video
+
+
+async def _movie(sessionmaker_):
+    async with sessionmaker_() as s:
+        return (await s.execute(select(Movie))).scalar_one()
+
+
+async def _req(sessionmaker_, rid):
+    async with sessionmaker_() as s:
+        return await s.get(TranslationRequest, rid)
+
+
+async def test_manual_translate_writes_rtl_srt_and_indexes_it(services, world, sessionmaker_):
+    video = await _sync_alpha(services, world)
+    m = await _movie(sessionmaker_)
+    d = await services.automation.queue_movie(m.id, "manual", respect_rules=False)
+    assert len(d.specs) == 1
+    async with sessionmaker_() as s:
+        req = (await s.execute(select(TranslationRequest))).scalar_one()
+    done = await services.translator.run(req.id)
+    assert done.status == "completed", done.error
+    out = video.with_name("Alpha.he.srt")
+    assert out.exists() and done.output_path == str(out)
+    text = out.read_text(encoding="utf-8")
+    assert RLM in text and HE_WORDS in text
+    assert done.done_lines == done.total_lines == 7 and done.progress == 100
+    assert done.cost_usd > 0
+    # sidecar re-indexed, Hebrew now present → nothing more to do
+    m = await _movie(sessionmaker_)
+    assert any(x.lang == "he" and x.valid for x in m.subtitles)
+    d2 = await services.automation.queue_movie(m.id, "automation")
+    assert not d2.specs and d2.reason == "already translated"
+
+
+async def test_cache_reused_for_identical_lines(services, world, sessionmaker_):
+    await _sync_alpha(services, world)
+    m = await _movie(sessionmaker_)
+    await services.automation.queue_movie(m.id, "manual", respect_rules=False)
+    async with sessionmaker_() as s:
+        rid = (await s.execute(select(TranslationRequest.id))).scalar_one()
+    await services.translator.run(rid)
+    calls = len(world.llm_calls)
+    await services.translator.reset_for_retry(rid)  # start over: every line from cache
+    services.translator.queue.get_nowait()  # we run it directly
+    services.translator._queued.clear()
+    r = await services.translator.run(rid)
+    assert r.status == "completed" and len(world.llm_calls) == calls
+    async with sessionmaker_() as s:
+        lines = (await s.execute(select(TranslationLine).where(TranslationLine.request_id == rid))).scalars().all()
+    assert all(ln.cache_hit and ln.service_name == "cache" for ln in lines)
+
+
+async def test_untranslated_output_is_flagged_needs_review(services, world, sessionmaker_):
+    await _sync_alpha(services, world)
+    world.llm_mode = "english"
+    m = await _movie(sessionmaker_)
+    await services.automation.queue_movie(m.id, "manual", respect_rules=False)
+    async with sessionmaker_() as s:
+        rid = (await s.execute(select(TranslationRequest.id))).scalar_one()
+    r = await services.translator.run(rid)
+    # every line flagged → nothing usable → failed with a helpful message, no file written
+    assert r.status == "failed" and "Nothing could be translated" in r.error
+    assert not os.path.exists(r.output_path)
+    world.llm_mode = "good"
+    await services.translator.reset_for_retry(rid, only_flagged=True)
+    services.translator.queue.get_nowait()
+    services.translator._queued.clear()
+    r = await services.translator.run(rid)
+    assert r.status == "completed" and r.flagged_lines == 0
+
+
+async def test_service_down_fails_then_resume_continues(services, world, sessionmaker_):
+    await _sync_alpha(services, world)
+    world.llm_mode = "down"
+    m = await _movie(sessionmaker_)
+    await services.automation.queue_movie(m.id, "manual", respect_rules=False)
+    async with sessionmaker_() as s:
+        rid = (await s.execute(select(TranslationRequest.id))).scalar_one()
+    r = await services.translator.run(rid)
+    assert r.status == "failed" and "service_error" in r.error
+    assert "llm-key" not in (r.error or "")
+    world.llm_mode = "good"
+    r = await services.translator.run(rid)  # resume: service_error lines are retried
+    assert r.status == "completed"
+
+
+async def test_no_service_configured_fails_cleanly(services, world, sessionmaker_):
+    from app.models import Service
+
+    async with sessionmaker_() as s:
+        for svc in (await s.execute(select(Service))).scalars():
+            await s.delete(svc)
+        await s.commit()
+    await _sync_alpha(services, world)
+    m = await _movie(sessionmaker_)
+    await services.automation.queue_movie(m.id, "manual", respect_rules=False)
+    async with sessionmaker_() as s:
+        rid = (await s.execute(select(TranslationRequest.id))).scalar_one()
+    r = await services.translator.run(rid)
+    assert r.status == "failed" and "No translation service" in r.error
+
+
+async def test_source_already_in_target_is_refused(services, world, sessionmaker_, tmp_path):
+    src = tmp_path / "media" / "movies" / "x.srt"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    src.write_text("".join(f"{i}\n00:00:0{i},000 --> 00:00:0{i},500\nזאת שורה בעברית מספר {i}\n\n" for i in range(1, 6)),
+                   encoding="utf-8")
+    async with sessionmaker_() as s:
+        req, _ = await create_request(s, services.store, RequestSpec(str(src), "he", "x"))
+    r = await services.translator.run(req.id)
+    assert r.status == "failed" and "already in Hebrew" in r.error
+
+
+async def test_duplicate_active_request_is_deduplicated(services, world, sessionmaker_):
+    await _sync_alpha(services, world)
+    m = await _movie(sessionmaker_)
+    await services.automation.queue_movie(m.id, "manual", respect_rules=False)
+    d = await services.automation.queue_movie(m.id, "manual", respect_rules=False)
+    async with sessionmaker_() as s:
+        assert len((await s.execute(select(TranslationRequest))).scalars().all()) == 1
+    assert d.specs  # decided to translate, but create_request returned the existing one
+
+
+async def test_spanish_target_and_multiple_targets(services, world, sessionmaker_):
+    await services.store.update({"target_languages": ["he", "es"]})
+    await _sync_alpha(services, world)
+    m = await _movie(sessionmaker_)
+    d = await services.automation.queue_movie(m.id, "automation")
+    assert sorted(s.target_lang for s in d.specs) == ["es", "he"]
+    await services.store.update({"first_target_only": True})
+    async with sessionmaker_() as s:
+        for r in (await s.execute(select(TranslationRequest))).scalars():
+            await s.delete(r)
+        await s.commit()
+    d = await services.automation.queue_movie(m.id, "automation")
+    assert [s.target_lang for s in d.specs] == ["he"]
+
+
+async def test_cancel_running_request(services, world, sessionmaker_):
+    await _sync_alpha(services, world)
+    m = await _movie(sessionmaker_)
+    await services.automation.queue_movie(m.id, "manual", respect_rules=False)
+    async with sessionmaker_() as s:
+        rid = (await s.execute(select(TranslationRequest.id))).scalar_one()
+    # cancel before a worker picks it up
+    assert await services.translator.cancel(rid)
+    r = await _req(sessionmaker_, rid)
+    assert r.status == "cancelled"
+    assert not await services.translator.cancel(rid)  # already finished
+
+
+async def test_recover_resumes_interrupted(services, world, sessionmaker_):
+    await _sync_alpha(services, world)
+    m = await _movie(sessionmaker_)
+    await services.automation.queue_movie(m.id, "manual", respect_rules=False)
+    async with sessionmaker_() as s:
+        r = (await s.execute(select(TranslationRequest))).scalar_one()
+        r.status = "in_progress"  # as if the container died mid-run
+        await s.commit()
+    services.translator._queued.clear()
+    while not services.translator.queue.empty():
+        services.translator.queue.get_nowait()
+    assert await services.translator.recover() == 1
+    services.translator.start()
+    for _ in range(100):
+        r = await _req(sessionmaker_, r.id)
+        if r.status not in ("pending", "in_progress"):
+            break
+        await asyncio.sleep(0.05)
+    assert r.status == "completed"
+
+
+# ============================================================================ automation rules
+async def test_automation_rules(services, world, sessionmaker_):
+    md = services.media / "movies"
+    make_video(md / "A", "A", {"en": SRT_EN})
+    make_video(md / "B", "B", {"en": SRT_EN})
+    make_video(md / "C", "C", {"en": SRT_EN})
+    make_video(md / "D", "D", {"fr": SRT_EN})  # no source in the configured source languages
+    make_video(md / "E", "E", {"en": SRT_EN})
+    recent = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+    world.add_movie(1, "A", "/movies/A/A.mkv")
+    world.add_movie(2, "B", "/movies/B/B.mkv", monitored=False)
+    world.add_movie(3, "C", "/movies/C/C.mkv", added=recent)
+    world.add_movie(4, "D", "/movies/D/D.mkv")
+    world.add_movie(5, "E", "/movies/E/E.mkv")
+    await services.library.sync_movies()
+    await services.store.update({"movie_delay_hours": 6})
+    async with sessionmaker_() as s:
+        e = (await s.execute(select(Movie).where(Movie.title == "E"))).scalar_one()
+        e.include = False
+        await s.commit()
+    summary = await services.automation.run(budget=10)
+    assert summary.queued == 1
+    assert summary.skipped == {"unmonitored": 1, "waiting for delay": 1, "no source subtitle": 1, "excluded": 1}
+    async with sessionmaker_() as s:
+        titles = [r.title for r in (await s.execute(select(TranslationRequest))).scalars()]
+    assert titles == ["A (2020)"]
+
+
+async def test_automation_never_overwrites_and_budget_cursor(services, world, sessionmaker_):
+    md = services.media / "movies"
+    for name in "ABC":
+        make_video(md / name, name, {"en": SRT_EN})
+    (md / "B" / "B.he.srt").write_text("garbage that is not hebrew", encoding="utf-8")  # invalid but present
+    for i, name in enumerate("ABC", start=1):
+        world.add_movie(i, name, f"/movies/{name}/{name}.mkv")
+    await services.library.sync_movies()
+    s1 = await services.automation.run(budget=1)
+    s2 = await services.automation.run(budget=1)
+    s3 = await services.automation.run(budget=1)
+    async with sessionmaker_() as s:
+        titles = sorted(r.title for r in (await s.execute(select(TranslationRequest))).scalars())
+    assert titles == ["A (2020)", "C (2020)"]  # B has a file at the output path: never overwritten automatically
+    assert (s1.queued, s2.queued) == (1, 1) and s3.queued == 0
+
+
+async def test_season_exclude_cascades(services, world, sessionmaker_):
+    from app.models import Season
+
+    tv = services.media / "tv" / "S"
+    make_video(tv, "S.S01E01", {"en": SRT_EN})
+    make_video(tv, "S.S02E01", {"en": SRT_EN})
+    world.add_series(9, "S", "/tv/S", [(1, 1, "/tv/S/S.S01E01.mkv"), (2, 1, "/tv/S/S.S02E01.mkv")])
+    await services.library.sync_shows()
+    async with sessionmaker_() as s:
+        season1 = (await s.execute(select(Season).where(Season.number == 1))).scalar_one()
+        season1.include = False
+        await s.commit()
+    summary = await services.automation.run(budget=10)
+    assert summary.queued == 1
+    async with sessionmaker_() as s:
+        req = (await s.execute(select(TranslationRequest))).scalar_one()
+        ep = await s.get(Episode, req.episode_id)
+    assert ep.season_number == 2 and req.title.startswith("S S02E01")

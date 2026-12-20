@@ -7,35 +7,21 @@ ASS override tag found at the very start of an event (e.g. {\\an8}, {\\pos(..)})
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pysubs2
 
-SUB_EXTS = {".srt", ".ass", ".ssa", ".vtt", ".sub"}
-VIDEO_EXTS = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".ts", ".m2ts", ".webm", ".mpg", ".mpeg"}
-LANG_SUFFIX_TOKENS = {
-    "forced", "sdh", "hi", "cc", "default", "full", "signs",
-}
+from .. import languages
 
-HE_CODES = {"he", "heb", "iw", "he-il", "hebrew"}
+SUB_EXTS = {".srt", ".ass", ".ssa", ".vtt"}
+VIDEO_EXTS = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".ts", ".m2ts", ".webm", ".mpg", ".mpeg"}
 
 
 def normalize_lang(code: str | None) -> str | None:
-    """Normalise language codes; all Hebrew variants collapse to 'he'."""
-    if not code:
-        return None
-    c = code.strip().lower().replace("_", "-")
-    if c in HE_CODES:
-        return "he"
-    aliases = {
-        "eng": "en", "english": "en", "spa": "es", "fre": "fr", "fra": "fr", "ger": "de", "deu": "de",
-        "ita": "it", "por": "pt", "rus": "ru", "ara": "ar", "jpn": "ja", "kor": "ko", "chi": "zh",
-        "zho": "zh", "tur": "tr", "dut": "nl", "nld": "nl", "pol": "pl", "swe": "sv", "ukr": "uk",
-    }
-    if c in aliases:
-        return aliases[c]
-    return c.split("-")[0] if "-" in c else c
+    """Normalise any language code/name (he, heb, iw, he-IL, Hebrew -> 'he'); None if unknown."""
+    return languages.normalize(code)
 
 
 @dataclass
@@ -186,15 +172,64 @@ def parse_subtitle_text(content: str, fmt: str | None = None) -> ParsedSubtitle:
     return _from_ssafile(subs)
 
 
-def parse_subtitle_file(path: str | Path) -> ParsedSubtitle:
-    path = Path(path)
-    raw = path.read_bytes()
-    for enc in ("utf-8-sig", "cp1255", "cp1252", "latin-1"):
+_LEGACY_ENCODINGS = ("cp1255", "cp1256", "cp1251", "cp1253", "cp1252")
+_WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
+
+
+def _single_script_score(text: str) -> float:
+    """Share of words containing non-ASCII letters that are written in one script only.
+
+    Wrong codepages produce mixed-script words ('caf' + Hebrew letter for French 'café').
+    """
+    words = [w for w in _WORD.findall(text) if any(ord(ch) > 127 for ch in w)]
+    if not words:
+        return 1.0
+    good = 0
+    for w in words[:2000]:
+        scripts = {languages.script_of_char(ch) for ch in w}
+        if len(scripts) == 1 and not _implausible(w):
+            good += 1
+    return good / min(len(words), 2000)
+
+
+_HE_FINALS = set("ךםןףץ")
+
+
+def _implausible(word: str) -> bool:
+    """Wrong-codepage tells: a word starting with a combining mark (Hebrew points decoded from
+    Cyrillic bytes) or a Hebrew final letter in the middle of a word."""
+    if unicodedata.category(word[0]).startswith("M"):
+        return True
+    return any(ch in _HE_FINALS for ch in word[:-1])
+
+
+def decode_subtitle_bytes(raw: bytes) -> str:
+    """UTF-8 / UTF-16 (BOM) first, then the legacy codepage whose words look most coherent.
+
+    Ties go to the earlier codepage, so cp1255 Hebrew (which also decodes as Latin-1 garbage)
+    wins over cp1252.
+    """
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    best, best_score = None, -1.0
+    for enc in _LEGACY_ENCODINGS:
         try:
             text = raw.decode(enc)
-            break
         except UnicodeDecodeError:
             continue
+        score = _single_script_score(text)
+        if score > best_score + 1e-9:
+            best, best_score = text, score
+    return best if best is not None else raw.decode("latin-1")
+
+
+def parse_subtitle_file(path: str | Path) -> ParsedSubtitle:
+    path = Path(path)
+    text = decode_subtitle_bytes(path.read_bytes())
     fmt = {".srt": "srt", ".ass": "ass", ".ssa": "ssa", ".vtt": "vtt"}.get(path.suffix.lower())
     return parse_subtitle_text(text, fmt)
 
@@ -259,110 +294,125 @@ def needs_translation(text: str) -> bool:
     return alpha_count(text) > 0
 
 
-# ------------------------------------------------------------------ paths
+# ------------------------------------------------------------------ sidecar naming
+CAPTION_TOKENS = {"sdh": "sdh", "cc": "sdh", "hi": "sdh", "forced": "forced", "foreign": "forced"}
+IGNORED_TOKENS = {"default", "full", "signs", "songs", "dialogue", "complete", "ocr"}
+
+
+@dataclass
+class SidecarName:
+    lang: str | None
+    caption: str  # none|sdh|forced
+    tags: list[str]  # unrecognised tokens, e.g. "transarr", "lingarr"
+
+
+def parse_sidecar_name(sub_path: str | Path, video_stem: str) -> SidecarName:
+    """'Movie.en.sdh.srt' -> (en, sdh). 'Movie.he.transarr.srt' -> (he, none, [transarr]).
+
+    A lone 'hi' is Hindi; next to another language code it means hearing-impaired.
+    """
+    p = Path(sub_path)
+    rest = p.name[len(video_stem):] if p.name.startswith(video_stem) else p.name
+    tokens = [t for t in rest.split(".")[:-1] if t]  # drop extension
+    if rest == p.name and tokens:
+        tokens = tokens[1:]  # not prefixed by the video stem: first token is the base name
+    lang: str | None = None
+    caption = "none"
+    tags: list[str] = []
+    langs_in_name = [t for t in tokens if languages.normalize(t) and t.lower() != "hi"]
+    for t in tokens:
+        tl = t.lower()
+        if tl == "hi" and not langs_in_name and lang is None:
+            lang = "hi"
+            continue
+        if tl in CAPTION_TOKENS:
+            if caption == "none" or CAPTION_TOKENS[tl] == "forced":
+                caption = CAPTION_TOKENS[tl]
+            continue
+        if tl in IGNORED_TOKENS:
+            continue
+        code = languages.normalize(t)
+        if code and lang is None:
+            lang = code
+            continue
+        if not tl.isdigit():
+            tags.append(tl)
+    return SidecarName(lang, caption, tags)
+
+
 def strip_lang_suffix(stem: str) -> str:
-    """'Movie.2020.en.forced' -> 'Movie.2020'."""
+    """'Movie.2020.en.forced' -> 'Movie.2020' (only known language/caption tokens are removed)."""
     parts = stem.split(".")
-    # only strip known language codes / flags, so a title token like "Up" survives
-    while len(parts) > 1 and (parts[-1].lower() in LANG_SUFFIX_TOKENS or parts[-1].lower() in _KNOWN_CODES):
-        parts.pop()
+    while len(parts) > 1:
+        t = parts[-1].lower()
+        if t in CAPTION_TOKENS or t in IGNORED_TOKENS or languages.normalize(t):
+            parts.pop()
+        else:
+            break
     return ".".join(parts)
 
 
-_KNOWN_CODES = {
-    "en", "eng", "he", "heb", "iw", "he-il", "es", "spa", "fr", "fre", "fra", "de", "ger", "deu", "it", "ita",
-    "pt", "por", "pt-br", "ru", "rus", "ar", "ara", "ja", "jpn", "ko", "kor", "zh", "chi", "zho", "tr", "tur",
-    "nl", "dut", "pl", "pol", "sv", "swe", "uk", "ukr", "en-us", "en-gb", "und",
-}
-
-
-def derive_output_path(source_path: str | Path, profile: str = "rtl_marks", video_path: str | Path | None = None) -> Path:
+def derive_output_path(
+    source_path: str | Path,
+    target_lang: str,
+    tag: str | None = None,
+    ext: str = ".srt",
+    video_path: str | Path | None = None,
+) -> Path:
+    """Output next to the video: '<video stem>.<lang>[.<tag>]<ext>'."""
     base = Path(video_path) if video_path else Path(source_path)
-    ext = ".he.ass" if profile == "ass_rtl" else ".he.srt"
     if base.suffix.lower() in VIDEO_EXTS:
-        return base.with_name(base.stem + ext)
-    stem = strip_lang_suffix(base.stem)
-    return base.with_name(stem + ext)
+        stem = base.stem
+    else:
+        stem = strip_lang_suffix(base.stem)
+        # a tag left over from an earlier translation ('x.en.lingarr') is not part of the name
+        if tag and stem.lower().endswith("." + tag.lower()):
+            stem = strip_lang_suffix(stem[: -len(tag) - 1])
+    suffix = f".{target_lang}" + (f".{tag}" if tag else "") + ext
+    return base.with_name(stem + suffix)
 
 
 def find_sidecar_subs(video_path: str | Path) -> list[Path]:
-    """All sidecar subtitle files that belong to a video (same stem prefix)."""
+    """Sidecar subtitle files that belong to a video: same folder (or a Subs/ folder), same stem."""
     vp = Path(video_path)
-    if not vp.parent.exists():
-        return []
-    out = []
-    for p in vp.parent.iterdir():
-        if p.suffix.lower() in SUB_EXTS and p.name.startswith(vp.stem + "."):
-            out.append(p)
-    return sorted(out)
-
-
-def sidecar_lang(sub_path: Path, video_stem: str) -> str | None:
-    rest = sub_path.name[len(video_stem) :].strip(".")
-    tokens = [t.lower() for t in rest.split(".")[:-1]]  # drop extension
-    for t in tokens:
-        if t in LANG_SUFFIX_TOKENS:
+    out: list[Path] = []
+    dirs = [vp.parent] + [vp.parent / d for d in ("Subs", "subs", "Subtitles", "subtitles")]
+    for d in dirs:
+        try:
+            entries = list(d.iterdir())
+        except OSError:
             continue
-        n = normalize_lang(t)
-        if n and (t in _KNOWN_CODES or n == "he"):
-            return n
-    return None
+        for p in entries:
+            if p.suffix.lower() in SUB_EXTS and p.name.startswith(vp.stem + ".") and not p.name.startswith("."):
+                out.append(p)
+    return sorted(set(out))
 
 
-def is_valid_hebrew_sub(path: str | Path, min_ratio: float = 0.5) -> bool:
-    """A Hebrew sidecar counts as valid when it parses, has cues and is mostly Hebrew letters."""
+def subtitle_script_ratio(path: str | Path, lang: str, max_cues: int = 200) -> float | None:
+    """Share of letters in the file written in ``lang``'s script; None when unreadable/empty."""
     p = Path(path)
     try:
         if not p.is_file() or p.stat().st_size < 20:
-            return False
+            return None
         sub = parse_subtitle_file(p)
     except Exception:
-        return False
-    if not sub.cues:
-        return False
-    letters = heb = 0
-    for c in sub.cues[:200]:
-        for ch in strip_markup(c.text):
-            if ch.isalpha():
-                letters += 1
-                if "\u05d0" <= ch <= "\u05ea":
-                    heb += 1
-    return letters > 0 and heb / letters >= min_ratio
-
-
-def existing_hebrew_sub(video_path: str | Path) -> Path | None:
-    """Return a valid sidecar .he/.heb/.iw subtitle for the video, if any."""
-    vp = Path(video_path)
-    for sub in find_sidecar_subs(vp):
-        if sidecar_lang(sub, vp.stem) == "he" and is_valid_hebrew_sub(sub):
-            return sub
-    return None
-
-
-def pick_source_sidecar(video_path: str | Path) -> Path | None:
-    """Best non-Hebrew text sidecar: English full > other full > English SDH > anything; forced last."""
-    vp = Path(video_path)
-    ranked: list[tuple[int, Path]] = []
-    for sub in find_sidecar_subs(vp):
-        lang = sidecar_lang(sub, vp.stem)
-        if lang == "he":
-            continue
-        flags = {t.lower() for t in sub.name[len(vp.stem):].split(".")}
-        score = 0
-        if lang == "en":
-            score += 10
-        elif lang is None:
-            score += 4
-        else:
-            score += 6
-        if "forced" in flags:
-            score -= 20
-        if flags & {"sdh", "hi", "cc"}:
-            score -= 3
-        if sub.suffix.lower() == ".srt":
-            score += 1
-        ranked.append((score, sub))
-    if not ranked:
         return None
-    ranked.sort(key=lambda x: (-x[0], str(x[1])))
-    return ranked[0][1]
+    if not sub.cues:
+        return None
+    blob = " ".join(strip_markup(c.text) for c in sub.cues[:max_cues])
+    if not languages.letters(blob):
+        return None
+    return languages.script_ratio(blob, languages.script(lang))
+
+
+def is_valid_sub_for(path: str | Path, lang: str, min_ratio: float = 0.5) -> bool:
+    """A subtitle labelled ``lang`` really is in that language (script check for non-Latin scripts).
+
+    Latin-script languages cannot be told apart by script, so for them a parseable file is enough.
+    """
+    ratio = subtitle_script_ratio(path, lang)
+    if ratio is None:
+        return False
+    if languages.script(lang) == "latin":
+        return True
+    return ratio >= min_ratio

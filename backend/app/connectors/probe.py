@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import shutil
 import time
 from dataclasses import dataclass, field
@@ -38,24 +39,6 @@ class ProbeResult:
     subtitles: list[SubStream] = field(default_factory=list)
     error: str | None = None
 
-    @property
-    def has_embedded_hebrew(self) -> bool:
-        return any(s.lang == "he" for s in self.subtitles)
-
-    def best_text_source(self) -> SubStream | None:
-        cands = [s for s in self.subtitles if s.text_based and s.lang != "he"]
-        if not cands:
-            return None
-
-        def score(s: SubStream) -> int:
-            sc = 10 if s.lang == "en" else (4 if s.lang is None else 6)
-            if s.forced:
-                sc -= 20
-            if s.sdh:
-                sc -= 3
-            return sc
-
-        return sorted(cands, key=lambda s: (-score(s), s.index))[0]
 
 
 def parse_ffprobe_json(data: dict) -> ProbeResult:
@@ -64,21 +47,25 @@ def parse_ffprobe_json(data: dict) -> ProbeResult:
         tags = {k.lower(): v for k, v in (st.get("tags") or {}).items()}
         disp = st.get("disposition") or {}
         lang = normalize_lang(tags.get("language"))
-        if lang == "und":
-            lang = None
         if st.get("codec_type") == "audio":
             if lang and lang not in res.audio_langs:
                 res.audio_langs.append(lang)
         elif st.get("codec_type") == "subtitle":
             title = tags.get("title")
             tl = (title or "").lower()
+            if lang is None and title:
+                # untagged stream: "English SDH", "Hebrew (Forced)"...
+                for word in re.split(r"[\s\(\)\[\]\-_,./]+", title):
+                    lang = normalize_lang(word) if len(word) > 2 else None
+                    if lang:
+                        break
             res.subtitles.append(
                 SubStream(
                     index=int(st.get("index", 0)),
                     codec=str(st.get("codec_name", "")).lower(),
                     lang=lang,
                     forced=bool(disp.get("forced")) or "forced" in tl,
-                    sdh=bool(disp.get("hearing_impaired")) or "sdh" in tl,
+                    sdh=bool(disp.get("hearing_impaired")) or "sdh" in tl or " cc" in f" {tl}",
                     title=title,
                 )
             )

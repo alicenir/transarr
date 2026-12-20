@@ -1,0 +1,399 @@
+"""Movies and TV shows: browse with subtitle status, include/exclude, delays, translate, rescan."""
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from .. import languages
+from ..deps import Authed, Services, get_db, get_services
+from ..models import Episode, Movie, Season, Show, TranslationRequest
+from ..services.translator import ACTIVE
+from .views import episode_view, movie_view, show_view
+
+router = APIRouter(prefix="/api", tags=["library"], dependencies=[Authed])
+
+Filter = Literal["all", "missing", "has_source", "no_source", "translating", "needs_review", "excluded", "no_subtitles", "file_missing"]
+
+
+class IncludePatch(BaseModel):
+    include: bool | None = None
+    delay_hours: int | None = Field(None, ge=0, le=24 * 60)
+    clear_delay: bool = False
+
+
+class TranslateBody(BaseModel):
+    target_lang: str | None = None  # default: every missing target
+    source_path: str | None = None  # default: best source
+    sdh_mode: Literal["translate", "strip_tags", "skip"] | None = None
+    overwrite: bool = True
+
+
+class BulkBody(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=5000)
+    action: Literal["include", "exclude", "translate", "rescan"]
+
+
+async def _request_map(session: AsyncSession, column) -> dict[int, dict[str, TranslationRequest]]:  # noqa: ANN001
+    """Latest active or needs-review request per (media id, target)."""
+    rows = (
+        await session.execute(
+            select(TranslationRequest)
+            .where(column.is_not(None), TranslationRequest.status.in_(ACTIVE + ("needs_review",)))
+            .order_by(TranslationRequest.id)
+        )
+    ).scalars()
+    out: dict[int, dict[str, TranslationRequest]] = {}
+    for r in rows:
+        out.setdefault(getattr(r, column.key), {})[r.target_lang] = r
+    return out
+
+
+def _matches(view: dict, flt: str) -> bool:
+    targets = view["targets"].values()
+    if flt == "missing":
+        return not view["file_missing"] and any(t["state"] != "have" for t in targets)
+    if flt == "has_source":
+        return view["source"] is not None
+    if flt == "no_source":
+        return view["source"] is None
+    if flt == "translating":
+        return any(t["request"] and t["request"]["status"] in ACTIVE for t in targets)
+    if flt == "needs_review":
+        return any(t["request"] and t["request"]["status"] == "needs_review" for t in targets)
+    if flt == "excluded":
+        return not view["include"]
+    if flt == "no_subtitles":
+        return not view["subtitles"]
+    if flt == "file_missing":
+        return view["file_missing"]
+    return True
+
+
+def _decision_message(d) -> dict:  # noqa: ANN001
+    return {"queued": len(d.specs), "reason": None if d.specs else d.reason}
+
+
+# ============================================================================ movies
+@router.get("/movies")
+async def list_movies(
+    q: str = "",
+    filter: Filter = "all",
+    sort: Literal["title", "added", "year"] = "title",
+    page: int = Query(1, ge=1),
+    size: int = Query(50, ge=1, le=500),
+    session: AsyncSession = Depends(get_db),
+    services: Services = Depends(get_services),
+):
+    movies = list((await session.execute(select(Movie))).scalars())
+    reqs = await _request_map(session, TranslationRequest.movie_id)
+    ql = q.strip().lower()
+    views = [movie_view(m, services.store, reqs.get(m.id)) for m in movies if not ql or ql in m.title.lower()]
+    views = [v for v in views if _matches(v, filter)]
+    keys = {
+        "title": lambda v: (v["title"].lower(), v["year"] or 0),
+        "added": lambda v: v["added_at"] or "",
+        "year": lambda v: v["year"] or 0,
+    }
+    views.sort(key=keys[sort], reverse=sort != "title")
+    start = (page - 1) * size
+    return {"total": len(views), "page": page, "size": size, "items": views[start : start + size]}
+
+
+async def _movie(session: AsyncSession, movie_id: int) -> Movie:
+    m = await session.get(Movie, movie_id)
+    if m is None:
+        raise HTTPException(404, "movie not found")
+    return m
+
+
+@router.get("/movies/{movie_id}")
+async def get_movie(movie_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    m = await _movie(session, movie_id)
+    reqs = await _request_map(session, TranslationRequest.movie_id)
+    history = (
+        await session.execute(
+            select(TranslationRequest).where(TranslationRequest.movie_id == m.id).order_by(TranslationRequest.id.desc()).limit(20)
+        )
+    ).scalars()
+    from ..services.translator import request_summary
+
+    return {**movie_view(m, services.store, reqs.get(m.id), full=True), "requests": [request_summary(r) for r in history]}
+
+
+@router.patch("/movies/{movie_id}")
+async def patch_movie(movie_id: int, body: IncludePatch, session: AsyncSession = Depends(get_db)):
+    m = await _movie(session, movie_id)
+    if body.include is not None:
+        m.include = body.include
+    if body.clear_delay:
+        m.delay_hours = None
+    elif body.delay_hours is not None:
+        m.delay_hours = body.delay_hours
+    await session.commit()
+    return {"ok": True, "include": m.include, "delay_hours": m.delay_hours}
+
+
+@router.post("/movies/{movie_id}/translate")
+async def translate_movie(movie_id: int, body: TranslateBody, services: Services = Depends(get_services)):
+    targets = _targets(body.target_lang)
+    d = await services.automation.queue_movie(
+        movie_id, "manual", respect_rules=False, targets=targets, allow_overwrite=body.overwrite,
+        source_path=body.source_path, options={"sdh_mode": body.sdh_mode} if body.sdh_mode else None,
+    )
+    if d.reason == "not found":
+        raise HTTPException(404, "movie not found")
+    return _decision_message(d)
+
+
+@router.post("/movies/{movie_id}/rescan")
+async def rescan_movie(movie_id: int, services: Services = Depends(get_services)):
+    await services.library.rescan(movie_id=movie_id, force=True)
+    return {"ok": True}
+
+
+@router.post("/movies/bulk")
+async def bulk_movies(body: BulkBody, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    if body.action in ("include", "exclude"):
+        for m in (await session.execute(select(Movie).where(Movie.id.in_(body.ids)))).scalars():
+            m.include = body.action == "include"
+        await session.commit()
+        return {"ok": True, "count": len(body.ids)}
+    queued, skipped = 0, 0
+    for mid in body.ids:
+        if body.action == "rescan":
+            await services.library.rescan(movie_id=mid)
+            continue
+        d = await services.automation.queue_movie(mid, "manual", respect_rules=False)
+        queued += len(d.specs)
+        skipped += 0 if d.specs else 1
+    return {"ok": True, "queued": queued, "skipped": skipped}
+
+
+def _targets(target: str | None) -> list[str] | None:
+    if not target:
+        return None
+    code = languages.normalize(target)
+    if not code:
+        raise HTTPException(422, f"unknown language {target!r}")
+    return [code]
+
+
+# ============================================================================ shows
+async def _show_rollups(session: AsyncSession, services: Services, show_ids: list[int] | None = None) -> dict[int, dict]:
+    q = select(Episode)
+    if show_ids is not None:
+        q = q.where(Episode.show_id.in_(show_ids))
+    eps = list((await session.execute(q)).scalars())
+    seasons = {s.id: s for s in (await session.execute(select(Season))).scalars()}
+    reqs = await _request_map(session, TranslationRequest.episode_id)
+    out: dict[int, dict] = {}
+    for e in eps:
+        v = episode_view(e, services.store, reqs.get(e.id))
+        r = out.setdefault(
+            e.show_id,
+            {"episodes": 0, "missing": 0, "translating": 0, "needs_review": 0, "no_source": 0, "file_missing": 0, "seasons": set()},
+        )
+        r["episodes"] += 1
+        r["seasons"].add(e.season_number)
+        season = seasons.get(e.season_id)
+        included = e.include and (season.include if season else True)
+        if _matches(v, "missing") and included:
+            r["missing"] += 1
+            if v["source"] is None:
+                r["no_source"] += 1
+        r["translating"] += _matches(v, "translating")
+        r["needs_review"] += _matches(v, "needs_review")
+        r["file_missing"] += v["file_missing"]
+    for r in out.values():
+        r["seasons"] = len(r["seasons"])
+    return out
+
+
+@router.get("/shows")
+async def list_shows(
+    q: str = "",
+    filter: Filter = "all",
+    sort: Literal["title", "added", "year"] = "title",
+    page: int = Query(1, ge=1),
+    size: int = Query(50, ge=1, le=500),
+    session: AsyncSession = Depends(get_db),
+    services: Services = Depends(get_services),
+):
+    shows = list((await session.execute(select(Show))).scalars())
+    rollups = await _show_rollups(session, services)
+    empty = {"episodes": 0, "missing": 0, "translating": 0, "needs_review": 0, "no_source": 0, "file_missing": 0, "seasons": 0}
+    ql = q.strip().lower()
+    views = [show_view(s, rollups.get(s.id, empty)) for s in shows if not ql or ql in s.title.lower()]
+    pred = {
+        "missing": lambda v: v["missing"] > 0,
+        "translating": lambda v: v["translating"] > 0,
+        "needs_review": lambda v: v["needs_review"] > 0,
+        "excluded": lambda v: not v["include"],
+        "no_source": lambda v: v["no_source"] > 0,
+        "file_missing": lambda v: v["file_missing"] > 0,
+    }.get(filter, lambda v: True)
+    views = [v for v in views if pred(v)]
+    keys = {
+        "title": lambda v: v["title"].lower(),
+        "added": lambda v: v["added_at"] or "",
+        "year": lambda v: v["year"] or 0,
+    }
+    views.sort(key=keys[sort], reverse=sort != "title")
+    start = (page - 1) * size
+    return {"total": len(views), "page": page, "size": size, "items": views[start : start + size]}
+
+
+async def _show(session: AsyncSession, show_id: int) -> Show:
+    s = await session.get(Show, show_id)
+    if s is None:
+        raise HTTPException(404, "show not found")
+    return s
+
+
+@router.get("/shows/{show_id}")
+async def get_show(show_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    show = (
+        await session.execute(select(Show).where(Show.id == show_id).options(selectinload(Show.seasons)))
+    ).scalar_one_or_none()
+    if show is None:
+        raise HTTPException(404, "show not found")
+    eps = list(
+        (
+            await session.execute(
+                select(Episode).where(Episode.show_id == show.id).order_by(Episode.season_number, Episode.episode_number)
+            )
+        ).scalars()
+    )
+    reqs = await _request_map(session, TranslationRequest.episode_id)
+    rollup = (await _show_rollups(session, services, [show.id])).get(show.id, {})
+    seasons = []
+    for season in show.seasons:
+        season_eps = [episode_view(e, services.store, reqs.get(e.id)) for e in eps if e.season_id == season.id]
+        seasons.append(
+            {
+                "id": season.id,
+                "number": season.number,
+                "monitored": season.monitored,
+                "include": season.include,
+                "missing": sum(1 for v in season_eps if _matches(v, "missing")),
+                "episodes": season_eps,
+            }
+        )
+    seasons.sort(key=lambda s: (s["number"] == 0, -s["number"]))  # newest season first, specials last
+    return {**show_view(show, rollup), "seasons": seasons}
+
+
+@router.patch("/shows/{show_id}")
+async def patch_show(show_id: int, body: IncludePatch, session: AsyncSession = Depends(get_db)):
+    s = await _show(session, show_id)
+    if body.include is not None:
+        s.include = body.include
+    if body.clear_delay:
+        s.delay_hours = None
+    elif body.delay_hours is not None:
+        s.delay_hours = body.delay_hours
+    await session.commit()
+    return {"ok": True, "include": s.include, "delay_hours": s.delay_hours}
+
+
+@router.patch("/seasons/{season_id}")
+async def patch_season(season_id: int, body: IncludePatch, session: AsyncSession = Depends(get_db)):
+    s = await session.get(Season, season_id)
+    if s is None:
+        raise HTTPException(404, "season not found")
+    if body.include is not None:
+        s.include = body.include
+    await session.commit()
+    return {"ok": True, "include": s.include}
+
+
+@router.patch("/episodes/{episode_id}")
+async def patch_episode(episode_id: int, body: IncludePatch, session: AsyncSession = Depends(get_db)):
+    e = await session.get(Episode, episode_id)
+    if e is None:
+        raise HTTPException(404, "episode not found")
+    if body.include is not None:
+        e.include = body.include
+    await session.commit()
+    return {"ok": True, "include": e.include}
+
+
+@router.post("/episodes/{episode_id}/translate")
+async def translate_episode(episode_id: int, body: TranslateBody, services: Services = Depends(get_services)):
+    d = await services.automation.queue_episode(
+        episode_id, "manual", respect_rules=False, targets=_targets(body.target_lang), allow_overwrite=body.overwrite,
+        source_path=body.source_path, options={"sdh_mode": body.sdh_mode} if body.sdh_mode else None,
+    )
+    if d.reason == "not found":
+        raise HTTPException(404, "episode not found")
+    return _decision_message(d)
+
+
+@router.post("/episodes/{episode_id}/rescan")
+async def rescan_episode(episode_id: int, services: Services = Depends(get_services)):
+    await services.library.rescan(episode_id=episode_id, force=True)
+    return {"ok": True}
+
+
+class ScopeTranslate(BaseModel):
+    target_lang: str | None = None
+
+
+async def _translate_episodes(services: Services, episode_ids: list[int], target: str | None) -> dict:
+    queued = skipped = 0
+    for eid in episode_ids:
+        d = await services.automation.queue_episode(eid, "manual", respect_rules=False, targets=_targets(target))
+        queued += len(d.specs)
+        skipped += 0 if d.specs else 1
+    return {"queued": queued, "skipped": skipped}
+
+
+@router.post("/shows/{show_id}/translate")
+async def translate_show(
+    show_id: int, body: ScopeTranslate, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)
+):
+    """Every episode (season and episode excludes are respected) that is missing a target."""
+    await _show(session, show_id)
+    rows = await session.execute(
+        select(Episode.id).join(Season, Season.id == Episode.season_id).where(
+            Episode.show_id == show_id, Episode.include.is_(True), Season.include.is_(True)
+        )
+    )
+    return await _translate_episodes(services, [r[0] for r in rows], body.target_lang)
+
+
+@router.post("/seasons/{season_id}/translate")
+async def translate_season(
+    season_id: int, body: ScopeTranslate, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)
+):
+    rows = await session.execute(select(Episode.id).where(Episode.season_id == season_id, Episode.include.is_(True)))
+    return await _translate_episodes(services, [r[0] for r in rows], body.target_lang)
+
+
+@router.post("/shows/bulk")
+async def bulk_shows(body: BulkBody, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    if body.action in ("include", "exclude"):
+        for s in (await session.execute(select(Show).where(Show.id.in_(body.ids)))).scalars():
+            s.include = body.action == "include"
+        await session.commit()
+        return {"ok": True, "count": len(body.ids)}
+    if body.action == "rescan":
+        return {"ok": True, "queued": 0, "message": "use library sync"}
+    rows = await session.execute(
+        select(Episode.id).join(Season, Season.id == Episode.season_id).where(
+            Episode.show_id.in_(body.ids), Episode.include.is_(True), Season.include.is_(True)
+        )
+    )
+    return {"ok": True, **await _translate_episodes(services, [r[0] for r in rows], None)}
+
+
+# ============================================================================ sync
+@router.post("/library/sync")
+async def sync_library(services: Services = Depends(get_services)):
+    started = services.tasks.run_now("library_sync")
+    return {"started": started, "running": services.tasks.is_running("library_sync")}

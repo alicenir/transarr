@@ -1,9 +1,10 @@
-"""Shared *arr HTTP client and path remapping."""
+"""Shared *arr HTTP client, date/poster helpers and path remapping."""
 from __future__ import annotations
 
 import asyncio
 import logging
 import re
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -12,35 +13,25 @@ from ..config import redact
 
 log = logging.getLogger(__name__)
 
-LANG_NAMES = {
-    "english": "en", "hebrew": "he", "spanish": "es", "french": "fr", "german": "de", "italian": "it",
-    "portuguese": "pt", "russian": "ru", "arabic": "ar", "japanese": "ja", "korean": "ko", "chinese": "zh",
-    "turkish": "tr", "dutch": "nl", "polish": "pl", "swedish": "sv", "ukrainian": "uk", "hindi": "hi",
-    "danish": "da", "norwegian": "no", "finnish": "fi", "greek": "el", "czech": "cs", "romanian": "ro",
-    "hungarian": "hu", "thai": "th", "vietnamese": "vi", "persian": "fa", "indonesian": "id",
-}
-
-
 class ArrError(RuntimeError):
     pass
 
 
-def lang_names_to_codes(value: str | list | None) -> list[str]:
-    """Radarr/Sonarr mediaInfo gives 'English / Hebrew' or ISO codes; normalise to ISO-639-1."""
-    from ..services.parser import normalize_lang
+def parse_arr_date(value: str | None) -> datetime | None:
+    if not value or value.startswith("0001-"):
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
-    if not value:
-        return []
-    parts = value if isinstance(value, list) else re.split(r"\s*/\s*|\s*,\s*", str(value))
-    out: list[str] = []
-    for p in parts:
-        p = str(p).strip()
-        if not p:
-            continue
-        code = LANG_NAMES.get(p.lower()) or normalize_lang(p)
-        if code and code not in out:
-            out.append(code)
-    return out
+
+def poster_of(images: list | None) -> str | None:
+    for img in images or []:
+        if img.get("coverType") == "poster":
+            return img.get("remoteUrl") or img.get("url")
+    return None
 
 
 class PathMapper:
@@ -80,6 +71,34 @@ class PathMapper:
 
     def unmap(self, local: str | None) -> str | None:
         return PathMapper(self.dst, self.src).map(local)
+
+    def matches(self, remote: str | None) -> bool:
+        if not remote or not self.src:
+            return False
+        r = self._norm(remote)
+        src_cmp, r_cmp = (self.src.lower(), r.lower()) if re.match(r"^[A-Za-z]:", self.src) else (self.src, r)
+        return src_cmp == "/" or r_cmp == src_cmp or r_cmp.startswith(src_cmp + "/")
+
+
+class PathMappings:
+    """Several mappings; the longest matching remote prefix wins. Unmatched paths pass through."""
+
+    def __init__(self, pairs: list[tuple[str, str]] | None = None):
+        self.mappers = sorted(
+            (PathMapper(a, b) for a, b in (pairs or []) if a and b), key=lambda m: len(m.src or ""), reverse=True
+        )
+
+    def map(self, remote: str | None) -> str | None:
+        for m in self.mappers:
+            if m.matches(remote):
+                return m.map(remote)
+        return PathMapper._norm(remote) if remote else remote
+
+    def unmap(self, local: str | None) -> str | None:
+        for m in sorted(self.mappers, key=lambda m: len(m.dst or ""), reverse=True):
+            if m.dst and local and PathMapper(m.dst, m.src).matches(local):
+                return m.unmap(local)
+        return local
 
 
 class ArrClient:

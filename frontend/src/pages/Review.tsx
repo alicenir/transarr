@@ -136,6 +136,7 @@ export function ReviewPage({ id }: { id: number }) {
         {active && <Button busy={busy === "stop"} onClick={() => run("stop", async () => { await api.post(`/requests/${id}/cancel`); await reload(); })}>Stop</Button>}
         {(req.status === "failed" || req.status === "cancelled") && <Button variant="primary" busy={busy === "go"} onClick={() => run("go", async () => { await api.post(`/requests/${id}/resume`); await reload(); })}>Continue</Button>}
         {!active && !open.length && other && <LinkButton href={`/check/${other}`} variant="primary">Check the next title</LinkButton>}
+        {!active && open.some((l) => l.target) && <Button variant="primary" busy={busy === "rest"} disabled={!!busy} onClick={checkRest}>Mark all as checked</Button>}
         {!active && <LinkButton href={req.movie_id ? `/movie/${req.movie_id}` : "/"}>Done</LinkButton>}
       </PageHead>
       {active && <Bar tall label="Progress" value={req.progress} />}
@@ -156,7 +157,6 @@ export function ReviewPage({ id }: { id: number }) {
           <section className="card flex flex-col gap-3 p-3.5! lg:max-h-[calc(100dvh-60px)]">
             <div className="flex flex-col gap-2.5">
               {open.length > 0 && <Chips label="Lines" value={only} onChange={setOnly} options={[{ value: "all", label: "All lines" }, { value: "check", label: "To check", count: open.length }]} />}
-              {!active && open.some((l) => l.target) && <Button busy={busy === "rest"} disabled={!!busy} onClick={checkRest}>Mark the rest as checked</Button>}
               <div className="[&>label]:w-full!"><SearchField label="Search the lines" placeholder="Search the lines" value={q} onChange={setQ} /></div>
             </div>
             <div ref={list} className="max-h-[70vh] min-h-0 overflow-y-auto lg:max-h-none lg:flex-1">

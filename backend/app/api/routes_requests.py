@@ -228,6 +228,16 @@ async def edit_line(
     return {"ok": True, "saved": saved, "line": _line_view(ln), "request": request_summary(r)}
 
 
+@router.post("/check-all")
+async def check_all(session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    """Mark the lines still to check in every finished title as checked."""
+    reqs = list((await session.execute(select(TranslationRequest).where(TranslationRequest.status == "needs_review"))).scalars())
+    n = 0
+    for r in reqs:
+        n += await services.translator.check_rest(session, r)
+    return {"ok": True, "checked": n, "left": sum(r.flagged_lines for r in reqs)}
+
+
 @router.post("/{request_id}/check-rest")
 async def check_rest(request_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
     """Mark all lines that are still to check as checked."""

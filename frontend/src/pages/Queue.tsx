@@ -89,7 +89,7 @@ export function QueuePage() {
   const { name } = useTarget();
   const { isRtl } = useLangs();
   const { busy, run } = useAction();
-  const { ask } = useUi();
+  const { ask, toast } = useUi();
   const soon = useDebounced(reload, 700);
   useLive({
     "request.progress": (r) => {
@@ -126,6 +126,16 @@ export function QueuePage() {
     if (await ask({ title: "Stop this batch?", body: `${plural(b.total - b.done, "title")} won't be translated. Finished subtitles stay where they are.`, confirm: "Stop the batch", danger: true }))
       await run("stop", async () => { await api.post(`/batches/${b.id}/cancel`); await reload(); });
   };
+  const checkAll = async () => {
+    const { lines, titles } = data.check;
+    const where = titles > 1 ? ` in ${plural(titles, "title")}` : "";
+    if (await ask({ title: `Mark ${plural(lines, "line")}${where} as checked?`, body: "They keep the text they have now, and the subtitle files don't change. Lines without a translation stay marked.", confirm: "Mark as checked" }))
+      await run("check", async () => {
+        const r = await api.post<{ left: number }>("/requests/check-all");
+        await reload();
+        toast(r.left ? `${plural(r.left, "line")} without a translation still need a look` : "All lines are marked as checked");
+      });
+  };
   const it = live.item;
   const more = data.waiting_total - data.waiting.length;
   return (
@@ -134,6 +144,7 @@ export function QueuePage() {
         {active > 0 && (data.paused ? <Button busy={busy === "go"} icon="play" onClick={() => resume()}>Continue</Button>
           : !paused && <Button busy={busy === "pause"} icon="pause" onClick={() => run("pause", async () => { await api.post("/queue/pause"); await reload(); })}>Pause</Button>)}
         {data.check.first_id && <LinkButton href={`/check/${data.check.first_id}`} variant="primary">Check {plural(data.check.lines, "line")}</LinkButton>}
+        {data.check.first_id && <Button busy={busy === "check"} disabled={!!busy} onClick={checkAll}>Mark all as checked</Button>}
         {!active && !data.check.first_id && <LinkButton href="/" variant="primary">Open your library</LinkButton>}
       </PageHead>
       {total > 0 && (active > 0 || open.length > 0) && <Bar tall label="Batch progress" value={(100 * (done + data.running.reduce((a, r) => a + r.progress / 100, 0))) / total} />}

@@ -239,6 +239,15 @@ async def test_mark_the_rest_as_checked(services, world, client, sessionmaker_):
     assert Path(req.output_path).read_bytes() == before
 
 
+async def test_mark_every_title_as_checked(services, world, client):
+    world.said = {i: {"unsure": "man or woman?", "alt": "את מוכנה?"} for i in (1, 2)}
+    req = await _translate(services, world, "scene")
+    assert (await client.get("/api/queue")).json()["check"]["lines"] == 2
+    assert (await client.post("/api/requests/check-all")).json() == {"ok": True, "checked": 2, "left": 0}
+    assert (await client.get("/api/queue")).json()["check"] == {"titles": 0, "lines": 0, "first_id": None}
+    assert (await client.get(f"/api/requests/{req.id}")).json()["status"] == "completed"
+
+
 async def test_editing_a_line_leaves_a_foreign_file_alone(services, world, client, monkeypatch):
     monkeypatch.setattr("app.api.routes_requests.ensure_path_allowed", Path)  # the test library is not in /media
 

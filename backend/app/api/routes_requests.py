@@ -26,6 +26,7 @@ from ..services.translator import (
     needs_look,
     render,
     request_summary,
+    timing_view,
 )
 from .views import iso
 
@@ -40,6 +41,10 @@ class FileRequest(BaseModel):
 
 class LineEdit(BaseModel):
     target: str | None = Field(None, max_length=2000)  # omitted = the line is fine as it is
+
+
+class ResumeIn(BaseModel):
+    fix_timing: bool = True  # when the subtitle came too early or too late: correct it, or translate it as it is
 
 
 class FixIn(BaseModel):
@@ -149,6 +154,7 @@ async def get_request(request_id: int, session: AsyncSession = Depends(get_db), 
     return {
         **request_summary(r),
         "phase": services.translator.phase(r.id),
+        "timing": timing_view(r),
         "source_path": r.source_path,
         "output_path": r.output_path,
         "detected_lang": r.detected_lang,
@@ -170,12 +176,16 @@ async def cancel_request(request_id: int, services: Services = Depends(get_servi
 
 
 @router.post("/{request_id}/resume")
-async def resume_request(request_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+async def resume_request(
+    request_id: int, body: ResumeIn | None = None,
+    session: AsyncSession = Depends(get_db), services: Services = Depends(get_services),
+):
     """Continue a cancelled / failed request from where it stopped."""
     r = await _req(session, request_id)
     if r.status in ACTIVE:
         raise HTTPException(409, "request is already active")
     r.status, r.error, r.completed_at = "pending", None, None
+    services.translator.accept_timing(r, body.fix_timing if body else True)
     await services.translator.prefer_file(session, r)
     batch = await session.get(Batch, r.batch_id) if r.batch_id else None
     if batch is not None and batch.status != "running":
@@ -258,6 +268,35 @@ async def save_file(request_id: int, session: AsyncSession = Depends(get_db), se
         raise HTTPException(409, "There is no finished translation to save.")
     await services.translator.rewrite_output(session, r, replace=True)
     return {"ok": True}
+
+
+async def _finished(session: AsyncSession, request_id: int, services: Services) -> TranslationRequest:
+    r = await _req(session, request_id)
+    if r.status not in ("completed", "needs_review") or services.translator.phase(r.id):
+        raise HTTPException(409, "Wait until this title is finished, then try again.")
+    return r
+
+
+@router.post("/{request_id}/timing")
+async def check_timing(request_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    """Compare the lines with the sound of the video. The answer follows as a ``request.progress`` event."""
+    r = await _finished(session, request_id, services)
+    if not r.video_path or not Path(r.video_path).is_file():
+        raise HTTPException(409, "The video isn't there. Sync the library, then try again.")
+    services.translator.start_timing_check(r)
+    return {"ok": True}
+
+
+@router.post("/{request_id}/timing/{what}")
+async def move_lines(
+    request_id: int, what: Literal["fix", "undo"], session: AsyncSession = Depends(get_db), services: Services = Depends(get_services),
+):
+    """Move the lines to where the sound is and save the subtitle, or put them back."""
+    r = await _finished(session, request_id, services)
+    try:
+        return {"ok": True, "saved": await services.translator.move_lines(session, r, back=what == "undo")}
+    except UserError as e:
+        raise HTTPException(409, str(e)) from e
 
 
 @router.post("/{request_id}/lines/{line_id}/fix")

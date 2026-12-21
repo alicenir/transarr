@@ -33,7 +33,7 @@ from ..config import decrypt_secret, get_settings, redact
 from ..connectors import probe as probe_mod
 from ..models import Batch, Episode, Movie, Service, StatDaily, TranslationCache, TranslationLine, TranslationRequest
 from ..settings_store import SettingsStore
-from . import files, story
+from . import files, story, sync
 from . import parser as P
 from .credit import credit_text, free_slot
 from .events import bus
@@ -259,6 +259,21 @@ def atomic_write(path: str | Path, content: str) -> None:
         raise
 
 
+def source_stamp(source_path: str) -> str:
+    """Changes when the subtitle file is replaced by another one."""
+    st = Path(probe_mod.split_embedded_ref(source_path)[0]).stat()
+    return f"{source_path}|{st.st_size}|{st.st_mtime_ns}"
+
+
+def timing_view(req: TranslationRequest) -> dict | None:
+    """What the check page shows about the timing. ``moved`` = the lines were corrected and can go back."""
+    opts = json.loads(req.options_json or "{}")
+    found = opts.get("timing")
+    if not found and not opts.get("moved"):
+        return None
+    return {"state": found["state"] if found else None, "text": found["text"] if found else "", "moved": bool(opts.get("moved"))}
+
+
 def needs_look(ln: TranslationLine) -> bool:
     """A line a person should check: not translated, a guess that could be wrong, or too fast to read."""
     if ln.reviewed or ln.status in ("edited", "passthrough", "pending"):
@@ -285,10 +300,12 @@ def trim_repeats(lines: list[TranslationLine], target_lang: str) -> int:
 def render(req: TranslationRequest, lines: list[TranslationLine], store: SettingsStore) -> str:
     out: list[OutCue] = []
     for ln in sorted(lines, key=lambda x: x.position):
+        if ln.end_ms <= 0:  # moved to before the video starts
+            continue
         text = ln.target if ln.target else ln.source
         out.append(
             OutCue(
-                ln.start_ms,
+                max(0, ln.start_ms),
                 ln.end_ms,
                 format_text(text, req.target_lang, store["rtl_mode"], store["max_line_chars"], store["max_lines"]),
                 prefix=ln.prefix or "",
@@ -339,9 +356,10 @@ class Translator:
         self._picking = asyncio.Lock()
         self._running: dict[int, asyncio.Task] = {}
         self._cancelled: set[int] = set()
-        self._phase: dict[int, str] = {}  # request id -> "extracting" (subtitles out of the video) or "reading" (the story)
+        self._phase: dict[int, str] = {}  # request id -> "extracting" (subtitles out of the video), "timing" or "reading" (the story)
         self._money: dict[int, BatchMoney] = {}
         self._workers: list[asyncio.Task] = []
+        self._checks: dict[int, asyncio.Task] = {}  # timing checks of finished titles
         self._stopping = False
         self.router_factory: Callable[[list[ProviderConfig], str, story.StoryContext], ProviderRouter] = self._default_router
 
@@ -482,7 +500,7 @@ class Translator:
 
     async def stop(self) -> None:
         self._stopping = True
-        tasks = [*self._running.values(), *self._workers]
+        tasks = [*self._running.values(), *self._workers, *self._checks.values()]
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -578,7 +596,8 @@ class Translator:
 
                 lines = await self._ensure_lines(session, req)
                 if req.status == "failed":
-                    problem = Problem(f"{title} was not translated", req.error or "", None, None, req.source_path, f"request:{req.id}")
+                    again = ("retry", str(req.id)) if timing_view(req) else (None, None)
+                    problem = Problem(f"{title} was not translated", req.error or "", *again, req.source_path, f"request:{req.id}")
                     await self.journal.fail(problem, "translate")
                     return req
                 # lines that failed only because a service was down get another chance
@@ -815,6 +834,11 @@ class Translator:
             await session.commit()
             self._publish(req)
             return []
+        move = await self._timing_first(req, cues, in_video)
+        if req.status == "failed":
+            await session.commit()
+            self._publish(req)
+            return []
         for c in cues:
             lang = report.per_cue.get(c.index)
             needs = P.needs_translation(c.text) and not languages.same_language(lang, req.target_lang)
@@ -822,8 +846,8 @@ class Translator:
                 TranslationLine(
                     request_id=req.id,
                     position=c.index,
-                    start_ms=c.start_ms,
-                    end_ms=c.end_ms,
+                    start_ms=sync.moved(c.start_ms, move) if move else c.start_ms,
+                    end_ms=sync.moved(c.end_ms, move) if move else c.end_ms,
                     source=c.text,
                     target=None if needs else c.text,
                     prefix=c.prefix,
@@ -842,6 +866,92 @@ class Translator:
                 )
             ).scalars()
         )
+
+    # ------------------------------------------------------------------ timing
+    async def _timing_first(self, req: TranslationRequest, cues: list, in_video: bool) -> dict | None:
+        """Before anything is paid for: does this subtitle fit the sound? Returns the correction to apply, if any.
+        A subtitle that doesn't fit fails the request with the choice explained; continuing accepts it."""
+        opts = json.loads(req.options_json or "{}")
+        stamp = await asyncio.to_thread(source_stamp, req.source_path)
+        if opts.get("timing_src") != stamp:  # never checked, or another file is there now
+            for k in ("timing", "moved", "timing_go"):
+                opts.pop(k, None)
+            if self.store["check_timing"] and req.video_path and not in_video:  # a track inside the video always fits
+                self._phase[req.id] = "timing"
+                self._publish(req)
+                try:
+                    found = await sync.check(req.video_path, [(c.start_ms, c.end_ms, c.text) for c in cues])
+                finally:
+                    self._phase.pop(req.id, None)
+                    self._publish(req)
+                opts.update(timing=found.view(), timing_src=stamp)
+            req.options_json = json.dumps(opts)
+        state = (opts.get("timing") or {}).get("state")
+        if state in ("off", "cut") and not opts.get("moved") and not opts.get("timing_go"):
+            then = ("Continue to translate it with the timing corrected." if state == "off" else
+                    "A subtitle made for this exact video would be better. Continue to translate this one anyway.")
+            req.status, req.completed_at = "failed", utcnow()
+            req.error = f"{opts['timing']['text']} {then}"
+        return opts.get("moved")
+
+    @staticmethod
+    def accept_timing(req: TranslationRequest, fix: bool = True) -> None:
+        """The user continues with a subtitle that doesn't fit the sound: corrected where possible, or as it is."""
+        opts = json.loads(req.options_json or "{}")
+        found = opts.get("timing")
+        if req.total_lines or not found or found["state"] not in ("off", "cut"):
+            return
+        if fix and found["state"] == "off":
+            opts["moved"] = sync.combine(opts.get("moved"), found)
+            opts.pop("timing")
+        else:
+            opts["timing_go"] = True
+        req.options_json = json.dumps(opts)
+
+    def start_timing_check(self, req: TranslationRequest) -> None:
+        """Check a finished title. It takes up to a minute, so the answer arrives as an event."""
+        if req.id not in self._checks:
+            self._phase[req.id] = "timing"
+            self._publish(req)
+            task = self._checks[req.id] = asyncio.create_task(self._check_finished(req.id))
+            task.add_done_callback(lambda t: t.cancelled() or t.exception() and log.warning("timing check failed: %s", t.exception()))
+
+    async def _check_finished(self, request_id: int) -> None:
+        try:
+            async with self.sessionmaker() as session:
+                req = await session.get(TranslationRequest, request_id)
+                rows = (
+                    await session.execute(
+                        select(TranslationLine.start_ms, TranslationLine.end_ms, TranslationLine.source)
+                        .where(TranslationLine.request_id == request_id)
+                    )
+                ).all()
+            found = await sync.check(req.video_path or "", [tuple(r) for r in rows]) if req else None
+        finally:
+            self._checks.pop(request_id, None)
+            self._phase.pop(request_id, None)
+        async with self.sessionmaker() as session:
+            req = await session.get(TranslationRequest, request_id)
+            if req is None or found is None:
+                return
+            if req.status not in ACTIVE:  # started over meanwhile: that run checks for itself
+                req.options_json = json.dumps({**json.loads(req.options_json or "{}"), "timing": found.view()})
+                await session.commit()
+            self._publish(req)
+
+    async def move_lines(self, session: AsyncSession, req: TranslationRequest, back: bool = False) -> bool:
+        """Correct the timing of a finished subtitle, or put it ``back``. False = the file isn't ours and was left alone."""
+        opts = json.loads(req.options_json or "{}")
+        found, before = opts.pop("timing", None), opts.pop("moved", None)
+        move = before if back else found
+        if move is None or not back and found["state"] != "off":
+            raise UserError("There is nothing to correct. Check the timing first.")
+        for ln in (await session.execute(select(TranslationLine).where(TranslationLine.request_id == req.id))).scalars():
+            ln.start_ms, ln.end_ms = sync.moved(ln.start_ms, move, back), sync.moved(ln.end_ms, move, back)
+        if not back:
+            opts["moved"] = sync.combine(before, found)
+        req.options_json = json.dumps(opts)
+        return await self.rewrite_output(session, req)
 
     async def _translate(
         self,

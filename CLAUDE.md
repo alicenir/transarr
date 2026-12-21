@@ -22,7 +22,7 @@ backend/app/connectors/  radarr, sonarr, bazarr, probe (ffprobe)
 backend/app/services/    library (sync + path mapping), selection (what's missing, best source),
                          automation (scheduled runs), bulk (estimate + batches), tasks (cron),
                          translator (queue + workers), router (AI services), story (context),
-                         validator, parser, rtl_formatter, screens (player test), frames (stills),
+                         validator, parser, rtl_formatter, screens (player test), frames (stills), sync (timing against the sound),
                          files (what we wrote, leftovers), journal (the log people read),
                          lang_detect, glossary, auth, events (WebSocket bus)
 backend/app/api/         routes_{system,settings,services,library,requests,queue,story,screens,log,

@@ -77,6 +77,7 @@ export function Output() {
       </Card>
       <Card title="Source subtitles">
         <SelectRow k="sdh_mode" label="Sound descriptions" hint="Lines such as [door slams] and speaker names." options={[["translate", "Translate them"], ["strip_tags", "Remove them, keep the dialogue"], ["skip", "Skip lines that have them"]]} />
+        <SwitchRow k="check_timing" label="Check the timing first" hint="Compares the subtitle with the sound of the video before anything is paid for. Uses no AI and takes up to a minute per title. If it's off, TransArr stops and offers to correct it." />
         <SwitchRow k="prefer_non_sdh_source" label="Prefer subtitles without sound descriptions" />
         <SwitchRow k="use_embedded_subtitles" label="Use subtitles inside the video file" hint="When there's no separate subtitle file, the text track is extracted from the video." />
         <SwitchRow k="count_embedded_targets" label="Count a translation inside the video as done" hint="Some videos come with your language built in. When this is off, only a separate file such as he.srt counts." />

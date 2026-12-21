@@ -23,6 +23,8 @@ Any target language works. Hebrew and other right-to-left languages get special 
 - **Quick to check.** Only lines that could really be wrong are listed, over a still from the scene, with
   one-tap fixes such as "shorter" or "said to a woman". Mark the rest as checked in one go.
 - **Live progress.** Watch lines arrive, and resume after a restart without paying twice.
+- **Timing check.** Compares the subtitle with the sound of the video before anything is paid for, and
+  corrects lines that come too early or too late. Uses no AI.
 - **Credit line, if you want it.** "Translated by TransArr with Claude Haiku 5.5" at the start of each movie
   and episode, in the subtitle's language.
 - **Tasks and log.** Sync movies and shows, clean up after deleted titles, and see what failed in plain

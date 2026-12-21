@@ -59,6 +59,7 @@ SPECS: dict[str, Spec] = {
     "max_lines": Spec(2, "int", min=1, max=4),
     "subtitle_tag": Spec("", "str"),
     "add_credit": Spec(False, "bool"),  # "Translated by TransArr with <model>" at the start
+    "check_timing": Spec(True, "bool"),  # compare the source subtitle with the sound before paying for a translation
     "sdh_mode": Spec("translate", "choice", ("translate", "strip_tags", "skip")),
     "prefer_non_sdh_source": Spec(True, "bool"),
     "use_embedded_subtitles": Spec(True, "bool"),

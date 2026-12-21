@@ -60,6 +60,24 @@ function Editor({ line, req, rtl, onSaved, onNext }: { line: Line; req: ReqDetai
   );
 }
 
+/** Do the lines appear when people speak? Checking uses no AI. */
+function TimingCard({ req, onAct, busy }: { req: ReqDetail; onAct: (path: "" | "/fix" | "/undo") => void; busy: string | null }) {
+  const t = req.timing, checking = req.phase === "timing";
+  const wrong = !checking && (t?.state === "off" || t?.state === "cut");
+  const text = checking ? "Listening to a few moments of the video. This takes up to a minute."
+    : t?.state ? t.text : t?.moved ? "The lines were moved to fit the sound." : "Compare the lines with the sound of the video. This uses no AI, so it's free.";
+  return (
+    <section aria-live="polite" className={`card flex flex-wrap items-center gap-4 ${wrong ? "bg-[#33240f]!" : ""}`}>
+      <div className="min-w-0 flex-1 basis-72"><h2 className="text-lg font-medium">{checking ? "Checking the timing" : "Timing"}</h2><p className={`mt-0.5 max-w-[70ch] ${wrong ? "" : "text-mute"}`}>{text}</p></div>
+      <div className="flex flex-wrap gap-2.5">
+        {!checking && t?.state === "off" && <Button variant="primary" busy={busy === "time/fix"} disabled={!!busy} onClick={() => onAct("/fix")}>Correct the timing</Button>}
+        {!checking && t?.moved && <Button busy={busy === "time/undo"} disabled={!!busy} onClick={() => onAct("/undo")}>Put the lines back</Button>}
+        <Button className={wrong ? "bg-[#4d3819]! hover:bg-[#5f4620]!" : ""} busy={checking || busy === "time"} disabled={!!busy || checking} onClick={() => onAct("")}>{t ? "Check again" : "Check the timing"}</Button>
+      </div>
+    </section>
+  );
+}
+
 export function ReviewPage({ id }: { id: number }) {
   const { data: req, error, reload, setData } = useApi<ReqDetail>(`/requests/${id}`);
   const { data: queue, reload: reloadQueue } = useApi<Queue>("/queue");
@@ -126,14 +144,21 @@ export function ReviewPage({ id }: { id: number }) {
       await Promise.all([reload(), reloadQueue()]);
     });
   };
+  const timing = (path: "" | "/fix" | "/undo") => run(`time${path}`, async () => {
+    const r = await api.post<{ saved?: boolean }>(`/requests/${id}/timing${path}`);
+    if (path) { setForeign(!r.saved); if (r.saved) toast(path === "/fix" ? "Timing corrected and saved" : "Lines put back and saved"); }
+    await reload();
+  });
+  const asIs = req?.status === "failed" && !req.total_lines && req.timing?.state === "off";
   const other = queue?.check.first_id && queue.check.first_id !== id ? queue.check.first_id : null;
-  const title = active ? (req.status === "pending" ? "Waiting for its turn" : req.phase === "extracting" ? "Getting the subtitles out of the video" : req.phase === "reading" ? "Reading the story" : `${req.progress}% translated`)
+  const title = active ? (req.status === "pending" ? "Waiting for its turn" : req.phase === "extracting" ? "Getting the subtitles out of the video" : req.phase === "timing" ? "Checking the timing against the sound" : req.phase === "reading" ? "Reading the story" : `${req.progress}% translated`)
     : req.status === "failed" ? "Not translated" : req.status === "cancelled" ? "Stopped" : open.length ? `${plural(open.length, "line")} to check` : "All lines checked";
   const sub = `${req.title}, ${plural(req.total_lines, "line")}${req.cost_usd ? `, ${money(req.cost_usd)}` : ""}`;
   return (
     <>
       <PageHead title={title} sub={sub} back={{ href: "/queue", label: "Queue" }}>
         {active && <Button busy={busy === "stop"} onClick={() => run("stop", async () => { await api.post(`/requests/${id}/cancel`); await reload(); })}>Stop</Button>}
+        {asIs && <Button busy={busy === "asis"} disabled={!!busy} onClick={() => run("asis", async () => { await api.post(`/requests/${id}/resume`, { fix_timing: false }); await reload(); })}>Continue without correcting</Button>}
         {(req.status === "failed" || req.status === "cancelled") && <Button variant="primary" busy={busy === "go"} onClick={() => run("go", async () => { await api.post(`/requests/${id}/resume`); await reload(); })}>Continue</Button>}
         {!active && !open.length && other && <LinkButton href={`/check/${other}`} variant="primary">Check the next title</LinkButton>}
         {!active && open.some((l) => l.target) && <Button variant="primary" busy={busy === "rest"} disabled={!!busy} onClick={checkRest}>Mark all as checked</Button>}
@@ -166,6 +191,7 @@ export function ReviewPage({ id }: { id: number }) {
           </section>
         </div>
       )}
+      {(req.status === "completed" || req.status === "needs_review") && <TimingCard req={req} onAct={timing} busy={busy} />}
       {!active && (
         <details className="card">
           <summary className="flex min-h-11 items-center font-medium">File and details</summary>

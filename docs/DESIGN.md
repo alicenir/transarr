@@ -68,6 +68,21 @@ glossary, story and the neighbouring lines.
 A separate subtitle file always comes before a text track inside the video. Reading a track means reading
 the whole video, minutes on a NAS, so it is only done when there is no file.
 
+## Timing against the sound
+
+- A translation keeps the timing of its source, so a source made for another release wastes the money.
+  Before a separate subtitle file is translated, its lines are compared with the sound of the video.
+- Twelve samples of 20 seconds, spread over the video, become a loudness curve of the voice range. The
+  shift and speed at which it agrees best with the lines is the right timing. No AI, and no more than
+  about 1 GB read from a big file, so it takes up to a minute on a NAS.
+- It is about half a second exact, so less than a second is never called wrong.
+- When the first and last parts fit at different shifts, a scene is missing or extra. That can't be
+  corrected by moving everything, so it is only reported.
+- No clear answer never blocks a translation. A clear mismatch stops it before anything is paid, and
+  continuing corrects our subtitle. The source file is never changed.
+- A finished title can be checked, corrected and put back from its check page.
+- Tracks inside the video are not checked first: they were made with it.
+
 ## Bulk translation
 
 - The estimate shows lines, cost and time before anything starts, and uses real costs once there are

@@ -136,14 +136,20 @@ def split_embedded_ref(ref: str) -> tuple[str, int | None]:
 
 
 async def extract_subtitle(video: str | Path, stream_index: int, out_path: str | Path) -> Path:
-    """Extract one embedded text subtitle stream to SRT."""
+    """Extract one embedded text subtitle stream to SRT. ffmpeg has to read the whole video for it."""
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     proc = await asyncio.create_subprocess_exec(
         "ffmpeg", "-y", "-v", "error", "-i", str(video), "-map", f"0:{stream_index}", "-f", "srt", str(out),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
-    _, err = await asyncio.wait_for(proc.communicate(), timeout=600)
+    try:
+        _, err = await asyncio.wait_for(proc.communicate(), timeout=3600)
+    except BaseException:  # stopped by the user, shut down or timed out: don't keep reading the NAS
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+        raise
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg extraction failed: {err.decode(errors='replace')[:300]}")
     return out

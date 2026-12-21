@@ -39,7 +39,7 @@ function useLiveLine(running: QueueItem[]) {
 
 function Row({ r, paused, onAct }: { r: QueueItem; paused: boolean; onAct: (r: QueueItem, what: "stop" | "again") => void }) {
   const waiting = r.status === "pending";
-  const say = r.running ? (paused ? "Pausing" : r.phase === "reading" ? "Reading the story" : `${Math.min(99, r.progress)}%`)
+  const say = r.running ? (paused ? "Pausing" : r.phase === "extracting" ? "Reading the video" : r.phase === "reading" ? "Reading the story" : `${Math.min(99, r.progress)}%`)
     : waiting ? (r.progress ? `Waiting at ${Math.min(99, r.progress)}%` : "Waiting") : r.status === "needs_review" ? `${count(r.flagged_lines)} to check` : STATUS[r.status].label;
   const home = r.movie_id ? `/movie/${r.movie_id}` : r.show_id ? `/show/${r.show_id}` : `/check/${r.id}`;
   return (
@@ -157,11 +157,11 @@ export function QueuePage() {
             <section className="flex min-w-0 flex-col gap-4">
               <Frame requestId={live.shot?.id ?? null} at={live.shot?.at ?? null}>
                 {live.text ? <SubText text={live.text} lang={it.target_lang} rtl={isRtl(it.target_lang)} />
-                  : <span className="text-lg text-white/80">{it.phase === "reading" ? "Reading the whole story first" : `Finished ${name} lines appear here`}</span>}
+                  : <span className="px-6 text-center text-lg text-white/80">{it.phase === "extracting" ? "Getting the subtitles out of the video. This can take a few minutes" : it.phase === "reading" ? "Reading the whole story first" : `Finished ${name} lines appear here`}</span>}
               </Frame>
               <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                 <Link href={`/check/${it.id}`} className="text-[22px] font-semibold break-words hover:text-accent">{it.title}</Link>
-                <span className="num text-lg text-accent">{it.phase === "reading" ? "Reading the story" : `Line ${count(it.done_lines)} of ${count(it.total_lines)}`}</span>
+                <span className="num text-lg text-accent">{it.phase === "extracting" ? "Reading the video" : it.phase === "reading" ? "Reading the story" : `Line ${count(it.done_lines)} of ${count(it.total_lines)}`}</span>
               </div>
             </section>
           )}

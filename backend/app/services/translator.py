@@ -35,6 +35,7 @@ from ..models import Batch, Episode, Movie, Service, StatDaily, TranslationCache
 from ..settings_store import SettingsStore
 from . import files, story
 from . import parser as P
+from .credit import credit_text, free_slot
 from .events import bus
 from .glossary import GlossaryContext, load_glossary
 from .journal import Journal, Problem, request_problem, service_problem
@@ -294,6 +295,12 @@ def render(req: TranslationRequest, lines: list[TranslationLine], store: Setting
                 style=ln.style or "Default",
             )
         )
+    if store["add_credit"]:
+        start, end = free_slot([(c.start_ms, c.end_ms) for c in out])
+        text = format_text(credit_text(req.target_lang, req.model), req.target_lang, store["rtl_mode"],
+                           store["max_line_chars"], max(2, store["max_lines"]))
+        out.append(OutCue(start, end, text))
+        out.sort(key=lambda c: c.start_ms)  # stable: lines that start together keep their order
     if req.output_path.lower().endswith(".ass"):
         source = None
         video, stream = probe_mod.split_embedded_ref(req.source_path)
@@ -332,7 +339,7 @@ class Translator:
         self._picking = asyncio.Lock()
         self._running: dict[int, asyncio.Task] = {}
         self._cancelled: set[int] = set()
-        self._phase: dict[int, str] = {}  # request id -> "reading" while the AI reads the story first
+        self._phase: dict[int, str] = {}  # request id -> "extracting" (subtitles out of the video) or "reading" (the story)
         self._money: dict[int, BatchMoney] = {}
         self._workers: list[asyncio.Task] = []
         self._stopping = False
@@ -758,6 +765,19 @@ class Translator:
                 others = any(a.cfg.id not in router.errors for a in router.services)
                 await self.journal.fail(service_problem(cfg.name, cfg.id, err.status, str(err), others), "services")
 
+    async def prefer_file(self, session: AsyncSession, req: TranslationRequest) -> None:
+        """Before anything was read: use a subtitle file instead of the track inside the video, if there is one."""
+        if req.total_lines or probe_mod.split_embedded_ref(req.source_path)[1] is None:
+            return
+        owner = await session.get(Movie, req.movie_id) if req.movie_id else await session.get(Episode, req.episode_id) if req.episode_id else None
+        if owner is None:
+            return
+        s = self.store
+        best = pick_source(owner.subtitles, s["source_languages"], s["target_languages"], s["prefer_non_sdh_source"],
+                           s["use_embedded_subtitles"])
+        if best is not None and best.kind == "sidecar":
+            req.source_path, req.source_lang = best.path, best.lang
+
     async def _ensure_lines(self, session: AsyncSession, req: TranslationRequest) -> list[TranslationLine]:
         lines = list(
             (
@@ -769,8 +789,17 @@ class Translator:
         if lines:
             return lines
         opts = json.loads(req.options_json or "{}")
-        with tempfile.TemporaryDirectory(prefix="transarr-") as td:
-            parsed = await resolve_source(req.source_path, Path(td))
+        in_video = probe_mod.split_embedded_ref(req.source_path)[1] is not None
+        if in_video:
+            self._phase[req.id] = "extracting"
+            self._publish(req)
+        try:
+            with tempfile.TemporaryDirectory(prefix="transarr-") as td:
+                parsed = await resolve_source(req.source_path, Path(td))
+        finally:
+            if in_video:
+                self._phase.pop(req.id, None)
+                self._publish(req)
         cues = P.apply_sdh_mode(parsed.cues, opts.get("sdh_mode") or self.store["sdh_mode"])
         if not cues:
             raise ValueError("The source subtitle has no usable lines.")

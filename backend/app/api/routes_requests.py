@@ -139,7 +139,7 @@ async def create_file_request(body: FileRequest, session: AsyncSession = Depends
 
 
 @router.get("/{request_id}")
-async def get_request(request_id: int, session: AsyncSession = Depends(get_db)):
+async def get_request(request_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
     r = await _req(session, request_id)
     lines = (
         await session.execute(
@@ -148,6 +148,7 @@ async def get_request(request_id: int, session: AsyncSession = Depends(get_db)):
     ).scalars()
     return {
         **request_summary(r),
+        "phase": services.translator.phase(r.id),
         "source_path": r.source_path,
         "output_path": r.output_path,
         "detected_lang": r.detected_lang,
@@ -175,6 +176,7 @@ async def resume_request(request_id: int, session: AsyncSession = Depends(get_db
     if r.status in ACTIVE:
         raise HTTPException(409, "request is already active")
     r.status, r.error, r.completed_at = "pending", None, None
+    await services.translator.prefer_file(session, r)
     batch = await session.get(Batch, r.batch_id) if r.batch_id else None
     if batch is not None and batch.status != "running":
         r.batch_id = None  # on its own now, not held back by its batch

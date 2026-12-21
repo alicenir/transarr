@@ -58,6 +58,7 @@ SPECS: dict[str, Spec] = {
     "max_line_chars": Spec(42, "int", min=20, max=80),
     "max_lines": Spec(2, "int", min=1, max=4),
     "subtitle_tag": Spec("", "str"),
+    "add_credit": Spec(False, "bool"),  # "Translated by TransArr with <model>" at the start
     "sdh_mode": Spec("translate", "choice", ("translate", "strip_tags", "skip")),
     "prefer_non_sdh_source": Spec(True, "bool"),
     "use_embedded_subtitles": Spec(True, "bool"),

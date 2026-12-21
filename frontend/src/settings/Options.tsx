@@ -68,6 +68,7 @@ export function Output() {
             <LinkButton href="/screens">Test your screens</LinkButton>
           </div>
         )}
+        <SwitchRow k="add_credit" label="Say who translated it" hint={'Shows "Translated by TransArr" and the AI model for a few seconds at the start of every movie and episode, in the subtitle\'s language. It never covers a spoken line. To change finished subtitles too, run "Save finished subtitles again" in Tasks.'} />
         <SwitchRow k="write_bom" label="Add a UTF-8 marker (BOM)" hint="Turn on if an older TV or player shows question marks instead of letters." />
         <div className="grid gap-5 sm:grid-cols-2">
           <NumberRow k="max_line_chars" label="Longest line, in characters" min={20} max={80} />

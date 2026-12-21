@@ -2,7 +2,7 @@
 from sqlalchemy import select
 
 from app.connectors.base import PathMappings
-from app.models import Episode, Movie, Season, Show
+from app.models import Episode, Movie, Season, Show, Subtitle
 from app.services import library as L
 from app.api.routes_library import _wall_state
 from app.api.views import target_states
@@ -157,6 +157,18 @@ async def test_embedded_subtitles_indexed(services, world, sessionmaker_, monkey
     assert kinds == [("embedded", "en", "forced"), ("embedded", "en", "none"), ("image", "fr", "none")]
     src = pick_source(m.subtitles, ["en"], ["he"])
     assert src.path.endswith("::stream=2")
+
+
+def _sub(kind, caption, path, lang="en"):
+    return Subtitle(kind=kind, caption=caption, path=path, lang=lang, fmt="srt", created_by_us=False, valid=True)
+
+
+def test_a_file_comes_before_a_track_inside_the_video():
+    """Fallout: en.hi.srt was next to the video, but a 6.8 GB file was read for its track without sound notes."""
+    subs = [_sub("embedded", "none", "a.mkv::stream=2"), _sub("sidecar", "sdh", "a.en.hi.srt")]
+    assert pick_source(subs, ["en"], ["he"]).path == "a.en.hi.srt"
+    assert pick_source([*subs, _sub("sidecar", "none", "a.en.srt")], ["en"], ["he"]).path == "a.en.srt"
+    assert pick_source([subs[0], _sub("sidecar", "sdh", "a.fr.hi.srt", "fr")], ["en", "fr"], ["he"]).kind == "embedded"
 
 
 async def test_hebrew_only_inside_the_video_still_needs_a_file(services, world, sessionmaker_, monkeypatch):

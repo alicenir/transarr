@@ -19,8 +19,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY backend/pyproject.toml ./
+# packages first, on their own: a change in the app doesn't download them again
+RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > /tmp/packages.txt \
+ && pip install -r /tmp/packages.txt
 COPY backend/app ./app
-RUN pip install .
 COPY --from=frontend /fe/dist ./app/static
 VOLUME ["/config", "/media"]
 EXPOSE 8787

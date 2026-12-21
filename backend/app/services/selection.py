@@ -32,8 +32,8 @@ def pick_source(
 ) -> SubLike | None:
     """Best usable source: first source language (priority order) that has a subtitle.
 
-    Within a language: full before SDH (when ``prefer_non_sdh``), sidecar before embedded, SRT
-    before other formats. Forced-only tracks, image (PGS/VobSub) tracks, target-language files and
+    Within a language: sidecar before embedded (reading a track means reading the whole video, minutes
+    on a NAS), full before SDH (when ``prefer_non_sdh``), SRT before other formats. Forced-only tracks, image (PGS/VobSub) tracks, target-language files and
     files we produced ourselves are never sources. A sidecar without a language code is the last
     resort (detection at translation time decides what it really is).
     """
@@ -49,8 +49,8 @@ def pick_source(
 
     def rank(s: SubLike) -> tuple:
         return (
-            (s.caption == "sdh") if prefer_non_sdh else False,
             s.kind == "embedded",
+            (s.caption == "sdh") if prefer_non_sdh else False,
             (s.fmt or "").lower() not in ("srt", "subrip"),
             s.path,
         )

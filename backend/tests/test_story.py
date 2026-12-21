@@ -2,11 +2,8 @@
 import json
 from pathlib import Path
 
-import httpx
-import pytest
 from sqlalchemy import select
 
-from app.main import create_app
 from app.models import GlossaryTerm, Movie, Story, TranslationLine, TranslationRequest
 from app.services import story
 from app.services.translator import cache_key, needs_look, trim_repeats
@@ -23,14 +20,6 @@ NOTES = {
     "terms": [{"source": "Red Harbor", "target": "הנמל האדום"}, {"source": "", "target": "x"}],
     "scenes": [{"from": 1, "to": 4, "who": "Dana to Tom"}, {"from": 5, "to": 99, "who": "Tom to The Boss"}, {"from": "x"}],
 }
-
-
-@pytest.fixture
-async def client(services):
-    app = create_app()
-    app.state.services = services
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-        yield c
 
 
 def _line(pos: int, start: int, end: int) -> TranslationLine:

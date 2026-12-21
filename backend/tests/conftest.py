@@ -202,3 +202,13 @@ def make_video(folder, name: str, subs: dict[str, str] | None = None):
     for suffix, content in (subs or {}).items():
         (folder / f"{name}.{suffix}.srt").write_text(content, encoding="utf-8")
     return video
+
+
+@pytest.fixture
+async def client(services):
+    from app.main import create_app
+
+    app = create_app()
+    app.state.services = services
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        yield c

@@ -65,6 +65,9 @@ the same full text, both are asked for again.
 The cache key covers everything that can change the answer: text, languages, model, prompt version,
 glossary, story and the neighbouring lines.
 
+A separate subtitle file always comes before a text track inside the video. Reading a track means reading
+the whole video, minutes on a NAS, so it is only done when there is no file.
+
 ## Bulk translation
 
 - The estimate shows lines, cost and time before anything starts, and uses real costs once there are

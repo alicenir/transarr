@@ -1,6 +1,7 @@
 """Translation requests end-to-end (mock LLM), resume/retry/cancel, and automation rules."""
 import asyncio
 import os
+import sys
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -280,3 +281,38 @@ async def test_season_exclude_cascades(services, world, sessionmaker_):
         req = (await s.execute(select(TranslationRequest))).scalar_one()
         ep = await s.get(Episode, req.episode_id)
     assert ep.season_number == 2 and req.title.startswith("S S02E01")
+
+
+async def test_continuing_uses_the_file_next_to_the_video(services, world, sessionmaker_, client):
+    video = await _sync_alpha(services, world, {"en.hi": SRT_EN})
+    m = await _movie(sessionmaker_)
+    async with sessionmaker_() as s:
+        spec = RequestSpec(source_path=f"{video}::stream=2", target_lang="he", title="Alpha", media_type="movie", movie_id=m.id,
+                           video_path=str(video), source_lang="en")
+        req, _ = await create_request(s, services.store, spec)
+        req.status = "cancelled"
+        await s.commit()
+    assert (await client.post(f"/api/requests/{req.id}/resume")).status_code == 200
+    assert (await _req(sessionmaker_, req.id)).source_path.endswith("Alpha.en.hi.srt")
+    assert (await services.translator.run(req.id)).status == "completed"
+
+
+async def test_reading_a_video_shows_and_stops(services, world, sessionmaker_, monkeypatch):
+    """The queue says why nothing moves yet, and stopping ends ffmpeg too."""
+    video = await _sync_alpha(services, world, {})
+    started, procs, real = asyncio.Event(), [], asyncio.create_subprocess_exec
+
+    async def slow(*_args, **kw):
+        procs.append(await real(sys.executable, "-c", "import time; time.sleep(60)", **kw))
+        started.set()
+        return procs[0]
+
+    monkeypatch.setattr("app.connectors.probe.asyncio.create_subprocess_exec", slow)
+    async with sessionmaker_() as s:
+        req, _ = await create_request(s, services.store, RequestSpec(source_path=f"{video}::stream=2", target_lang="he", title="Alpha"))
+    task = asyncio.create_task(services.translator.run(req.id))
+    await asyncio.wait_for(started.wait(), 10)
+    assert services.translator.phase(req.id) == "extracting"
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    assert procs[0].returncode is not None and services.translator.phase(req.id) is None

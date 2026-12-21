@@ -127,7 +127,7 @@ export function ReviewPage({ id }: { id: number }) {
     });
   };
   const other = queue?.check.first_id && queue.check.first_id !== id ? queue.check.first_id : null;
-  const title = active ? (req.status === "pending" ? "Waiting for its turn" : `${req.progress}% translated`)
+  const title = active ? (req.status === "pending" ? "Waiting for its turn" : req.phase === "extracting" ? "Getting the subtitles out of the video" : req.phase === "reading" ? "Reading the story" : `${req.progress}% translated`)
     : req.status === "failed" ? "Not translated" : req.status === "cancelled" ? "Stopped" : open.length ? `${plural(open.length, "line")} to check` : "All lines checked";
   const sub = `${req.title}, ${plural(req.total_lines, "line")}${req.cost_usd ? `, ${money(req.cost_usd)}` : ""}`;
   return (

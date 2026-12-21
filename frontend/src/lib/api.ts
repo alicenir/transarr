@@ -42,6 +42,7 @@ export interface Line {
   speaker: string | null; addressee: string | null; check: boolean;
 }
 export interface ReqDetail extends Req {
+  phase: string | null;
   source_path: string; output_path: string; detected_lang: string | null; secondary_langs: string[]; tokens_in: number;
   tokens_out: number; rtl: boolean; output_exists: boolean; lines: Line[];
 }
@@ -56,7 +57,7 @@ export interface Settings {
   radarr_url: string; radarr_api_key: Secret; sonarr_url: string; sonarr_api_key: Secret; bazarr_url: string; bazarr_api_key: Secret;
   radarr_default_include: boolean; sonarr_default_include: boolean; skip_unmonitored: boolean;
   source_languages: string[]; target_languages: string[]; first_target_only: boolean;
-  output_format: string; rtl_mode: RtlMode; write_bom: boolean; max_line_chars: number; max_lines: number; subtitle_tag: string;
+  output_format: string; rtl_mode: RtlMode; write_bom: boolean; max_line_chars: number; max_lines: number; subtitle_tag: string; add_credit: boolean;
   sdh_mode: string; prefer_non_sdh_source: boolean; use_embedded_subtitles: boolean; count_embedded_targets: boolean;
   movies_schedule: string; shows_schedule: string; leftovers_mode: "ask" | "delete"; movies_held: string[]; shows_held: string[];
   context_level: Level; automation_enabled: boolean; automation_schedule: string; max_translations_per_run: number;

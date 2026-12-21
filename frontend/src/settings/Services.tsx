@@ -33,6 +33,7 @@ function TestView({ r }: { r: TestResult }) {
 
 const blank = { provider: "", name: "", model: "", base_url: "", api_key: "", enabled: true, max_concurrency: "2", rpm_limit: "0", cost_per_1m_in: "0", cost_per_1m_out: "0" };
 
+const OTHER = "other";
 const short = (s: string) => s.replace(/ \(.*/, "");
 /** Known prices are filled in, so cost estimates work without looking anything up. */
 const priceOf = (p: Provider, model: string) => ({ cost_per_1m_in: String(p.prices[model]?.in ?? 0), cost_per_1m_out: String(p.prices[model]?.out ?? 0) });
@@ -46,8 +47,14 @@ function ServiceDialog({ service, providers, onClose, onSaved }: { service: Serv
   const [busy, setBusy] = useState(false);
   const p = providers.find((x) => x.id === f.provider) ?? providers[0];
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const [other, setOther] = useState(!p.models.includes(f.model));
+  const pickModel = (m: string) => {
+    setOther(m === OTHER);
+    setF({ ...f, model: m === OTHER ? "" : m, ...priceOf(p, m) });
+  };
   const pickProvider = (id: string) => {
     const n = providers.find((x) => x.id === id)!;
+    setOther(false);
     setF({ ...f, provider: id, model: n.default_model, base_url: "", name: !f.name || f.name === short(p.name) ? short(n.name) : f.name, ...priceOf(n, n.default_model) });
   };
   const ready = f.name.trim() && f.model.trim() && (!p.needs_key || f.api_key.trim() || service?.has_api_key) && (!p.needs_base_url || f.base_url.trim());
@@ -78,7 +85,21 @@ function ServiceDialog({ service, providers, onClose, onSaved }: { service: Serv
         <Labeled label={p.needs_key ? "API key" : "API key (if the server needs one)"} hint="Stored encrypted. It's never shown again after saving.">
           {(id) => <input id={id} type="password" className="field" autoComplete="new-password" placeholder={service?.has_api_key ? `Saved (${service.api_key_masked})` : ""} value={f.api_key} onChange={set("api_key")} />}
         </Labeled>
-        <Labeled label="Model">{(id) => <><input id={id} className="field" list={`${id}-m`} spellCheck={false} value={f.model} onChange={(e) => setF({ ...f, model: e.target.value, ...(p.prices[e.target.value] && priceOf(p, e.target.value)) })} /><datalist id={`${id}-m`}>{p.models.map((m) => <option key={m} value={m} />)}</datalist></>}</Labeled>
+        {p.models.length > 0 && (
+          <Labeled label="Model" hint="Prices are per 1M tokens, in and out. Larger models cost more and usually translate better.">
+            {(id) => (
+              <select id={id} className="field" value={other ? OTHER : f.model} onChange={(e) => pickModel(e.target.value)}>
+                {p.models.map((m) => <option key={m} value={m}>{m}{p.prices[m] && ` ($${p.prices[m].in} in, $${p.prices[m].out} out)`}</option>)}
+                <option value={OTHER}>Another model</option>
+              </select>
+            )}
+          </Labeled>
+        )}
+        {(other || !p.models.length) && (
+          <Labeled label={p.models.length ? "Model name" : "Model"} hint="Exactly as the provider writes it.">
+            {(id) => <input id={id} className="field" spellCheck={false} value={f.model} onChange={set("model")} />}
+          </Labeled>
+        )}
         <Labeled label="Name in TransArr">{(id) => <input id={id} className="field" value={f.name} onChange={set("name")} />}</Labeled>
         <details>
           <summary className="inline-flex min-h-11 items-center text-mute hover:text-text">Limits and cost</summary>

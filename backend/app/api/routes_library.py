@@ -392,6 +392,18 @@ async def bulk_shows(body: BulkBody, session: AsyncSession = Depends(get_db), se
     return {"ok": True, **await _translate_episodes(services, [r[0] for r in rows], None)}
 
 
+async def library_gaps(session: AsyncSession, services: Services) -> dict:
+    """Dashboard counts: included items whose target subtitle is still missing."""
+    movies = [movie_view(m, services.store) for m in (await session.execute(select(Movie))).scalars()]
+    rollups = await _show_rollups(session, services)
+    included = {r[0] for r in await session.execute(select(Show.id).where(Show.include.is_(True)))}
+    return {
+        "movies_missing": sum(1 for v in movies if v["include"] and _matches(v, "missing")),
+        "episodes_missing": sum(r["missing"] for sid, r in rollups.items() if sid in included),
+        "files_not_found": sum(v["file_missing"] for v in movies) + sum(r["file_missing"] for r in rollups.values()),
+    }
+
+
 # ============================================================================ sync
 @router.post("/library/sync")
 async def sync_library(services: Services = Depends(get_services)):

@@ -234,6 +234,7 @@ class Translator:
         self._queued: set[int] = set()
         self._running: dict[int, asyncio.Task] = {}
         self._workers: list[asyncio.Task] = []
+        self._stopping = False
         self.router_factory: Callable[[list[ProviderConfig], str], ProviderRouter] = self._default_router
 
     def _default_router(self, configs: list[ProviderConfig], target: str) -> ProviderRouter:
@@ -308,8 +309,10 @@ class Translator:
             try:
                 await task
             except asyncio.CancelledError:
-                if not task.cancelled():
-                    raise  # the worker itself is being stopped
+                # Shutdown cancels the worker and its request together. Never swallow that: the worker
+                # would loop forever, and the request must stay active so the next start resumes it.
+                if self._stopping or not task.cancelled():
+                    raise
                 await self._mark_cancelled(request_id)
             except Exception:  # noqa: BLE001
                 log.exception("worker %d crashed on request %s", n, request_id)
@@ -320,14 +323,15 @@ class Translator:
 
     def start(self) -> None:
         if not self._workers:
+            self._stopping = False
             self._workers = [asyncio.create_task(self._worker(i)) for i in range(self.concurrency)]
 
     async def stop(self) -> None:
-        for t in list(self._running.values()):
+        self._stopping = True
+        tasks = [*self._running.values(), *self._workers]
+        for t in tasks:
             t.cancel()
-        for t in self._workers:
-            t.cancel()
-        await asyncio.gather(*self._workers, *self._running.values(), return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         self._workers = []
 
     async def _mark_cancelled(self, request_id: int) -> None:

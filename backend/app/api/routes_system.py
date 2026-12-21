@@ -129,6 +129,9 @@ async def stats(days: int = 30, session: AsyncSession = Depends(get_db), service
         "shows": (await session.execute(select(func.count()).select_from(Show))).scalar(),
         "episodes": (await session.execute(select(func.count()).select_from(Episode))).scalar(),
     }
+    from .routes_library import library_gaps
+
+    counts.update(await library_gaps(session, services))
     recent = (
         await session.execute(
             select(TranslationRequest).where(TranslationRequest.status.not_in(ACTIVE))

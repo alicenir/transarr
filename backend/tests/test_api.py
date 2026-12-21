@@ -166,3 +166,15 @@ async def test_tasks_and_languages(client):
     langs = (await client.get("/api/languages")).json()
     he = next(x for x in langs if x["code"] == "he")
     assert he["rtl"] is True
+
+
+async def test_stats_counts_missing(client, services, world):
+    md = services.media / "movies"
+    make_video(md / "A", "A", {"en": SRT_EN})
+    make_video(md / "B", "B", {"he": "1\n00:00:01,000 --> 00:00:02,000\nשלום\n"})
+    for i, n in enumerate("AB", start=1):
+        world.add_movie(i, n, f"/movies/{n}/{n}.mkv")
+    world.add_movie(3, "Lost", "/movies/Lost/Lost.mkv")
+    await services.library.sync_movies()
+    lib = (await client.get("/api/stats")).json()["library"]
+    assert (lib["movies"], lib["movies_missing"], lib["episodes_missing"], lib["files_not_found"]) == (3, 1, 0, 1)

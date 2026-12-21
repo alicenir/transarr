@@ -189,6 +189,41 @@ async def test_recover_resumes_interrupted(services, world, sessionmaker_):
     assert r.status == "completed"
 
 
+async def _start_blocked(services, world, sessionmaker_, monkeypatch) -> int:
+    """Start the workers with a translation that never finishes; returns the running request id."""
+    await _sync_alpha(services, world)
+    started = asyncio.Event()
+
+    async def never(*_a, **_k):
+        started.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(services.translator, "_translate", never)
+    m = await _movie(sessionmaker_)
+    await services.automation.queue_movie(m.id, "manual", respect_rules=False)
+    services.translator.start()
+    await asyncio.wait_for(started.wait(), 5)
+    async with sessionmaker_() as s:
+        return (await s.execute(select(TranslationRequest.id))).scalar_one()
+
+
+async def test_shutdown_mid_request_returns_and_stays_resumable(services, world, sessionmaker_, monkeypatch):
+    rid = await _start_blocked(services, world, sessionmaker_, monkeypatch)
+    await asyncio.wait_for(services.translator.stop(), 5)  # used to hang forever
+    assert (await _req(sessionmaker_, rid)).status == "in_progress"  # recover() picks it up on next start
+
+
+async def test_cancel_mid_request_keeps_worker_alive(services, world, sessionmaker_, monkeypatch):
+    rid = await _start_blocked(services, world, sessionmaker_, monkeypatch)
+    assert await services.translator.cancel(rid)
+    for _ in range(100):
+        if (await _req(sessionmaker_, rid)).status == "cancelled":
+            break
+        await asyncio.sleep(0.02)
+    assert (await _req(sessionmaker_, rid)).status == "cancelled"
+    assert all(not w.done() for w in services.translator._workers)
+
+
 # ============================================================================ automation rules
 async def test_automation_rules(services, world, sessionmaker_):
     md = services.media / "movies"

@@ -14,9 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import languages
 from ..config import redact
 from ..deps import Authed, Services, ensure_path_allowed, get_db, get_services
-from ..models import Batch, TranslationLine, TranslationRequest
+from ..models import Batch, Episode, Movie, TranslationLine, TranslationRequest
 from ..services.events import bus
-from ..services import files
+from ..services import files, frames
 from ..services.router import ProviderError
 from ..services.translator import (
     ACTIVE,
@@ -256,6 +256,20 @@ async def retranslate_people(request_id: int, body: PeopleIn, services: Services
     if r is None:
         raise HTTPException(404, "request not found")
     return {"ok": True}
+
+
+@router.get("/{request_id}/frame")
+async def video_frame(
+    request_id: int, at: int = Query(0, ge=0), session: AsyncSession = Depends(get_db)
+):
+    """A still from the video at ``at`` milliseconds, to see a line where it appears."""
+    r = await _req(session, request_id)
+    owner = await session.get(Movie, r.movie_id) if r.movie_id else await session.get(Episode, r.episode_id) if r.episode_id else None
+    video = (owner.file_path if owner else None) or r.video_path
+    picture = await frames.frame(video, at) if video else None
+    if picture is None:
+        raise HTTPException(404, "no picture")
+    return FileResponse(picture, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.get("/{request_id}/download")

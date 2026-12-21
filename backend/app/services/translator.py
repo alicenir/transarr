@@ -1009,6 +1009,22 @@ class Translator:
         await self.enqueue(request_id)
         return req
 
+    async def rewrite_all(self) -> tuple[int, int]:
+        """Write every finished subtitle again with today's layout and direction marks. (written, left alone)"""
+        async with self.sessionmaker() as session:
+            q = select(func.max(TranslationRequest.id)).where(TranslationRequest.status.in_(("completed", "needs_review")))
+            ids = list((await session.execute(q.group_by(TranslationRequest.output_path))).scalars())
+        written = kept = 0
+        for rid in ids:
+            async with self.sessionmaker() as session:
+                req = await session.get(TranslationRequest, rid)
+                # deleted or replaced files are left as they are
+                if req is None or not await asyncio.to_thread(Path(req.output_path).exists):
+                    continue
+                done = await self.rewrite_output(session, req)
+                written, kept = written + done, kept + (not done)
+        return written, kept
+
     async def rewrite_output(self, session: AsyncSession, req: TranslationRequest, replace: bool = False) -> bool:
         """Save edited lines to the subtitle file. False = a file that isn't ours is there, and it was left alone."""
         lines = list(

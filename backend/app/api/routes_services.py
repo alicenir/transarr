@@ -15,19 +15,28 @@ from ..services.router import ADAPTERS, BatchCue, ProviderConfig, ProviderError
 
 router = APIRouter(prefix="/api/services", tags=["services"], dependencies=[Authed])
 
+# Prices are USD per 1M tokens (input, output), looked up on the providers' own pages in December 2026.
+# They only prefill the form; where a price depends on the hour or the prompt size, the usual or higher one is here.
+def _p(pid: str, name: str, models: dict[str, tuple[float, float]], note: str = "", **extra) -> dict:  # noqa: ANN003
+    return {"id": pid, "name": name, "needs_key": True, "default_model": next(iter(models), ""), "models": list(models),
+            "prices": {m: {"in": i, "out": o} for m, (i, o) in models.items()}, "note": note, **extra}
+
+
 PROVIDERS = [
-    {"id": "openai", "name": "OpenAI", "needs_key": True, "default_model": "gpt-4.1-mini",
-     "models": ["gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"]},
-    {"id": "anthropic", "name": "Anthropic", "needs_key": True, "default_model": "claude-haiku-5-5",
-     "models": ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]},
-    {"id": "gemini", "name": "Google Gemini", "needs_key": True, "default_model": "gemini-2.5-flash",
-     "models": ["gemini-2.5-flash", "gemini-2.5-pro"]},
-    {"id": "deepseek", "name": "DeepSeek", "needs_key": True, "default_model": "deepseek-chat", "models": ["deepseek-chat"]},
-    {"id": "mistral", "name": "Mistral", "needs_key": True, "default_model": "mistral-large-latest",
-     "models": ["mistral-large-latest", "mistral-small-latest"]},
-    {"id": "xai", "name": "xAI Grok", "needs_key": True, "default_model": "grok-3-mini", "models": ["grok-3-mini", "grok-3"]},
-    {"id": "openai_compat", "name": "OpenAI-compatible (Ollama, LM Studio, OpenRouter…)", "needs_key": False,
-     "needs_base_url": True, "default_model": "", "models": []},
+    _p("anthropic", "Claude (Anthropic)", {
+        "claude-sonnet-5-5": (2, 10), "claude-haiku-5-5": (0.1, 0.5), "claude-opus-5-5": (4, 20),
+    }, key_url="console.anthropic.com"),
+    _p("openai", "OpenAI", {
+        "gpt-6.2-sol": (2, 10), "gpt-6.1-terra": (1, 5), "gpt-6-luna": (0.1, 0.5),
+    }, key_url="platform.openai.com"),
+    _p("gemini", "Google Gemini", {
+        "gemini-3.8-flash": (1.5, 7.5), "gemini-4-neon": (3, 15), "gemini-4-carbon": (4, 20), "gemini-3.5-flash-lite": (0.3, 2.5),
+    }, key_url="aistudio.google.com"),
+    _p("deepseek", "DeepSeek", {"deepseek-v4-pro": (1.32, 3.96), "deepseek-flash": (0.3, 1.2)},
+       "Half this price outside its busy hours.", key_url="platform.deepseek.com"),
+    _p("mistral", "Mistral", {"mistral-large-4-0": (0.7, 2.1)}, key_url="console.mistral.ai"),
+    _p("xai", "xAI Grok", {"grok-4.7": (2, 6), "grok-4.3": (1.25, 2.5)}, key_url="console.x.ai"),
+    _p("openai_compat", "Your own server (Ollama, LM Studio, OpenRouter)", {}, needs_base_url=True) | {"needs_key": False},
 ]
 
 

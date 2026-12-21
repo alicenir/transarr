@@ -17,6 +17,7 @@ from .api import (
     routes_log,
     routes_queue,
     routes_requests,
+    routes_screens,
     routes_services,
     routes_settings,
     routes_story,
@@ -94,6 +95,14 @@ async def build_services(
     tasks.register(TaskDef("automation", "Translate what is missing", automation_run, schedule_key="automation_schedule",
                            enabled=lambda: bool(store["automation_enabled"])))
     tasks.register(TaskDef("cleanup", "Clear old history", cleanup_run, fixed_schedule="30 4 * * *", quiet=True))
+    async def rewrite_run() -> str:
+        written, kept = await translator.rewrite_all()
+        if not written and not kept:
+            return "nothing to save yet"
+        left = f", {plural(kept, 'file')} changed by someone else left alone" if kept else ""
+        return f"{plural(written, 'subtitle')} saved with the current layout{left}"
+
+    tasks.register(TaskDef("rewrite", "Save finished subtitles again", rewrite_run))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
     return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http)
@@ -125,7 +134,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="TransArr", version=__version__, lifespan=lifespan)
     for r in (routes_system, routes_settings, routes_services, routes_library, routes_requests, routes_glossary,
-              routes_queue, routes_story, routes_log, routes_webhooks):
+              routes_queue, routes_story, routes_log, routes_screens, routes_webhooks):
         app.include_router(r.router)
 
     static = get_settings().static_dir

@@ -12,8 +12,9 @@ from sqlalchemy.orm import selectinload
 from .. import languages
 from ..deps import Authed, Services, get_db, get_services
 from ..models import Episode, Movie, Season, Show, TranslationRequest
-from ..services.translator import ACTIVE
-from .views import episode_view, movie_view, show_view
+from ..services.selection import missing_targets, pick_source
+from ..services.translator import ACTIVE, RequestSpec, output_path_for
+from .views import episode_view, iso, movie_view, show_view
 
 router = APIRouter(prefix="/api", tags=["library"], dependencies=[Authed])
 
@@ -77,6 +78,78 @@ def _matches(view: dict, flt: str) -> bool:
 
 def _decision_message(d) -> dict:  # noqa: ANN001
     return {"queued": len(d.specs), "reason": None if d.specs else d.reason}
+
+
+# ============================================================================ poster wall
+def _wall_state(owner: Movie | Episode, services: Services, reqs: dict[str, TranslationRequest]) -> str:
+    """busy | check | need | none (nothing to translate from) | wrong (named Hebrew, isn't) | lost (video not found) | ready"""
+    s = services.store
+    if any(r.status in ACTIVE for r in reqs.values()):
+        return "busy"
+    if any(r.status == "needs_review" for r in reqs.values()):
+        return "check"
+    missing = missing_targets(owner.subtitles, s["target_languages"], s["first_target_only"])
+    if not missing:
+        return "ready"
+    if not owner.file_path or owner.file_missing:
+        return "lost"
+    source = pick_source(
+        owner.subtitles, s["source_languages"], s["target_languages"], s["prefer_non_sdh_source"], s["use_embedded_subtitles"]
+    )
+    if source is None:
+        return "none"
+    # a file with the right name but in another language is never replaced on its own
+    taken = {x.path for x in owner.subtitles if x.kind == "sidecar"}
+    wanted = [output_path_for(s, RequestSpec(source_path=source.path, target_lang=t, title="", video_path=owner.file_path)) for t in missing]
+    return "wrong" if all(w in taken for w in wanted) else "need"
+
+
+@router.get("/library/wall")
+async def wall(session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    """Every movie and show in one small list, with the one thing to say about each."""
+    movie_reqs = await _request_map(session, TranslationRequest.movie_id)
+    episode_reqs = await _request_map(session, TranslationRequest.episode_id)
+    items: list[dict] = []
+    need = {"movies": 0, "episodes": 0}
+
+    def add(kind: str, x: Movie | Show, counts: dict[str, int], reqs: list[TranslationRequest]) -> None:
+        active = [r for r in reqs if r.status in ACTIVE]
+        check = [r for r in reqs if r.status == "needs_review"]
+        state = next((k for k in ("busy", "need", "check", "wrong", "none", "lost") if counts.get(k)), "ready")
+        items.append({
+            "kind": kind, "id": x.id, "title": x.title, "year": x.year, "poster_url": x.poster_url, "include": x.include,
+            "added_at": iso(x.added_at), "state": state, "counts": counts, "total": sum(counts.values()),
+            "progress": round(sum(r.progress for r in active) / len(active)) if active else None,
+            "check_lines": sum(r.flagged_lines for r in check), "check_id": min((r.id for r in check), default=None),
+        })
+
+    for m in (await session.execute(select(Movie).order_by(Movie.sort_title))).scalars():
+        reqs = movie_reqs.get(m.id, {})
+        state = _wall_state(m, services, reqs)
+        need["movies"] += state == "need" and m.include
+        add("movie", m, {state: 1}, list(reqs.values()))
+
+    seasons_off = set((await session.execute(select(Season.id).where(Season.include.is_(False)))).scalars())
+    by_show: dict[int, tuple[dict[str, int], list[TranslationRequest]]] = {}
+    for e in (await session.execute(select(Episode))).scalars():
+        counts, reqs = by_show.setdefault(e.show_id, ({}, []))
+        mine = episode_reqs.get(e.id, {})
+        state = _wall_state(e, services, mine)
+        if state in ("need", "none", "wrong", "lost") and (not e.include or e.season_id in seasons_off):
+            state = "off"
+        counts[state] = counts.get(state, 0) + 1
+        reqs += mine.values()
+    for s in (await session.execute(select(Show).order_by(Show.sort_title))).scalars():
+        counts, reqs = by_show.get(s.id, ({}, []))
+        need["episodes"] += counts.get("need", 0) if s.include else 0
+        add("show", s, counts, reqs)
+    episodes = sum(sum(c.values()) for c, _ in by_show.values())
+    items.sort(key=lambda i: i["title"].lower().removeprefix("the ").removeprefix("a "))
+    return {
+        "items": items, "need": need, "total": sum(i["kind"] == "movie" for i in items) + episodes,
+        "connected": services.store.radarr_configured() or services.store.sonarr_configured(),
+        "syncing": any(services.tasks.is_running(n) for n in ("movies_sync", "shows_sync")),
+    }
 
 
 # ============================================================================ movies

@@ -192,7 +192,7 @@ def render(req: TranslationRequest, lines: list[TranslationLine], store: Setting
             OutCue(
                 ln.start_ms,
                 ln.end_ms,
-                format_text(text, req.target_lang, store["rtl_marks"], store["max_line_chars"], store["max_lines"]),
+                format_text(text, req.target_lang, store["rtl_mode"], store["max_line_chars"], store["max_lines"]),
                 prefix=ln.prefix or "",
                 style=ln.style or "Default",
             )

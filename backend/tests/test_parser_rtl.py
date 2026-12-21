@@ -2,9 +2,12 @@ from pathlib import Path
 
 import pysubs2
 import pytest
+from bidi import get_display
 
 from app.services import parser as P
 from app.services import rtl_formatter as R
+
+from .rtl_cases import CASES
 
 
 # ------------------------------------------------------------------ parsing
@@ -176,35 +179,79 @@ def test_wrap_strips_existing_bidi():
     assert R.smart_wrap("\u200fשלום") == "שלום"
 
 
+def test_wrap_keeps_names_and_small_words_together():
+    a = R.smart_wrap("הם גרים כבר הרבה מאוד שנים בעיר New York יחד עם הילדים")
+    assert "New York" in a and len(a.split("\n")) == 2
+    b = R.smart_wrap("אני רוצה שתביא לי בבקשה את המפתחות של הבית לפני שאתה הולך")
+    assert not b.split("\n")[0].endswith((" את", " של"))
+
+
 # ------------------------------------------------------------------ bidi
-def test_rtl_marks_isolates_latin_and_numbers():
-    out = R.add_rtl_marks("פגוש אותי ב-10:30 בכביש Route 66.")
-    assert out.startswith(R.RLM)
-    assert f"{R.LRI}10:30{R.PDI}" in out
-    assert f"{R.LRI}Route 66{R.PDI}" in out
-    assert out.endswith(".")  # trailing punctuation stays outside the isolate
+# bidi.get_display is an independent implementation of the Unicode direction rules: it answers "what would
+# a player show". base "L" = a player that starts every line from the left, "R" = one that starts Hebrew
+# from the right. rtl_cases marks the pieces that must read left to right as ⟦…⟧, which gives the truth.
+def _shown(text: str, base: str) -> str:
+    return R.strip_bidi(get_display(text, base_dir=base)).strip()
 
 
-def test_rtl_marks_per_line_and_tags_untouched():
+def _truth(case: str) -> str:
+    return _shown(case.replace("⟦", R.LRI).replace("⟧", R.PDI), "R")
+
+
+def _clean(case: str) -> str:
+    return case.replace("⟦", "").replace("⟧", "")
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_default_format_reads_right_on_every_kind_of_player(case):
+    line = R.mark_line(_clean(case))
+    assert _shown(line, "L") == _truth(case)
+    assert _shown(line, "R") == _truth(case)
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_standard_format_reads_right_on_players_that_know_hebrew(case):
+    assert _shown(R.mark_line(_clean(case), "standard"), "R") == _truth(case)
+
+
+@pytest.mark.parametrize("case", ["לא ייאמן, סוף סוף הגעת!", "- למה אני?", "הוא עובד ב-⟦NASA⟧ משנת ⟦1998⟧.",
+                                  "טיסה ⟦747⟧ ל-⟦New York⟧ יוצאת ב-⟦7:45⟧."])
+def test_flipped_format_needs_no_marks(case):
+    line = R.mark_line(_clean(case), "flipped")
+    assert R.strip_bidi(line) == line
+    assert _shown(line, "L") == _truth(case)
+
+
+def test_marks_go_around_tags_not_inside_them():
     out = R.add_rtl_marks("<i>שורה S01E02</i>\nשורה שנייה")
-    lines = out.split("\n")
-    assert all(ln.startswith(R.RLM) for ln in lines)
-    assert "<i>" in lines[0] and "</i>" in lines[0]
-    assert f"{R.LRI}S01E02{R.PDI}" in lines[0]
+    first, second = out.split("\n")
+    assert first.startswith(R.RLE + "<i>") and first.endswith("</i>" + R.PDF)
+    assert R.LRE + "S01E02" + R.PDF in first
+    assert second == f"{R.RLE}שורה שנייה{R.PDF}"
 
 
-def test_clean_profile_has_no_controls():
-    out = R.format_text("שלום Bob, מה קורה?", "he", rtl_marks=False)
-    assert R.RLM not in out and R.LRI not in out
+def test_leading_full_stop_is_moved_back():
+    assert R.fix_punctuation(".הוא הלך") == "הוא הלך."
+    assert R.fix_punctuation("<i>!די</i>") == "<i>די!</i>"
+    assert R.fix_punctuation("...ואז הוא הלך.") == "...ואז הוא הלך."
+
+
+def test_line_without_hebrew_stays_left_to_right():
+    assert R.mark_line("Let it be, let it be.") == R.LRE + "Let it be, let it be." + R.PDF
+
+
+def test_plain_format_has_no_controls():
+    out = R.format_text("שלום Bob, מה קורה?", "he", mode="plain")
+    assert out == R.strip_bidi(out)
 
 
 def test_ltr_target_never_gets_bidi_marks():
-    out = R.format_text("Hola Bob, ¿qué tal?", "es", rtl_marks=True)
-    assert R.RLM not in out and R.LRI not in out
+    out = R.format_text("Hola Bob, ¿qué tal?", "es")
+    assert out == R.strip_bidi(out)
 
 
 def test_arabic_target_gets_rtl_marks():
-    assert R.format_text("مرحبا Bob", "ar").startswith(R.RLM)
+    assert R.format_text("مرحبا Bob", "ar").startswith(R.RLE)
 
 
 # ------------------------------------------------------------------ serialisation
@@ -225,7 +272,7 @@ def test_write_ass_rtl_keeps_styles_and_prefix(fixtures_dir: Path):
     ass = R.write_ass(out_cues, "he", src.source)
     parsed = pysubs2.SSAFile.from_string(ass)
     assert parsed.styles["Sign"].encoding == 177
-    assert parsed.events[0].text.startswith(r"{\an8\pos(960,100)}" + R.RLM)
+    assert parsed.events[0].text.startswith(r"{\an8\pos(960,100)}" + R.RLE)
     assert parsed.events[0].style == "Sign"
 
 
@@ -235,7 +282,7 @@ def test_write_ass_cyrillic_charset():
 
 
 def test_write_ass_rtl_from_srt_sets_hebrew_defaults():
-    ass = R.write_ass([R.OutCue(0, 1000, R.RLM + "שלום")], "he")
+    ass = R.write_ass([R.OutCue(0, 1000, R.mark_line("שלום"))], "he")
     parsed = pysubs2.SSAFile.from_string(ass)
     assert parsed.styles["Default"].encoding == 177
     assert parsed.styles["Default"].alignment == pysubs2.Alignment.BOTTOM_CENTER

@@ -53,7 +53,7 @@ SPECS: dict[str, Spec] = {
     "first_target_only": Spec(False, "bool"),
     # --- subtitle output
     "output_format": Spec("srt", "choice", ("srt", "ass")),
-    "rtl_marks": Spec(True, "bool"),
+    "rtl_mode": Spec("strong", "choice", ("strong", "standard", "plain", "flipped")),
     "write_bom": Spec(False, "bool"),
     "max_line_chars": Spec(42, "int", min=20, max=80),
     "max_lines": Spec(2, "int", min=1, max=4),

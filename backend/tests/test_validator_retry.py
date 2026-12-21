@@ -95,3 +95,37 @@ def test_arabic_target_hebrew_output_is_wrong_script():
 def test_russian_target_latin_leak():
     chk = V.validate_cue(S(1, "Call the doctor right now please"), "Позвони the doctor right now please", "ru")
     assert not chk.ok and any(r.startswith("leak") for r in chk.reasons)
+
+
+# ============================================================================ split sentences and two forms
+def test_two_forms_with_a_slash_fail():
+    assert V.validate_cue(S(1, "Are you kidding me?"), "אתה/את רציני/ת?!").reasons == ["both_forms"]
+    assert V.validate_cue(S(1, "<i>Are you coming?</i>"), "<i>אתה בא?</i>").ok
+    assert V.validate_cue(S(1, "I like AC/DC a lot"), "אני אוהב מאוד AC/DC").ok
+    assert V.validate_cue(S(1, "Open all day, every day"), "פתוח 24/7").ok
+
+
+def test_the_next_cues_words_are_taken_out():
+    cut = V.without_next
+    assert cut("Okay. All right,", "you're back in business.", "אוקיי. בסדר, חזרנו לעסק.", "חזרנו לעסק.") == "אוקיי. בסדר,"
+    assert cut("why we have to exchange the kids", "in, like, a neutral location.",
+               "<i>למה צריך להחליף את הילדים\nבמקום ניטרלי.</i>", "<i>במקום ניטרלי.</i>") == "<i>למה צריך להחליף את הילדים</i>"
+
+
+def test_what_is_really_said_twice_stays():
+    cut = V.without_next
+    for args in (
+        ("Oh, my God. Thank you.", "Thank you.", "אלוהים, תודה.", "תודה."),  # a finished sentence
+        ("Whoa, whoa…", "Whoa!", "וואו, וואו…", "וואו!"),  # said again in the source too
+        ("I just want to tell you that", "I love you.", "אני אוהב אותך", "אני אוהב אותך"),  # nothing would be left
+        ("I just wanted to tell you all that", "I love you.", "לא, אני אוהב אותך", "אני אוהב אותך"),  # too little would be left
+    ):
+        assert cut(*args) == args[2]
+
+
+def test_whole_sentence_in_both_cues_fails_both():
+    both = "הבוס שלי נסע הרבה, אז השתגעתי על הנקודות."
+    src = [S(1, "My old boss traveled a lot,", 4000), S(2, "so I went crazy on all the points.", 4000), S(3, "Yes.")]
+    res = V.validate_batch(src, {1: both, 2: both, 3: "כן."})
+    assert res.ok == {3: "כן."} and res.failed == {1: "repeats", 2: "repeats"}
+    assert V.validate_batch([S(1, "Okay,"), S(2, "all right.")], {1: "בסדר,", 2: "בסדר."}).failed == {}

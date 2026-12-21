@@ -27,11 +27,11 @@ import httpx
 from ..config import redact
 from .glossary import GlossaryContext
 from .parser import strip_markup
-from .validator import MAX_CPS, SourceCue, validate_batch
+from .validator import MAX_CPS, SourceCue, same_words, validate_batch
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "v3"
+PROMPT_VERSION = "v4"
 
 SYSTEM_PROMPT = """You are a professional subtitle translator for film and TV.
 Translate every cue in "cues" into natural, idiomatic, spoken {target_name} suitable for subtitles.
@@ -45,20 +45,24 @@ Rules:
 3. Keep inline tags <i> <b> <u> around the corresponding words. Keep ♪ symbols.
    Keep SDH annotations such as [door slams] or (sighs) as bracketed {target_name}.
 4. Keep each cue concise (subtitle length). Use "\\n" only where a line break is natural.
+   When a sentence runs over several cues, split the translation between them too: a cue never
+   repeats or includes words that belong to the next cue. Choose one form, never both with a slash.
 5. Keep profanity at the same intensity; do not censor. Numbers, times and codes stay as digits.
 {target_rules}6. Return ONLY a JSON object, no markdown, exactly:
    {output_shape}
    with one entry per cue id in "cues", same ids, nothing else."""
 
 FAST_LINES = """
-A cue with "max" is on screen only briefly: say it in at most that many letters, keeping what matters."""
+A cue with "max" is on screen only briefly: say it in at most that many letters, keeping what matters.
+A cue with "fix" failed a check last time: do what it says."""
 SHAPE_PLAIN = '{"translations":[{"id":<cue id>,"text":"<translation>"}]}'
 SHAPE_SPEAKERS = (
     '{"translations":[{"id":<cue id>,"by":"<speaker>","to":"<who is addressed>","text":"<translation>"}]}\n'
     '   Decide "by" and "to" first, from the conversation, then translate with the matching gender and number.\n'
     '   Use names from the character list when you know them, otherwise "man", "woman", "men", "women", "group"\n'
-    '   or "?". Only when a wrong guess would change the translation and the context does not settle it, add\n'
-    '   "unsure":"<at most 8 plain English words saying what is unclear>"'
+    '   or "?". When the context does not settle who speaks or is addressed, translate for the likelier one. If another\n'
+    '   guess would need different words, also add "alt":"<the whole translation for that other guess>" and\n'
+    '   "unsure":"<at most 8 plain English words saying what is unclear>". If the words stay the same, add neither.'
 )
 
 TARGET_RULES = {
@@ -207,7 +211,7 @@ def parse_translations(obj: Any) -> dict[int, str]:
 
 
 def parse_notes(obj: Any) -> dict[int, dict[str, str]]:
-    """The optional by / to / unsure fields next to each translation."""
+    """The optional by / to / unsure / alt fields next to each translation."""
     items = obj.get("translations") if isinstance(obj, dict) else obj
     out: dict[int, dict[str, str]] = {}
     for it in items if isinstance(items, list) else []:
@@ -217,10 +221,23 @@ def parse_notes(obj: Any) -> dict[int, dict[str, str]]:
             cid = int(it.get("id"))
         except (TypeError, ValueError):
             continue
-        notes = {k: str(it[k]).strip()[:100] for k in ("by", "to", "unsure") if it.get(k) and str(it[k]).strip() not in ("?", "")}
+        notes = {k: str(it[k]).strip()[:500 if k == "alt" else 100] for k in ("by", "to", "unsure", "alt") if it.get(k) and str(it[k]).strip() not in ("?", "")}
         if notes:
             out[cid] = notes
     return out
+
+
+def real_doubt(text: str, notes: dict[str, str]) -> str | None:
+    """What the AI was unsure about, but only when the other guess would really read differently."""
+    alt = notes.get("alt")
+    return notes.get("unsure") if alt and not same_words(text, alt) else None
+
+
+# what to tell the AI when a line comes back for another try
+FIX_NOTES = {
+    "both_forms": "Choose one form for the likelier person. No slash.",
+    "repeats": "This cue and the one next to it came back with the same text. Give only the words of this cue.",
+}
 
 
 # =========================================================================== rate limiting
@@ -590,6 +607,7 @@ def build_user_prompt(
     target_lang: str,
     glossary: GlossaryContext | None,
     scenes: list[str] | None = None,
+    fixes: dict[int, str] | None = None,
 ) -> str:
     def ctx(c: BatchCue) -> dict:
         d: dict[str, Any] = {"id": c.id, "text": c.text}
@@ -603,7 +621,9 @@ def build_user_prompt(
         "target_language": target_lang,
         "context_before": [ctx(c) for c in before],
         "cues": [
-            {"id": c.id, "text": c.text, **({"lang": c.lang} if c.is_secondary and c.lang else {}), **_room(c)} for c in cues
+            {"id": c.id, "text": c.text, **({"lang": c.lang} if c.is_secondary and c.lang else {}), **_room(c),
+             **({"fix": fixes[c.id]} if fixes and c.id in fixes else {})}
+            for c in cues
         ],
         "context_after": [{"id": c.id, "text": c.text} for c in after],
     }
@@ -719,7 +739,8 @@ class ProviderRouter:
             batch = [by_id[i] for i in ids]
             before, after = context_for(ids)
             notes_for_scene = self.scene_notes(ids)
-            user = build_user_prompt(batch, before, after, source_lang, self.target_lang, glossary, notes_for_scene)
+            fixes = {i: note for i in ids for reason, note in FIX_NOTES.items() if reason in last_reason.get(i, "").split(",")}
+            user = build_user_prompt(batch, before, after, source_lang, self.target_lang, glossary, notes_for_scene, fixes)
             try:
                 result, notes = await self._call(adapter, self.system, user, usage)
             except (ProviderError, JSONRepairError) as e:
@@ -744,7 +765,8 @@ class ProviderRouter:
             )
             for i, txt in val.ok.items():
                 n = notes.get(i, {})
-                warn = [w for w in (val.warnings.get(i), f"unsure:{n['unsure']}" if n.get("unsure") else None) if w]
+                doubt = real_doubt(txt, n)
+                warn = [w for w in (val.warnings.get(i), f"unsure:{doubt}" if doubt else None) if w]
                 outcomes[i] = CueOutcome(
                     i, txt, "ok" if attempts[i] == 0 else "retried", attempts[i], None, "|".join(warn) or None,
                     adapter.cfg.name, n.get("by"), n.get("to"),

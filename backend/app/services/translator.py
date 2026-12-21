@@ -53,6 +53,7 @@ from .router import (
 )
 from .rtl_formatter import OutCue, format_text, write_ass, write_srt
 from .selection import pick_source
+from .validator import SourceCue, validate_cue, without_next
 
 log = logging.getLogger(__name__)
 
@@ -262,6 +263,22 @@ def needs_look(ln: TranslationLine) -> bool:
     if ln.reviewed or ln.status in ("edited", "passthrough", "pending"):
         return False
     return ln.status == "flagged" or any(w.startswith(("unsure:", "high_cps")) for w in (ln.warnings or "").split("|"))
+
+
+def trim_repeats(lines: list[TranslationLine], target_lang: str) -> int:
+    """Take the next subtitle's words out of lines that were given the whole sentence. Returns how many."""
+    n = 0
+    for ln, nxt in zip(lines, lines[1:]):
+        if ln.reviewed or ln.status not in ("ok", "retried") or not ln.target or not nxt.target or nxt.status == "flagged":
+            continue
+        text = without_next(ln.source, nxt.source, ln.target, nxt.target)
+        if text == ln.target:
+            continue
+        ln.target = text
+        keep = [w for w in (ln.warnings or "").split("|") if w.startswith("unsure:")]
+        ln.warnings = "|".join(validate_cue(SourceCue(ln.position, ln.source, ln.end_ms - ln.start_ms), text, target_lang).warnings + keep) or None
+        n += 1
+    return n
 
 
 def render(req: TranslationRequest, lines: list[TranslationLine], store: SettingsStore) -> str:
@@ -925,6 +942,7 @@ class Translator:
         self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine], usage: Usage,
         router: ProviderRouter | None,
     ) -> None:
+        trim_repeats(lines, req.target_lang)
         translatable = [ln for ln in lines if ln.status != "passthrough"]
         flagged = [ln for ln in translatable if ln.status == "flagged"]
         good = [ln for ln in translatable if ln.status in ("ok", "retried", "edited")]
@@ -1038,6 +1056,21 @@ class Translator:
                 done = await self.rewrite_output(session, req)
                 written, kept = written + done, kept + (not done)
         return written, kept
+
+    async def check_rest(self, session: AsyncSession, req: TranslationRequest) -> int:
+        """The user accepts every line still marked, as it is. Lines without a translation stay marked."""
+        q = select(TranslationLine).where(TranslationLine.request_id == req.id)
+        lines = list((await session.execute(q)).scalars())
+        done = [ln for ln in lines if needs_look(ln) and ln.target]
+        for ln in done:
+            ln.reviewed = True
+            if ln.status == "flagged":
+                ln.status, ln.flag_reason = "edited", None
+        req.flagged_lines = sum(1 for ln in lines if needs_look(ln))  # the text is the same, so the file is too
+        req.status = "needs_review" if req.flagged_lines else "completed"
+        await session.commit()
+        self._publish(req)
+        return len(done)
 
     async def rewrite_output(self, session: AsyncSession, req: TranslationRequest, replace: bool = False) -> bool:
         """Save edited lines to the subtitle file. False = a file that isn't ours is there, and it was left alone."""

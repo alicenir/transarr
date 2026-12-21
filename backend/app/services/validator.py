@@ -8,6 +8,8 @@ Hard failures (trigger a surgical retry of that cue id only):
   untranslated  : output identical to a multi-word source (the model echoed it back)
   too_long      : output wildly longer than source (merged neighbour / hallucination)
   too_short     : output wildly shorter than a long source (truncation)
+  both_forms    : two forms with a slash ("you (m)/you (f)") instead of a choice
+  repeats       : the same text as the cue next to it, though the sources differ (batch only)
 Soft warnings (recorded, never retried):
   high_cps      : reading speed above 25 chars/sec for the cue duration
   long_lines    : a line exceeds the configured max line length after wrapping
@@ -100,6 +102,44 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[^\W\d_]+", strip_markup(text).lower())
 
 
+_BOTH_FORMS = re.compile(r"[^\W\d_]/[^\W\d_]")
+_FINISHED = re.compile(r"[.?!][\"'”’)\]♪\s]*$")
+_WORD = re.compile(r"[^\W_]+")
+
+
+def same_words(a: str, b: str) -> bool:
+    """Equal apart from tags, punctuation and spacing."""
+    return _WORD.findall(strip_markup(a).lower()) == _WORD.findall(strip_markup(b).lower())
+
+
+def _runs_on(source: str, next_source: str) -> bool:
+    """The sentence continues in the next cue, and the next cue isn't simply said twice."""
+    a, b = _words(source), _words(next_source)
+    return bool(a and b) and a[-1] != b[-1] and not _FINISHED.search(strip_markup(source).replace("...", "…"))
+
+
+def repeats_next(source: str, next_source: str, text: str, next_text: str) -> bool:
+    """Both cues got the whole sentence. Short answers ("OK," / "All right,") may well be the same."""
+    return _runs_on(source, next_source) and len(_words(text)) >= 3 and same_words(text, next_text)
+
+
+def without_next(source: str, next_source: str, text: str, next_text: str) -> str:
+    """``text`` without the words of the next cue at its end, when a split sentence was put in whole."""
+    tail = _WORD.findall(strip_markup(next_text).lower())
+    # tags are blanked, not removed, so that positions stay those of the text
+    words = list(_WORD.finditer(re.sub(r"</?[a-zA-Z]>", lambda m: " " * len(m.group()), text)))
+    if not tail or len(words) <= len(tail) or not _runs_on(source, next_source):
+        return text
+    if [m.group().lower() for m in words[-len(tail):]] != tail:
+        return text
+    cut = re.sub(r"\n\s*-\s*$", "", text[: words[-len(tail)].start()])
+    cut = balance_tags(cut.rstrip()).rstrip()
+    src_len = len(strip_markup(source).strip())
+    if src_len >= 20 and len(strip_markup(cut)) < 0.25 * src_len:
+        return text  # what is left can't be the whole cue
+    return cut
+
+
 def validate_cue(
     src: SourceCue,
     out: str | None,
@@ -135,6 +175,9 @@ def validate_cue(
         src_words = _words(src.text)
         if len(src_words) >= 3 and _words(text) == src_words and not glossary_covers(src.text, glossary):
             reasons.append("untranslated")
+
+        if _BOTH_FORMS.search(out_plain) and "/" not in strip_markup(src.text):
+            reasons.append("both_forms")
 
         src_len = len(strip_markup(src.text).strip())
         out_len = len(out_plain)
@@ -176,4 +219,12 @@ def validate_batch(
             result.failed[s.id] = ",".join(chk.reasons)
         if chk.warnings:
             result.warnings[s.id] = "|".join(chk.warnings)
+    twice: set[int] = set()
+    for a, b in zip(sources, sources[1:]):
+        if b.id == a.id + 1 and a.id in result.ok and b.id in result.ok:
+            if repeats_next(a.text, b.text, result.ok[a.id], result.ok[b.id]):
+                twice |= {a.id, b.id}
+    for i in twice:
+        del result.ok[i]
+        result.failed[i] = "repeats"
     return result

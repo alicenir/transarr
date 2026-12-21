@@ -354,3 +354,14 @@ async def test_deepseek_uses_its_base_url():
     assert out[1].status == "ok"
 
 
+async def test_a_retry_says_what_was_wrong():
+    seen = []
+
+    def handler(req):
+        sent = user_payload(req)["cues"]
+        seen.append({c["id"]: c.get("fix") for c in sent})
+        return openai_reply({"translations": [{"id": c["id"], "text": he(c["id"]) if c["id"] != 2 or c.get("fix") else "אתה/את רציני/ת?"} for c in sent]})
+
+    out = await R.ProviderRouter([adapter(handler)], primary_retries=1).translate_cues(cues(3))
+    assert seen[0] == {1: None, 2: None, 3: None} and list(seen[1]) == [2] and "No slash" in seen[1][2]
+    assert out[2].status == "retried" and "/" not in out[2].text

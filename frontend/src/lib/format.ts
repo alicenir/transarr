@@ -43,6 +43,7 @@ const REASONS: Record<string, string> = {
   missing_id: "The service skipped this line", empty: "Came back empty", wrong_script: "Not in the target language",
   untranslated: "Left untranslated", too_long: "Much longer than the original", too_short: "Much shorter than the original",
   service_error: "The service failed", bad_json: "Unreadable answer from the service", high_cps: "Too long to read in time",
+  both_forms: "Has two forms instead of one", repeats: "Same text as the line next to it",
   long_lines: "Long lines", refused: "The service declined to translate this",
 };
 /** Why a line wants a look, in words. Among warnings only `unsure:` and reading speed count. */

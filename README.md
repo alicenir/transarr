@@ -20,8 +20,8 @@ Any target language works. Hebrew and other right-to-left languages get special 
 - **Right-to-left done properly.** Punctuation, numbers and English names stay in place. A one-minute
   test clip shows how your TV and phone behave, and files are written to suit them. Older Hebrew
   encodings (Windows-1255) are read correctly.
-- **Quick to check.** Doubtful lines are listed over a still from the scene, with one-tap fixes such as
-  "shorter" or "said to a woman".
+- **Quick to check.** Only lines that could really be wrong are listed, over a still from the scene, with
+  one-tap fixes such as "shorter" or "said to a woman". Mark the rest as checked in one go.
 - **Live progress.** Watch lines arrive, and resume after a restart without paying twice.
 - **Tasks and log.** Sync movies and shows, clean up after deleted titles, and see what failed in plain
   words with a button that fixes it.

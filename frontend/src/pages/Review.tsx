@@ -117,6 +117,15 @@ export function ReviewPage({ id }: { id: number }) {
   const again = async (path: string, title: string, body: string) => {
     if (await ask({ title, body, confirm: "Translate again", danger: true })) await run("again", async () => { await api.post(`/requests/${id}/${path}`); await reload(); });
   };
+  const checkRest = async () => {
+    const empty = open.filter((l) => !l.target).length;
+    const body = `They keep the text they have now, and the subtitle file doesn't change.${empty ? ` ${plural(empty, "line")} without a translation will stay marked.` : ""}`;
+    if (await ask({ title: `Mark ${plural(open.length - empty, "line")} as checked?`, body, confirm: "Mark as checked" })) await run("rest", async () => {
+      await api.post(`/requests/${id}/check-rest`);
+      setOnly("all");
+      await Promise.all([reload(), reloadQueue()]);
+    });
+  };
   const other = queue?.check.first_id && queue.check.first_id !== id ? queue.check.first_id : null;
   const title = active ? (req.status === "pending" ? "Waiting for its turn" : `${req.progress}% translated`)
     : req.status === "failed" ? "Not translated" : req.status === "cancelled" ? "Stopped" : open.length ? `${plural(open.length, "line")} to check` : "All lines checked";
@@ -147,6 +156,7 @@ export function ReviewPage({ id }: { id: number }) {
           <section className="card flex flex-col gap-3 p-3.5! lg:max-h-[calc(100dvh-60px)]">
             <div className="flex flex-col gap-2.5">
               {open.length > 0 && <Chips label="Lines" value={only} onChange={setOnly} options={[{ value: "all", label: "All lines" }, { value: "check", label: "To check", count: open.length }]} />}
+              {!active && open.some((l) => l.target) && <Button busy={busy === "rest"} disabled={!!busy} onClick={checkRest}>Mark the rest as checked</Button>}
               <div className="[&>label]:w-full!"><SearchField label="Search the lines" placeholder="Search the lines" value={q} onChange={setQ} /></div>
             </div>
             <div ref={list} className="max-h-[70vh] min-h-0 overflow-y-auto lg:max-h-none lg:flex-1">

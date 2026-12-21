@@ -228,6 +228,16 @@ async def edit_line(
     return {"ok": True, "saved": saved, "line": _line_view(ln), "request": request_summary(r)}
 
 
+@router.post("/{request_id}/check-rest")
+async def check_rest(request_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    """Mark all lines that are still to check as checked."""
+    r = await _req(session, request_id)
+    if r.status not in ("completed", "needs_review"):
+        raise HTTPException(409, "Wait until the translation has finished.")
+    n = await services.translator.check_rest(session, r)
+    return {"ok": True, "checked": n, "left": r.flagged_lines}
+
+
 @router.post("/{request_id}/save")
 async def save_file(request_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
     """Write the subtitle file again, also over a file someone else put there. Only on the user's own request."""

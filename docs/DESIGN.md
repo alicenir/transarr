@@ -54,6 +54,14 @@ Parse, detect languages, look in the cache, translate in batches, check every li
 lines that failed, try the next service, flag what is left. A line that stays in the source language is
 flagged, never passed off as translated.
 
+A person is asked to check a line only when that can matter: it failed the checks, it is too fast to
+read, or the AI was unsure who is speaking *and* its other guess would read differently. The first real
+film had 182 lines to check; most were doubts about who said "Oh".
+
+When one sentence runs over two subtitles, models tend to put all of it in the first and repeat the end
+in the second. The repeated words are cut from the first, which costs nothing; if both came back with
+the same full text, both are asked for again.
+
 The cache key covers everything that can change the answer: text, languages, model, prompt version,
 glossary, story and the neighbouring lines.
 

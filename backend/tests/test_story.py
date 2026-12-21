@@ -9,9 +9,9 @@ from sqlalchemy import select
 from app.main import create_app
 from app.models import GlossaryTerm, Movie, Story, TranslationLine, TranslationRequest
 from app.services import story
-from app.services.translator import cache_key, needs_look
+from app.services.translator import cache_key, needs_look, trim_repeats
 
-from .conftest import SRT_EN, make_video
+from .conftest import SRT_EN, he_line, make_video
 
 NOTES = {
     "summary": "Dana looks for her brother Tom.",
@@ -99,10 +99,27 @@ def test_which_lines_need_a_look():
     assert not needs_look(ln)
 
 
+def test_trimming_repeats_leaves_the_users_own_lines_alone():
+    def pair(**kw):
+        a, b = _line(1, 0, 1000), _line(2, 1000, 2000)
+        a.source, a.target, a.status, a.reviewed = "Okay. All right,", "אוקיי. בסדר, חזרנו לעסק.", "ok", False
+        a.warnings = "high_cps|unsure:man or woman?"
+        b.source, b.target, b.status = "you're back in business.", "חזרנו לעסק.", "ok"
+        for k, v in kw.items():
+            setattr(a, k, v)
+        return [a, b]
+
+    lines = pair()
+    assert trim_repeats(lines, "he") == 1 and lines[0].target == "אוקיי. בסדר,"
+    assert lines[0].warnings == "unsure:man or woman?"  # it is short enough to read now
+    assert trim_repeats(lines, "he") == 0
+    assert trim_repeats(pair(status="edited"), "he") == trim_repeats(pair(reviewed=True), "he") == 0
+
+
 # ============================================================================ through the whole pipeline
 async def test_full_story_reads_once_and_every_batch_knows_it(services, world, sessionmaker_):
     world.notes = NOTES
-    world.said = {1: {"by": "Dana", "to": "Tom"}, 2: {"by": "Tom", "to": "Dana", "unsure": "one or several people?"}}
+    world.said = {1: {"by": "Dana", "to": "Tom"}, 2: {"by": "Tom", "to": "Dana", "unsure": "one or several people?", "alt": "אתם מוכנים?"}}
     req = await _translate(services, world, "full")
     assert req.status == "needs_review" and req.flagged_lines == 1  # the unsure line
     assert [c["task"] for c in world.llm_calls][0] == "read_story"
@@ -189,7 +206,7 @@ async def test_fix_suggestion_changes_nothing_until_accepted(services, world, cl
 
 
 async def test_looks_good_clears_the_check(services, world, client):
-    world.said = {2: {"by": "man", "to": "?", "unsure": "man or woman?"}}
+    world.said = {2: {"by": "man", "to": "?", "unsure": "man or woman?", "alt": "את מוכנה?"}}
     req = await _translate(services, world, "scene")
     assert req.status == "needs_review"
     line = (await client.get(f"/api/requests/{req.id}")).json()["lines"][1]
@@ -197,6 +214,29 @@ async def test_looks_good_clears_the_check(services, world, client):
     r = (await client.patch(f"/api/requests/{req.id}/lines/{line['id']}", json={})).json()
     assert r["line"]["check"] is False and r["line"]["target"] == line["target"]
     assert r["request"]["status"] == "completed" and r["saved"] is True
+
+
+async def test_a_doubt_that_changes_nothing_is_not_marked(services, world):
+    world.said = {1: {"unsure": "who says it?"}, 2: {"unsure": "man or woman?", "alt": he_line(2) + "!"}}
+    req = await _translate(services, world, "scene")
+    assert req.status == "completed" and req.flagged_lines == 0
+
+
+async def test_mark_the_rest_as_checked(services, world, client, sessionmaker_):
+    world.said = {i: {"unsure": "man or woman?", "alt": "את מוכנה?"} for i in (1, 2, 3, 4)}
+    req = await _translate(services, world, "scene")
+    assert req.flagged_lines == 4
+    before = Path(req.output_path).read_bytes()
+    async with sessionmaker_() as s:
+        lines = (await s.execute(select(TranslationLine).order_by(TranslationLine.position))).scalars().all()
+        lines[1].status, lines[1].flag_reason = "flagged", "too_long"
+        lines[2].status, lines[2].flag_reason, lines[2].target = "flagged", "service_error", None
+        await s.commit()
+    r = (await client.post(f"/api/requests/{req.id}/check-rest")).json()
+    assert (r["checked"], r["left"]) == (3, 1)  # the line without a translation stays marked
+    got = (await client.get(f"/api/requests/{req.id}")).json()
+    assert [ln["position"] for ln in got["lines"] if ln["check"]] == [3] and got["status"] == "needs_review"
+    assert Path(req.output_path).read_bytes() == before
 
 
 async def test_editing_a_line_leaves_a_foreign_file_alone(services, world, client, monkeypatch):

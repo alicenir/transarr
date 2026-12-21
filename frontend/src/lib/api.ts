@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+// ---------------------------------------------------------------- types
+export type ReqStatus = "pending" | "in_progress" | "completed" | "needs_review" | "failed" | "cancelled";
+export interface Sub {
+  id: number; kind: "sidecar" | "embedded" | "image"; path: string; lang: string | null; lang_name: string;
+  caption: "none" | "sdh" | "forced"; fmt: string | null; title: string | null; created_by_us: boolean; valid: boolean;
+}
+export interface TargetState {
+  state: "have" | "invalid" | "forced_only" | "missing";
+  request: { id: number; status: ReqStatus; progress: number; flagged: number } | null;
+}
+export interface MediaItem {
+  id: number; title: string | null; include: boolean; monitored: boolean; file_missing: boolean; added_at: string | null;
+  subtitles: Sub[]; targets: Record<string, TargetState>; source: Sub | null; file_path?: string | null;
+}
+export interface Movie extends MediaItem {
+  title: string; year: number | null; poster_url: string | null; delay_hours: number | null;
+  remote_path?: string | null; requests?: Req[];
+}
+export interface Episode extends MediaItem { season_number: number; episode_number: number; air_date: string | null }
+export interface Season { id: number; number: number; monitored: boolean; include: boolean; missing: number; episodes: Episode[] }
+export interface Show {
+  id: number; title: string; year: number | null; poster_url: string | null; monitored: boolean; include: boolean;
+  delay_hours: number | null; episodes: number; missing: number; translating: number; needs_review: number;
+  no_source: number; file_missing: number; seasons: number;
+}
+export type ShowDetail = Omit<Show, "seasons"> & { seasons: Season[] };
+export interface Page<T> { total: number; page: number; size: number; items: T[] }
+export interface Req {
+  id: number; title: string; media_type: string; movie_id: number | null; episode_id: number | null;
+  source_lang: string | null; target_lang: string; status: ReqStatus; progress: number; done_lines: number;
+  total_lines: number; flagged_lines: number; error: string | null; trigger: string; cost_usd: number;
+  created_at: string | null; completed_at: string | null;
+}
+export interface Line {
+  id: number; position: number; start_ms: number; end_ms: number; source: string; target: string | null;
+  status: "pending" | "ok" | "retried" | "flagged" | "passthrough" | "edited"; flag_reason: string | null;
+  warnings: string | null; detected_lang: string | null; is_secondary: boolean; service_name: string | null; cache_hit: boolean;
+}
+export interface ReqDetail extends Req {
+  source_path: string; output_path: string; detected_lang: string | null; secondary_langs: string[]; tokens_in: number;
+  tokens_out: number; rtl: boolean; output_exists: boolean; lines: Line[];
+}
+export interface Service {
+  id: number; provider: string; name: string; position: number; enabled: boolean; model: string; base_url: string | null;
+  has_api_key: boolean; api_key_masked: string | null; max_concurrency: number; rpm_limit: number;
+  cost_per_1m_in: number; cost_per_1m_out: number;
+}
+export interface Provider { id: string; name: string; needs_key: boolean; needs_base_url?: boolean; default_model: string; models: string[] }
+export interface Secret { set: boolean; masked: string | null }
+export interface Settings {
+  radarr_url: string; radarr_api_key: Secret; sonarr_url: string; sonarr_api_key: Secret; bazarr_url: string; bazarr_api_key: Secret;
+  radarr_default_include: boolean; sonarr_default_include: boolean; skip_unmonitored: boolean;
+  source_languages: string[]; target_languages: string[]; first_target_only: boolean;
+  output_format: string; rtl_marks: boolean; write_bom: boolean; max_line_chars: number; max_lines: number; subtitle_tag: string;
+  sdh_mode: string; prefer_non_sdh_source: boolean; use_embedded_subtitles: boolean;
+  sync_schedule: string; automation_enabled: boolean; automation_schedule: string; max_translations_per_run: number;
+  movie_delay_hours: number; show_delay_hours: number;
+  batch_size: number; context_before: number; context_after: number; primary_retries: number; fallback_retries: number;
+  proofread_enabled: boolean; leak_threshold: number; custom_instructions: string;
+  auth_enabled: boolean; api_key: Secret; onboarding_done: boolean;
+}
+export interface Mapping { id: number; remote_prefix: string; local_prefix: string }
+export interface Detected {
+  proposals: { remote_prefix: string; local_prefix: string; matched: number; sources: string[]; identity: boolean }[];
+  unmatched: { source: string; remote_path: string }[]; sampled: number; errors: string[];
+}
+export interface Lang { code: string; name: string; rtl: boolean }
+export interface Task {
+  name: string; title: string; schedule: string | null; enabled: boolean; running: boolean; next_run_at: string | null;
+  last_run_at: string | null; last_status: string | null; last_message: string | null;
+}
+export interface Term {
+  id: number; source_term: string; target_term: string; target_lang: string | null; show_id: number | null; movie_id: number | null;
+  scope: string; scope_title: string | null; notes: string | null; case_sensitive: boolean;
+}
+export interface LogEntry { time: string; level: string; source: string; message: string }
+export interface Stats {
+  daily: { date: string; files: number; lines: number; cost_usd: number }[];
+  totals: { files: number; lines: number; cost_usd: number };
+  by_status: Partial<Record<ReqStatus, number>>;
+  library: { movies: number; shows: number; episodes: number; movies_missing: number; episodes_missing: number; files_not_found: number };
+  recent: Req[];
+}
+export interface Status {
+  version: string; ffprobe: boolean; media_dir: string; media_dir_exists: boolean; radarr: boolean; sonarr: boolean; bazarr: boolean;
+  services: number; active: number; target_languages: string[];
+}
+export interface AuthState { auth_enabled: boolean; has_users: boolean; user: string | null; onboarding_done: boolean }
+
+// ---------------------------------------------------------------- fetch
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("Can't reach TransArr. Check that the container is running.", 0);
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event("transarr:unauthorised"));
+    const d = data?.detail;
+    // FastAPI validation errors arrive as a list of {loc, msg}
+    const msg = Array.isArray(d) ? d.map((e) => `${e.loc?.at(-1)}: ${e.msg}`).join("; ") : d;
+    throw new ApiError(msg || `The server answered with error ${res.status}.`, res.status);
+  }
+  return data as T;
+}
+export const api = {
+  get: <T,>(p: string) => call<T>("GET", p),
+  post: <T,>(p: string, b: unknown = {}) => call<T>("POST", p, b),
+  put: <T,>(p: string, b: unknown) => call<T>("PUT", p, b),
+  patch: <T,>(p: string, b: unknown) => call<T>("PATCH", p, b),
+  del: <T,>(p: string) => call<T>("DELETE", p),
+};
+export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Fetch on mount and when `path` changes; keeps old data while reloading, ignores stale answers. */
+export function useApi<T>(path: string | null) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(path !== null);
+  const seq = useRef(0);
+  const reload = useCallback(async () => {
+    if (path === null) return;
+    const mine = ++seq.current;
+    setLoading(true);
+    try {
+      const d = await api.get<T>(path);
+      if (mine === seq.current) { setData(d); setError(null); }
+    } catch (e) {
+      if (mine === seq.current) setError(errText(e));
+    } finally {
+      if (mine === seq.current) setLoading(false);
+    }
+  }, [path]);
+  useEffect(() => { void reload(); return () => { seq.current++; }; }, [reload]);
+  return { data, error, loading, reload, setData };
+}

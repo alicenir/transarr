@@ -57,7 +57,7 @@ async def build_services(
         for fn in (library.sync_movies, library.sync_shows):
             summary = await fn()
             parts.append("; ".join(summary.errors) if summary.errors else summary.message())
-        return " · ".join(p for p in parts if p)
+        return "; ".join(p for p in parts if p)
 
     async def automation_run() -> str:
         return (await automation.run()).message()

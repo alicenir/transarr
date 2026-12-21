@@ -1,22 +1,53 @@
 @import "tailwindcss";
+@import "@fontsource-variable/heebo";
 
+/* True black for AMOLED. The accent is classic subtitle yellow. Status hues never double as accent. */
 @theme {
   --color-ink: #000000;
   --color-s1: #0a0a0a;
   --color-s2: #141414;
-  --color-s3: #1f1f1f;
-  --color-mute: #8a8a8a;
-  --color-accent: #4f8cff;
-  --color-ok: #3ddc84;
-  --color-warn: #ffb020;
-  --color-bad: #ff5a5f;
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Noto Sans Hebrew", "Arial Hebrew", sans-serif;
+  --color-s3: #212121;
+  --color-text: #ededed;
+  --color-mute: #a0a0a0;
+  --color-accent: #f5d547;
+  --color-ok: #5dd39e;
+  --color-warn: #ff9f45;
+  --color-bad: #ff7b7b;
+  --font-sans: "Heebo Variable", "Segoe UI", system-ui, sans-serif;
 }
 
-html, body, #root { background: #000; color: #e8e8e8; min-height: 100%; }
-body { -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-* { scrollbar-width: thin; scrollbar-color: #1f1f1f transparent; }
-:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 12px; }
-.he { direction: rtl; unicode-bidi: plaintext; text-align: right; font-family: "Noto Sans Hebrew", "Arial Hebrew", Arial, sans-serif; }
-input, select, textarea { background: var(--color-s2); color: #e8e8e8; border-radius: 14px; }
-input::placeholder, textarea::placeholder { color: #5a5a5a; }
+html { background: #000; color-scheme: dark; }
+body { background: #000; color: var(--color-text); font-family: var(--font-sans); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+* { scrollbar-width: thin; scrollbar-color: #333 transparent; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+button, a, summary, [role="switch"] { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+h1, h2, h3 { text-wrap: balance; }
+.num { font-variant-numeric: tabular-nums; }
+
+.field { background: var(--color-s2); color: var(--color-text); border-radius: 10px; min-height: 48px; padding: 0 14px; width: 100%; }
+textarea.field { padding: 12px 14px; }
+.field::placeholder { color: #7a7a7a; }
+.field[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--color-bad); }
+
+dialog { margin: auto; background: var(--color-s1); color: var(--color-text); border-radius: 18px; padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; }
+dialog::backdrop { background: rgb(0 0 0 / 0.72); }
+
+/* Long translations: skip layout work for lines that are off screen. */
+.line-row { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .spin { animation: spin 0.9s linear infinite; }
+  .rise { animation: rise 0.18s ease-out; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+.toasts { width: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
+.toasts:popover-open { display: flex; }
+/* The container spans the page, so only the toasts themselves may take clicks. */
+.toasts { pointer-events: none; }
+.toasts > * { pointer-events: auto; }
+summary::before { content: ""; width: 7px; height: 7px; margin: 0 11px 0 3px; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(-45deg); }
+details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+select.field { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%23a0a0a0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 18px; text-overflow: ellipsis; }

@@ -1,7 +1,7 @@
 {
-  "name": "ivritsub-ui",
+  "name": "transarr-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/heebo": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

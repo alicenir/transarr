@@ -147,10 +147,15 @@ class SyncSummary:
     errors: list[str] = field(default_factory=list)
 
     def message(self) -> str:
-        msg = f"{self.total} {self.kind}, {self.added} new, {self.removed} removed"
+        def n(count: int, word: str) -> str:
+            return f"{count} {word}{'' if count == 1 else 's'}"
+
+        parts = [f"{self.added} new"] if self.added else []
+        if self.removed:
+            parts.append(f"{self.removed} removed")
         if self.missing_files:
-            msg += f", {self.missing_files} files not found (check path mapping)"
-        return msg
+            parts.append(f"{n(self.missing_files, 'file')} not found, check path mapping")
+        return n(self.total, self.kind.removesuffix("s")) + (f" ({', '.join(parts)})" if parts else "")
 
 
 class LibraryService:

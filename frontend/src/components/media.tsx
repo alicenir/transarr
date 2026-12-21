@@ -1,0 +1,146 @@
+import { useState } from "react";
+import { api, type MediaItem, type Movie, type ReqStatus, type Sub, type TargetState } from "../lib/api";
+import { code, plural } from "../lib/format";
+import { Link } from "../lib/router";
+import { useLangs } from "../lib/langs";
+import { Button, Icon, Labeled, Modal, Spinner, TONE, useAction, useUi, type Tone } from "./ui";
+
+export const STATUS: Record<ReqStatus, { label: string; tone: Tone }> = {
+  pending: { label: "Waiting", tone: "mute" }, in_progress: { label: "Translating", tone: "accent" },
+  completed: { label: "Completed", tone: "ok" }, needs_review: { label: "Needs review", tone: "warn" },
+  failed: { label: "Failed", tone: "bad" }, cancelled: { label: "Cancelled", tone: "mute" },
+};
+export const isActive = (s?: ReqStatus) => s === "pending" || s === "in_progress";
+export const StatusText = ({ status, progress }: { status: ReqStatus; progress?: number }) => (
+  <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${TONE[STATUS[status].tone]}`}>
+    {status === "in_progress" ? <Spinner size={14} /> : status === "completed" ? <Icon name="check" size={16} /> : status === "failed" || status === "needs_review" ? <Icon name="warn" size={16} /> : null}
+    {STATUS[status].label}{status === "in_progress" && progress !== undefined && <span className="num">{progress}%</span>}
+  </span>
+);
+
+const badge = "inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-sm font-medium whitespace-nowrap";
+
+function TargetBadge({ lang, t }: { lang: string; t: TargetState }) {
+  const { name } = useLangs();
+  const r = t.request;
+  if (r && isActive(r.status))
+    return <Link href={`/translations/${r.id}`} title={`Translating to ${name(lang)}`} className={`${badge} relative overflow-hidden bg-s2 text-accent`}>
+      <span className="absolute inset-y-0 left-0 bg-accent/20 transition-[width]" style={{ width: `${r.progress}%` }} />
+      <span className="num relative">{code(lang)} {r.status === "pending" ? "waiting" : `${r.progress}%`}</span>
+    </Link>;
+  if (r?.status === "needs_review")
+    return <Link href={`/translations/${r.id}?show=flagged`} title={`${plural(r.flagged, "line")} to review`} className={`${badge} bg-s2 text-warn`}><Icon name="warn" size={14} />{code(lang)} <span className="num">{r.flagged}</span> to review</Link>;
+  if (t.state === "have") return <span title={`${name(lang)} subtitles present`} className={`${badge} bg-s2 text-ok`}>{code(lang)}<Icon name="check" size={14} /></span>;
+  if (t.state === "invalid") return <span title={`The file is labelled ${name(lang)} but isn't written in ${name(lang)}`} className={`${badge} bg-s2 text-bad`}><Icon name="warn" size={14} />{code(lang)} wrong language</span>;
+  return <span title={t.state === "forced_only" ? "Only a forced track (signs, foreign lines) exists" : undefined} className={`${badge} text-mute`}>{code(lang)} {t.state === "forced_only" ? "forced only" : "missing"}</span>;
+}
+
+/** Every subtitle a title has. Source badges are buttons: click one to translate from it. */
+export function Badges({ item, onPick }: { item: MediaItem; onPick: (s: Sub) => void }) {
+  const targets = Object.entries(item.targets);
+  const isTarget = (l: string | null) => l !== null && targets.some(([t]) => t.split("-")[0] === l.split("-")[0]);
+  // the same track often exists several times (sidecar + embedded): one badge per language and caption type
+  const seen = new Map<string, Sub>();
+  for (const s of item.subtitles) {
+    const k = `${s.lang}|${s.caption}`;
+    if (!isTarget(s.lang) && (!seen.has(k) || (seen.get(k)!.kind === "image" && s.kind !== "image"))) seen.set(k, s);
+  }
+  const all = [...seen.values()];
+  const shown = all.slice(0, 5);
+  if (item.source && !shown.some((s) => s.lang === item.source!.lang && s.caption === item.source!.caption)) shown.unshift(item.source);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {targets.map(([l, t]) => <TargetBadge key={l} lang={l} t={t} />)}
+      {shown.map((s) => {
+        const label = `${code(s.lang)}${s.caption === "none" ? "" : ` · ${s.caption === "sdh" ? "SDH" : "forced"}`}`;
+        const usable = s.kind !== "image" && s.caption !== "forced";
+        const about = `${s.lang_name}${s.caption === "sdh" ? ", for the hard of hearing" : s.caption === "forced" ? ", forced lines only" : ""}, ${s.kind === "sidecar" ? "separate file" : s.kind === "embedded" ? "inside the video" : "picture-based, can't be translated"}`;
+        return usable
+          ? <button key={s.id} type="button" title={`${about}. Translate from this`} onClick={() => onPick(s)} className={`${badge} bg-s2 hover:bg-s3`}>{label}</button>
+          : <span key={s.id} title={about} className={`${badge} text-mute opacity-70`}>{label}</span>;
+      })}
+      {all.length > 5 && <span className="text-sm text-mute" title={all.slice(5).map((s) => s.lang_name).join(", ")}>+{all.length - 5}</span>}
+      {!item.subtitles.length && !item.file_missing && <span className="text-sm text-mute">No subtitles found</span>}
+      {item.file_missing && <span className="inline-flex items-center gap-1 text-sm text-bad" title={item.file_path ?? undefined}><Icon name="warn" size={14} />File not found</span>}
+    </div>
+  );
+}
+
+export type Kind = "movies" | "episodes";
+export const wants = (item: MediaItem) => !item.file_missing && Object.values(item.targets).some((t) => t.state !== "have" && !isActive(t.request?.status));
+
+const why: Record<string, string> = {
+  "no source subtitle": "There's no subtitle in your source languages to translate from.",
+  "file not found": "The video file can't be found. Check path mapping in Settings.",
+  "already translated": "Nothing is missing here.", "already queued or output exists": "A subtitle file with that name already exists.",
+};
+export function useTranslate() {
+  const { toast } = useUi();
+  const { busy, run } = useAction();
+  const go = (kind: Kind, id: number, title: string, body: object = { overwrite: false }) => run(`${kind}${id}`, async () => {
+    const r = await api.post<{ queued: number; reason: string | null }>(`/${kind}/${id}/translate`, body);
+    if (r.queued) toast(`Queued ${title}`, { href: "/translations", hrefLabel: "View queue" });
+    else toast(why[r.reason ?? ""] ?? r.reason ?? "Nothing to translate.", { tone: "bad" });
+  });
+  return { busy, go };
+}
+
+export function TranslateDialog({ kind, item, title, initial, onClose }: { kind: Kind; item: MediaItem; title: string; initial: Sub | null; onClose: () => void }) {
+  const { name } = useLangs();
+  const { busy, go } = useTranslate();
+  const { ask } = useUi();
+  const targets = Object.entries(item.targets);
+  const sources = item.subtitles.filter((s) => s.kind !== "image" && s.caption !== "forced" && !targets.some(([t]) => s.lang?.split("-")[0] === t.split("-")[0]));
+  const [path, setPath] = useState(initial?.path ?? item.source?.path ?? sources[0]?.path ?? "");
+  const [target, setTarget] = useState(targets.find(([, t]) => t.state !== "have")?.[0] ?? targets[0]?.[0] ?? "");
+  const [sdh, setSdh] = useState("");
+  const exists = item.targets[target] && item.targets[target].state !== "missing";
+  const submit = async () => {
+    if (exists && !(await ask({ title: `Replace the ${name(target)} subtitle?`, body: `If ${title} already has a ${name(target)} file with the standard name, it will be overwritten.`, confirm: "Translate and replace", danger: true }))) return;
+    if (await go(kind, item.id, title, { target_lang: target, source_path: path, sdh_mode: sdh || null, overwrite: exists })) onClose();
+  };
+  return (
+    <Modal title={`Translate ${title}`} onClose={onClose} footer={<>
+      <Button onClick={onClose}>Cancel</Button>
+      <Button variant="primary" busy={!!busy} disabled={!path || !target} onClick={submit}>Translate to {name(target)}</Button>
+    </>}>
+      <div className="grid gap-4">
+        <Labeled label="From">{(id) => <select id={id} className="field" value={path} onChange={(e) => setPath(e.target.value)}>
+          {sources.map((s) => <option key={s.id} value={s.path}>{s.lang_name}{s.caption === "sdh" ? " (SDH)" : ""} · {s.kind === "sidecar" ? s.path.split(/[\\/]/).at(-1) : `inside the video${s.title ? `, ${s.title}` : ""}`}</option>)}
+        </select>}</Labeled>
+        {targets.length > 1 && <Labeled label="To">{(id) => <select id={id} className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
+          {targets.map(([t, st]) => <option key={t} value={t}>{name(t)}{st.state === "have" ? " (already present)" : ""}</option>)}
+        </select>}</Labeled>}
+        <Labeled label="Sound descriptions" hint="Lines such as [door slams] and speaker names.">{(id) => <select id={id} className="field" value={sdh} onChange={(e) => setSdh(e.target.value)}>
+          <option value="">Use my setting</option><option value="translate">Translate them</option><option value="strip_tags">Remove them, keep the dialogue</option><option value="skip">Skip lines that have them</option>
+        </select>}</Labeled>
+      </div>
+    </Modal>
+  );
+}
+
+export function Poster({ url, size = "sm" }: { url: string | null; size?: "sm" | "lg" }) {
+  const [failed, setFailed] = useState(false);
+  const cls = size === "sm" ? "h-14 w-[38px] rounded-md" : "h-36 w-24 rounded-xl";
+  return url && !failed
+    ? <img src={url.replace("/original/", size === "sm" ? "/w92/" : "/w342/")} alt="" loading="lazy" onError={() => setFailed(true)} className={`${cls} shrink-0 bg-s2 object-cover`} />
+    : <span className={`${cls} shrink-0 bg-s2`} />;
+}
+
+export function DelayEditor({ value, fallback, onSave }: { value: number | null; fallback: number; onSave: (hours: number | null) => Promise<unknown> }) {
+  const [v, setV] = useState(value === null ? "" : String(value));
+  return (
+    <Labeled label="Wait before translating" hint={`Hours after the file arrives, so other tools can find subtitles first. Empty uses the default (${fallback} h).`}>
+      {(id) => <input id={id} type="number" min={0} max={1440} inputMode="numeric" className="field max-w-40" placeholder={String(fallback)} value={v} onChange={(e) => setV(e.target.value)}
+        onBlur={() => { const n = v.trim() === "" ? null : Math.max(0, Math.min(1440, Math.round(Number(v)))); if (n !== value) void onSave(n); }} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />}
+    </Labeled>
+  );
+}
+/** Apply a live request update to any item that owns it. */
+export function patchItem<T extends MediaItem>(it: T, r: { id: number; target_lang: string; status: ReqStatus; progress: number; flagged_lines: number }): T {
+  const t = it.targets[r.target_lang];
+  if (!t) return it;
+  const keep = isActive(r.status) || r.status === "needs_review";
+  return { ...it, targets: { ...it.targets, [r.target_lang]: { ...t, request: keep ? { id: r.id, status: r.status, progress: r.progress, flagged: r.flagged_lines } : null } } };
+}
+export const movieTitle = (m: Movie) => (m.year ? `${m.title} (${m.year})` : m.title);

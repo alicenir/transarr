@@ -17,6 +17,8 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any
 
+from ..config import redact
+
 
 class EventBus:
     def __init__(self, max_queue: int = 1000):
@@ -69,7 +71,7 @@ class LogBuffer(logging.Handler):
                 "time": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
                 "level": record.levelname,
                 "source": record.name,
-                "message": msg,
+                "message": redact(msg),  # shown in the UI, tracebacks included
             }
             self.records.append(entry)
             try:

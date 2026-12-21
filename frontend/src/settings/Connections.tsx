@@ -1,0 +1,186 @@
+import { useState } from "react";
+import { Button, Icon, Labeled, useAction, useUi } from "../components/ui";
+import { api, errText, useApi, type Detected, type Mapping } from "../lib/api";
+import { plural } from "../lib/format";
+import { Card, SwitchRow, useSettings } from "./store";
+
+const APPS = {
+  radarr: { name: "Radarr", port: 7878, what: "Your movies." },
+  sonarr: { name: "Sonarr", port: 8989, what: "Your TV shows." },
+  bazarr: { name: "Bazarr", port: 6767, what: "Optional. Told to rescan after a subtitle is written." },
+} as const;
+type App = keyof typeof APPS;
+interface TestResult { ok: boolean; version?: string; app?: string; error?: string }
+
+/** Turn a client error into something to act on. */
+function explain(name: string, e?: string) {
+  if (!e) return "Connection failed.";
+  if (/unauthori[sz]ed|\b401\b/i.test(e)) return `${name} didn't accept this API key.`;
+  if (/ConnectError|connection|timed? ?out|getaddrinfo|refused/i.test(e)) return `Can't reach ${name} at this address. Check the address and port.`;
+  if (/\b404\b|not found/i.test(e)) return `Something answered, but it isn't ${name}. Check the port and any URL base.`;
+  return e;
+}
+
+export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
+  const { s, save } = useSettings();
+  const { name, port, what } = APPS[app];
+  const secret = s[`${app}_api_key`];
+  const savedUrl = s[`${app}_url`];
+  const [url, setUrl] = useState(savedUrl);
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<TestResult | null>(null);
+  const connected = !!savedUrl && secret.set;
+
+  const connect = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const clean = url.trim().replace(/\/+$/, "");
+      const full = /^https?:\/\//.test(clean) ? clean : `http://${clean}`;
+      const r = await api.post<TestResult>("/connections/test", { kind: app, url: full, api_key: key.trim() || null });
+      if (r.ok && r.app && r.app.toLowerCase() !== app) Object.assign(r, { ok: false, error: `This is the address of ${r.app}, not ${name}.` });
+      setResult(r);
+      if (r.ok && (await save({ [`${app}_url`]: full, ...(key.trim() && { [`${app}_api_key`]: key.trim() }) }))) {
+        setUrl(full);
+        setKey("");
+        onSaved?.();
+      }
+    } catch (e) {
+      setResult({ ok: false, error: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const disconnect = async () => {
+    if (await save({ [`${app}_url`]: "", [`${app}_api_key`]: "" })) { setUrl(""); setKey(""); setResult(null); }
+  };
+  return (
+    <Card title={name} sub={what} action={connected && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />Set up</span>}>
+      <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Labeled label="Address">
+            {(id) => <input id={id} className="field" inputMode="url" autoComplete="off" spellCheck={false} placeholder={`http://192.168.1.10:${port}`} value={url} onChange={(e) => setUrl(e.target.value)} />}
+          </Labeled>
+          <Labeled label="API key" hint={`In ${name}: Settings, General.`}>
+            {(id) => <input id={id} type="password" className="field" autoComplete="new-password" spellCheck={false} placeholder={secret.set ? `Saved (${secret.masked})` : ""} value={key} onChange={(e) => setKey(e.target.value)} />}
+          </Labeled>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" variant={connected ? "soft" : "primary"} busy={busy} disabled={!url.trim() || (!key.trim() && !secret.set)}>{connected ? "Test and save" : `Connect ${name}`}</Button>
+          {connected && <Button variant="ghost" onClick={disconnect}>Disconnect</Button>}
+          {result && (result.ok
+            ? <span role="status" className="flex items-center gap-1.5 text-ok"><Icon name="check" size={16} />Connected{result.version && `, version ${result.version}`}</span>
+            : <span role="alert" className="min-w-0 break-words text-bad">{explain(name, result.error)}</span>)}
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+export function PathMappingCard() {
+  const { data, reload } = useApi<Mapping[]>("/path-mappings");
+  const [found, setFound] = useState<Detected | null>(null);
+  const [draft, setDraft] = useState({ remote_prefix: "", local_prefix: "" });
+  const { busy, run } = useAction();
+  const { toast } = useUi();
+  const add = (m: { remote_prefix: string; local_prefix: string }) => api.post("/path-mappings", m);
+  const detect = () => run("detect", async () => setFound(await api.post<Detected>("/path-mappings/detect")));
+  const fresh = found?.proposals.filter((p) => !p.identity && !data?.some((m) => m.remote_prefix === p.remote_prefix && m.local_prefix === p.local_prefix)) ?? [];
+  const same = found?.proposals.filter((p) => p.identity) ?? [];
+  return (
+    <Card title="Path mapping" sub="Radarr and Sonarr may see your files under a different folder than TransArr does. Detect compares real files on both sides."
+      action={<Button busy={busy === "detect"} onClick={detect}>Detect automatically</Button>}>
+      {found && (
+        <div role="status" className="grid gap-3 rounded-xl bg-s2 p-4">
+          {found.errors.map((e) => <p key={e} className="break-words text-bad">{e}</p>)}
+          {same.map((p) => <p key={p.remote_prefix} className="flex items-center gap-2"><Icon name="check" size={16} className="text-ok" /><span className="wrap-anywhere">{p.remote_prefix} is the same on both sides, no mapping needed.</span></p>)}
+          {fresh.map((p) => <p key={p.remote_prefix} className="wrap-anywhere">{p.remote_prefix} → {p.local_prefix} <span className="num text-mute">({plural(p.matched, "file")} matched)</span></p>)}
+          {fresh.length > 0 && (
+            <div>
+              <Button variant="primary" busy={busy === "use"} onClick={() => run("use", async () => {
+                for (const p of fresh) await add({ remote_prefix: p.remote_prefix, local_prefix: p.local_prefix });
+                await reload();
+                setFound(null);
+                toast("Path mapping saved. It applies from the next library sync.");
+              })}>Use {fresh.length === 1 ? "this mapping" : "these mappings"}</Button>
+            </div>
+          )}
+          {found.unmatched.length > 0 && <p className="text-sm wrap-anywhere text-warn">Couldn't find {plural(found.unmatched.length, "sampled file")}, for example {found.unmatched[0].remote_path}</p>}
+          {!found.errors.length && !found.proposals.length && !found.unmatched.length && <p className="text-mute">No files to compare yet. Connect Radarr or Sonarr first.</p>}
+        </div>
+      )}
+      {!!data?.length && (
+        <ul className="grid gap-1">
+          {data.map((m) => (
+            <li key={m.id} className="flex items-center gap-3">
+              <span className="min-w-0 flex-1 wrap-anywhere">{m.remote_prefix} → {m.local_prefix}</span>
+              <Button variant="ghost" icon="trash" aria-label={`Delete mapping for ${m.remote_prefix}`} onClick={() => run("del", async () => { await api.del(`/path-mappings/${m.id}`); await reload(); })} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <details>
+        <summary className="inline-flex min-h-11 items-center text-mute hover:text-text">Add a mapping by hand</summary>
+        <form className="mt-2 grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]" onSubmit={(e) => {
+          e.preventDefault();
+          void run("add", async () => { await add(draft); setDraft({ remote_prefix: "", local_prefix: "" }); await reload(); });
+        }}>
+          <Labeled label="Folder in Radarr or Sonarr">{(id) => <input id={id} className="field" placeholder="/data/movies" value={draft.remote_prefix} onChange={(e) => setDraft({ ...draft, remote_prefix: e.target.value })} />}</Labeled>
+          <Labeled label="Same folder in TransArr">{(id) => <input id={id} className="field" placeholder="/media/movies" value={draft.local_prefix} onChange={(e) => setDraft({ ...draft, local_prefix: e.target.value })} />}</Labeled>
+          <Button type="submit" busy={busy === "add"} disabled={!draft.remote_prefix.trim() || !draft.local_prefix.trim()}>Add mapping</Button>
+        </form>
+      </details>
+    </Card>
+  );
+}
+
+export async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false; // clipboard needs https or localhost
+  }
+}
+
+export function CopyRow({ label, value }: { label: string; value: string }) {
+  const { toast } = useUi();
+  return (
+    <Labeled label={label}>
+      {(id) => (
+        <div className="flex gap-2">
+          <input id={id} readOnly className="field" value={value} onFocus={(e) => e.target.select()} />
+          <Button icon="copy" aria-label={`Copy ${label}`} onClick={async () => { if (await copyText(value)) toast("Copied"); else toast("Your browser blocked copying. Select the text and copy it.", { tone: "bad" }); }} />
+        </div>
+      )}
+    </Labeled>
+  );
+}
+
+function WebhooksCard() {
+  const { data } = useApi<{ radarr: string; sonarr: string }>("/connections/webhooks");
+  if (!data) return null;
+  return (
+    <Card title="React to new downloads" sub="Optional. In Radarr and Sonarr open Settings, Connect, add a Webhook, turn on 'On File Import' and 'On File Upgrade', and paste the address.">
+      <CopyRow label="Radarr webhook" value={data.radarr} />
+      <CopyRow label="Sonarr webhook" value={data.sonarr} />
+    </Card>
+  );
+}
+
+export function Connections() {
+  return (
+    <>
+      <ArrCard app="radarr" />
+      <ArrCard app="sonarr" />
+      <PathMappingCard />
+      <ArrCard app="bazarr" />
+      <WebhooksCard />
+      <Card title="New titles">
+        <SwitchRow k="radarr_default_include" label="Include new movies in automatic translation" />
+        <SwitchRow k="sonarr_default_include" label="Include new shows in automatic translation" />
+      </Card>
+    </>
+  );
+}

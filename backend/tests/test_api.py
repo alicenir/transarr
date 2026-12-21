@@ -178,3 +178,22 @@ async def test_stats_counts_missing(client, services, world):
     await services.library.sync_movies()
     lib = (await client.get("/api/stats")).json()["library"]
     assert (lib["movies"], lib["movies_missing"], lib["episodes_missing"], lib["files_not_found"]) == (3, 1, 0, 1)
+
+
+async def test_ui_logs_are_redacted(client, services):
+    import logging
+
+    from app.services.events import log_buffer
+
+    logger = logging.getLogger("transarr.test")
+    logger.addHandler(log_buffer)
+    try:
+        try:
+            raise RuntimeError("call to http://x/api?apikey=rk-123456789 failed")
+        except RuntimeError:
+            logger.exception("sync failed with rk-123456789")
+    finally:
+        logger.removeHandler(log_buffer)
+    body = (await client.get("/api/logs?q=sync failed")).text
+    assert "sync failed" in body and "RuntimeError" in body
+    assert "rk-123456789" not in body

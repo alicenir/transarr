@@ -21,8 +21,10 @@ from ..connectors.radarr import RadarrClient
 from ..connectors.sonarr import SonarrClient
 from ..models import Episode, Movie, PathMapping, Season, Show, Subtitle
 from ..settings_store import SettingsStore
+from . import files
 from . import parser as P
 from .events import bus
+from .journal import Journal
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +44,7 @@ class FoundSub:
     title: str | None = None
     created_by_us: bool = False
     valid: bool = True
+    size: int | None = None
 
 
 @dataclass
@@ -58,7 +61,14 @@ class ScanResult:
         return f"{self.size}:{int(self.mtime or 0)}" if self.exists else None
 
 
-def scan_sidecars(video_path: str, our_tag: str, target_langs: list[str]) -> list[FoundSub]:
+def _size(p: Path) -> int | None:
+    try:
+        return p.stat().st_size
+    except OSError:
+        return None
+
+
+def scan_sidecars(video_path: str, our_tag: str, target_langs: list[str], ours: set[str] = frozenset()) -> list[FoundSub]:
     vp = Path(video_path)
     out = []
     for p in P.find_sidecar_subs(vp):
@@ -76,15 +86,17 @@ def scan_sidecars(video_path: str, our_tag: str, target_langs: list[str]) -> lis
                 lang=name.lang,
                 caption=name.caption,
                 fmt=p.suffix.lower().lstrip("."),
-                created_by_us=bool(our_tag) and our_tag.lower() in name.tags,
+                created_by_us=str(p) in ours or (bool(our_tag) and our_tag.lower() in name.tags),
                 valid=valid,
+                size=_size(p),
             )
         )
     return out
 
 
 async def scan_video(
-    video_path: str | None, previous_sig: str | None, use_embedded: bool, our_tag: str, target_langs: list[str]
+    video_path: str | None, previous_sig: str | None, use_embedded: bool, our_tag: str, target_langs: list[str],
+    ours: set[str] = frozenset(),
 ) -> ScanResult:
     if not video_path:
         return ScanResult(exists=False)
@@ -93,7 +105,7 @@ async def scan_video(
     except OSError:
         return ScanResult(exists=False)
     res = ScanResult(exists=True, size=st.st_size, mtime=st.st_mtime)
-    res.sidecars = await asyncio.to_thread(scan_sidecars, video_path, our_tag, target_langs)
+    res.sidecars = await asyncio.to_thread(scan_sidecars, video_path, our_tag, target_langs, ours)
     if use_embedded and res.sig != previous_sig:
         pr = await probe_mod.probe(video_path)
         if pr.error:
@@ -128,7 +140,7 @@ def apply_scan(owner: Movie | Episode, res: ScanResult, session: AsyncSession) -
         owner.subtitles.append(
             Subtitle(
                 kind=f.kind, path=f.path, lang=f.lang, caption=f.caption, fmt=f.fmt, title=f.title,
-                created_by_us=f.created_by_us, valid=f.valid,
+                created_by_us=f.created_by_us, valid=f.valid, size=f.size,
             )
         )
     if not keep_embedded:
@@ -137,25 +149,45 @@ def apply_scan(owner: Movie | Episode, res: ScanResult, session: AsyncSession) -
 
 
 # ============================================================================ service
+#: a sync that would drop this many titles at once stops and asks first
+HOLD_MOVIES, HOLD_EPISODES, HOLD_SHARE = 5, 20, 0.25
+
+
+def looks_wrong(existing: int, gone: int, floor: int) -> bool:
+    """Too many titles vanished at once: more likely an outage or a wrong setting than a clean-out."""
+    if existing and gone == existing:
+        return True
+    return gone > floor and gone > existing * HOLD_SHARE
+
+
+def plural(count: int, word: str) -> str:
+    return f"{count:,} {word}{'' if count == 1 else 's'}"
+
+
 @dataclass
 class SyncSummary:
     kind: str
     total: int = 0
     added: int = 0
     removed: int = 0
+    new_episodes: int = 0
     missing_files: int = 0
+    held: int = 0  # titles that vanished but were kept until the user confirms
+    held_titles: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
     def message(self) -> str:
-        def n(count: int, word: str) -> str:
-            return f"{count} {word}{'' if count == 1 else 's'}"
-
+        word = "movie" if self.kind == "movies" else "show"
         parts = [f"{self.added} new"] if self.added else []
+        if self.new_episodes:
+            parts.append(plural(self.new_episodes, "new episode"))
         if self.removed:
-            parts.append(f"{self.removed} removed")
+            parts.append(f"{self.removed} deleted")
+        if self.held:
+            parts.append(f"{plural(self.held, 'title')} vanished and wait for your OK")
         if self.missing_files:
-            parts.append(f"{n(self.missing_files, 'file')} not found, check path mapping")
-        return n(self.total, self.kind.removesuffix("s")) + (f" ({', '.join(parts)})" if parts else "")
+            parts.append(f"{plural(self.missing_files, 'file')} not found")
+        return ", ".join(parts) if parts else f"nothing new, {plural(self.total, word)}"
 
 
 class LibraryService:
@@ -169,6 +201,7 @@ class LibraryService:
         self.store = store
         self.http = http
         self.scan_parallelism = 4
+        self.journal = Journal(sessionmaker)
         self._locks = {"movies": asyncio.Lock(), "shows": asyncio.Lock()}
 
     # ------------------------------------------------------------------ clients
@@ -200,18 +233,27 @@ class LibraryService:
     def _scan_args(self) -> tuple[bool, str, list[str]]:
         return bool(self.store["use_embedded_subtitles"]), self.store["subtitle_tag"], self.store["target_languages"]
 
-    async def _scan_many(self, owners: list[Movie | Episode], force: bool = False) -> list[ScanResult]:
+    async def _scan_many(
+        self, session: AsyncSession, owners: list[Movie | Episode], force: bool = False, kind: str | None = None
+    ) -> list[ScanResult]:
         use_embedded, tag, targets = self._scan_args()
+        ours = await files.our_paths(session)
+        done = 0
         sem = asyncio.Semaphore(self.scan_parallelism)
 
         async def one(o: Movie | Episode) -> ScanResult:
             async with sem:
-                return await scan_video(o.file_path, None if force else o.scan_sig, use_embedded, tag, targets)
+                res = await scan_video(o.file_path, None if force else o.scan_sig, use_embedded, tag, targets, ours)
+            nonlocal done
+            done += 1
+            if kind and (done % 10 == 0 or done == len(owners)):
+                bus.publish("sync.progress", {"kind": kind, "done": done, "total": len(owners)})
+            return res
 
         return await asyncio.gather(*(one(o) for o in owners))
 
     # ------------------------------------------------------------------ movies
-    async def sync_movies(self, only_radarr_id: int | None = None) -> SyncSummary:
+    async def sync_movies(self, only_radarr_id: int | None = None, confirm_removed: bool = False) -> SyncSummary:
         summary = SyncSummary("movies")
         client = self.radarr()
         if client is None:
@@ -251,14 +293,19 @@ class LibraryService:
                     m.added_at = rm.file_added_at or rm.added_at
                     m.synced_at = utcnow()
                     touched.append(m)
-                for rid, m in existing.items():
-                    if rid not in seen:
+                gone = [m for rid, m in existing.items() if rid not in seen]
+                if not only_radarr_id and not confirm_removed and looks_wrong(len(existing), len(gone), HOLD_MOVIES):
+                    summary.held, summary.held_titles = len(gone), [m.title for m in gone[:12]]
+                else:
+                    for m in gone:
+                        await files.forget_owner(session, movie=m)
                         await session.delete(m)
                         summary.removed += 1
                 await session.flush()
-                results = await self._scan_many(touched)
+                results = await self._scan_many(session, touched, kind=None if only_radarr_id else "movies")
                 for m, res in zip(touched, results):
                     apply_scan(m, res, session)
+                    await files.check_owner(session, m)
                 summary.missing_files = sum(1 for m in touched if m.file_missing)
                 summary.total = len(touched) if only_radarr_id else len(seen)
                 await session.commit()
@@ -266,7 +313,7 @@ class LibraryService:
         return summary
 
     # ------------------------------------------------------------------ shows
-    async def sync_shows(self, only_sonarr_id: int | None = None) -> SyncSummary:
+    async def sync_shows(self, only_sonarr_id: int | None = None, confirm_removed: bool = False) -> SyncSummary:
         summary = SyncSummary("shows")
         client = self.sonarr()
         if client is None:
@@ -295,6 +342,17 @@ class LibraryService:
                     q = q.where(Show.sonarr_id == only_sonarr_id)
                 shows = {s.sonarr_id: s for s in (await session.execute(q)).scalars()}
                 default_include = bool(self.store["sonarr_default_include"])
+                here = {e.sonarr_id for rep in episode_lists for e in rep if e.file_path}
+                known = list(
+                    await session.execute(
+                        select(Episode.sonarr_id, Show.title).join(Show, Show.id == Episode.show_id)
+                        .where(Show.sonarr_id.in_(list(shows)))
+                    )
+                )
+                lost = [(eid, title) for eid, title in known if eid not in here]
+                hold = not only_sonarr_id and not confirm_removed and looks_wrong(len(known), len(lost), HOLD_EPISODES)
+                if hold:
+                    summary.held, summary.held_titles = len(lost), sorted({t for _, t in lost})[:12]
                 touched_eps: list[Episode] = []
                 seen_series: set[int] = set()
                 for rs, rep in zip(series, episode_lists):
@@ -333,6 +391,8 @@ class LibraryService:
                         if ep is None:
                             ep = Episode(sonarr_id=re_.sonarr_id, show_id=show.id, season_id=season.id, include=True, subtitles=[])
                             session.add(ep)
+                            if rs.sonarr_id in shows:
+                                summary.new_episodes += 1
                         seen_eps.add(re_.sonarr_id)
                         ep.season_id, ep.season_number, ep.episode_number = season.id, re_.season_number, re_.episode_number
                         ep.title, ep.air_date, ep.monitored = re_.title, re_.air_date, re_.monitored
@@ -342,20 +402,26 @@ class LibraryService:
                         ep.remote_path, ep.file_path = re_.file_path, new_local
                         ep.added_at, ep.synced_at = re_.file_added_at, utcnow()
                         touched_eps.append(ep)
+                    if hold:
+                        continue
                     for sid, ep in episodes.items():
                         if sid not in seen_eps:
+                            await files.forget_owner(session, episodes=[ep])
                             await session.delete(ep)
                     for num, season in seasons.items():
                         if not any(e.season_number == num for e in with_files):
                             await session.delete(season)
                 for sid, show in shows.items():
-                    if sid not in seen_series:
+                    if sid not in seen_series and not hold:
+                        eps_gone = (await session.execute(select(Episode).where(Episode.show_id == show.id))).scalars()
+                        await files.forget_owner(session, episodes=list(eps_gone))
                         await session.delete(show)
                         summary.removed += 1
                 await session.flush()
-                results = await self._scan_many(touched_eps)
+                results = await self._scan_many(session, touched_eps, kind=None if only_sonarr_id else "shows")
                 for ep, res in zip(touched_eps, results):
                     apply_scan(ep, res, session)
+                    await files.check_owner(session, ep)
                 summary.missing_files = sum(1 for e in touched_eps if e.file_missing)
                 summary.total = len(seen_series)
                 await session.commit()
@@ -370,8 +436,9 @@ class LibraryService:
             )
             if owner is None:
                 return
-            (res,) = await self._scan_many([owner], force=force)
+            (res,) = await self._scan_many(session, [owner], force=force)
             apply_scan(owner, res, session)
+            await files.check_owner(session, owner)
             await session.commit()
         bus.publish("library.changed", {"kind": "movies" if movie_id else "shows"})
 

@@ -31,6 +31,7 @@ class TranslateBody(BaseModel):
     source_path: str | None = None  # default: best source
     sdh_mode: Literal["translate", "strip_tags", "skip"] | None = None
     overwrite: bool = True
+    context_level: Literal["quick", "scene", "full"] | None = None
 
 
 class BulkBody(BaseModel):
@@ -144,6 +145,7 @@ async def translate_movie(movie_id: int, body: TranslateBody, services: Services
     d = await services.automation.queue_movie(
         movie_id, "manual", respect_rules=False, targets=targets, allow_overwrite=body.overwrite,
         source_path=body.source_path, options={"sdh_mode": body.sdh_mode} if body.sdh_mode else None,
+        context_level=body.context_level,
     )
     if d.reason == "not found":
         raise HTTPException(404, "movie not found")
@@ -328,6 +330,7 @@ async def translate_episode(episode_id: int, body: TranslateBody, services: Serv
     d = await services.automation.queue_episode(
         episode_id, "manual", respect_rules=False, targets=_targets(body.target_lang), allow_overwrite=body.overwrite,
         source_path=body.source_path, options={"sdh_mode": body.sdh_mode} if body.sdh_mode else None,
+        context_level=body.context_level,
     )
     if d.reason == "not found":
         raise HTTPException(404, "episode not found")
@@ -407,5 +410,38 @@ async def library_gaps(session: AsyncSession, services: Services) -> dict:
 # ============================================================================ sync
 @router.post("/library/sync")
 async def sync_library(services: Services = Depends(get_services)):
-    started = services.tasks.run_now("library_sync")
-    return {"started": started, "running": services.tasks.is_running("library_sync")}
+    names = [n for n, ok in (("movies_sync", services.store.radarr_configured()), ("shows_sync", services.store.sonarr_configured())) if ok]
+    started = [n for n in names if services.tasks.run_now(n)]
+    return {"started": bool(started), "running": any(services.tasks.is_running(n) for n in names)}
+
+
+class ConfirmRemoved(BaseModel):
+    kind: Literal["movies", "shows"]
+
+
+@router.post("/library/confirm-removed")
+async def confirm_removed(body: ConfirmRemoved, services: Services = Depends(get_services)):
+    """The user says the titles that vanished at once are really deleted."""
+    lib = services.library
+    summary = await (lib.sync_movies(confirm_removed=True) if body.kind == "movies" else lib.sync_shows(confirm_removed=True))
+    if summary.errors:
+        raise HTTPException(502, "; ".join(summary.errors))
+    await services.store.update({f"{body.kind}_held": []})
+    await lib.journal.resolve(f"held:{body.kind}")
+    return {"removed": summary.removed, "message": summary.message()}
+
+
+# ============================================================================ leftovers
+class RemoveLeftovers(BaseModel):
+    keys: list[str] = Field(min_length=1, max_length=5000)
+
+
+@router.get("/leftovers")
+async def list_leftovers(services: Services = Depends(get_services)):
+    return await services.leftovers.listing()
+
+
+@router.post("/leftovers/delete")
+async def delete_leftovers(body: RemoveLeftovers, services: Services = Depends(get_services)):
+    """Delete subtitles TransArr made for titles that are gone. Videos and other subtitles are never touched."""
+    return await services.leftovers.remove(body.keys)

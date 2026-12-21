@@ -161,7 +161,7 @@ async def test_glossary_crud(client):
 
 async def test_tasks_and_languages(client):
     tasks = {t["name"]: t for t in (await client.get("/api/tasks")).json()}
-    assert set(tasks) == {"library_sync", "automation", "cleanup"}
+    assert set(tasks) == {"movies_sync", "shows_sync", "automation", "cleanup"}
     assert tasks["automation"]["enabled"] is False
     langs = (await client.get("/api/languages")).json()
     he = next(x for x in langs if x["code"] == "he")
@@ -194,6 +194,6 @@ async def test_ui_logs_are_redacted(client, services):
             logger.exception("sync failed with rk-123456789")
     finally:
         logger.removeHandler(log_buffer)
-    body = (await client.get("/api/logs?q=sync failed")).text
+    body = (await client.get("/api/log/export")).text
     assert "sync failed" in body and "RuntimeError" in body
     assert "rk-123456789" not in body

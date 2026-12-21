@@ -114,7 +114,7 @@ async def test_unmapped_paths_report_missing_files(services, world, sessionmaker
     world.add_movie(1, "Elsewhere", "/srv/films/E/E.mkv")
     summary = await services.library.sync_movies()
     assert summary.missing_files == 1
-    assert "check path mapping" in summary.message()
+    assert "1 file not found" in summary.message()
 
 
 async def test_detect_mappings_proposes_prefix(services, world, monkeypatch, tmp_path):

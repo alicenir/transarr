@@ -14,9 +14,12 @@ from . import __version__
 from .api import (
     routes_glossary,
     routes_library,
+    routes_log,
+    routes_queue,
     routes_requests,
     routes_services,
     routes_settings,
+    routes_story,
     routes_system,
     routes_webhooks,
 )
@@ -25,10 +28,13 @@ from .db import dispose_db, init_db, session_factory
 from .deps import Services
 from .models import TranslationRequest
 from .services.automation import Automation
+from .services.bulk import Bulk
 from .services.events import log_buffer
-from .services.library import LibraryService
+from .services.files import Leftovers
+from .services.journal import Problem
+from .services.library import LibraryService, plural
 from .services.router import AdapterRegistry
-from .services.tasks import TaskDef, TaskRunner, cleanup
+from .services.tasks import TaskDef, TaskFailed, TaskRunner, cleanup
 from .services.translator import Translator
 from .settings_store import SettingsStore
 
@@ -52,12 +58,28 @@ async def build_services(
     automation = Automation(sm, store, translator)
     tasks = TaskRunner(sm, store)
 
-    async def library_sync() -> str:
-        parts = []
-        for fn in (library.sync_movies, library.sync_shows):
-            summary = await fn()
-            parts.append("; ".join(summary.errors) if summary.errors else summary.message())
-        return "; ".join(p for p in parts if p)
+    leftovers = Leftovers(sm)
+
+    async def sync(kind: str) -> str:
+        app_name = "Radarr" if kind == "movies" else "Sonarr"
+        summary = await (library.sync_movies() if kind == "movies" else library.sync_shows())
+        if summary.errors:
+            raise TaskFailed(Problem(
+                f"{app_name} did not answer", "Check that it is running and that its address and key in Settings are right.",
+                "connections", kind, "\n".join(summary.errors),
+            ))
+        await store.update({f"{kind}_held": summary.held_titles + ([""] * (summary.held - len(summary.held_titles)))})
+        if summary.held:
+            await library.journal.fail(Problem(
+                f"{plural(summary.held, 'title')} vanished from {app_name} at once",
+                "Nothing was removed here. If you really deleted them, confirm it in Tasks.", "task", f"{kind}_sync",
+                ", ".join(summary.held_titles), f"held:{kind}",
+            ), "tasks")
+        else:
+            await library.journal.resolve(f"held:{kind}")
+            if store["leftovers_mode"] == "delete":
+                await leftovers.remove()
+        return summary.message()
 
     async def automation_run() -> str:
         return (await automation.run()).message()
@@ -65,13 +87,16 @@ async def build_services(
     async def cleanup_run() -> str:
         return await cleanup(sm)
 
-    tasks.register(TaskDef("library_sync", "Sync library from Radarr / Sonarr", library_sync, schedule_key="sync_schedule",
-                           enabled=lambda: store.radarr_configured() or store.sonarr_configured()))
-    tasks.register(TaskDef("automation", "Translate missing subtitles", automation_run, schedule_key="automation_schedule",
+    tasks.register(TaskDef("movies_sync", "Sync movies", lambda: sync("movies"), schedule_key="movies_schedule",
+                           enabled=store.radarr_configured))
+    tasks.register(TaskDef("shows_sync", "Sync TV shows", lambda: sync("shows"), schedule_key="shows_schedule",
+                           enabled=store.sonarr_configured))
+    tasks.register(TaskDef("automation", "Translate what is missing", automation_run, schedule_key="automation_schedule",
                            enabled=lambda: bool(store["automation_enabled"])))
-    tasks.register(TaskDef("cleanup", "Clean up old history", cleanup_run, fixed_schedule="30 4 * * *"))
+    tasks.register(TaskDef("cleanup", "Clear old history", cleanup_run, fixed_schedule="30 4 * * *", quiet=True))
     store.on_change(tasks.on_settings_change)
-    return Services(sm, store, registry, library, translator, automation, tasks, http)
+    bulk = Bulk(sm, store, automation, translator)
+    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http)
 
 
 @asynccontextmanager
@@ -99,7 +124,8 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="TransArr", version=__version__, lifespan=lifespan)
-    for r in (routes_system, routes_settings, routes_services, routes_library, routes_requests, routes_glossary, routes_webhooks):
+    for r in (routes_system, routes_settings, routes_services, routes_library, routes_requests, routes_glossary,
+              routes_queue, routes_story, routes_log, routes_webhooks):
         app.include_router(r.router)
 
     static = get_settings().static_dir

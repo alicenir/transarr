@@ -62,12 +62,21 @@ SPECS: dict[str, Spec] = {
     "prefer_non_sdh_source": Spec(True, "bool"),
     "use_embedded_subtitles": Spec(True, "bool"),
     # --- automation
-    "sync_schedule": Spec("0 */6 * * *", "cron"),
+    # an empty schedule means "only when I ask"
+    "movies_schedule": Spec("0 */6 * * *", "cron"),
+    "shows_schedule": Spec("0 */6 * * *", "cron"),
+    "leftovers_mode": Spec("ask", "choice", ("ask", "delete")),
+    # titles that vanished in one go and are kept until the user confirms (first names, then blanks)
+    "movies_held": Spec([], "names"),
+    "shows_held": Spec([], "names"),
     "automation_enabled": Spec(False, "bool"),
     "automation_schedule": Spec("15 * * * *", "cron"),
     "max_translations_per_run": Spec(10, "int", min=1, max=500),
     "movie_delay_hours": Spec(6, "int", min=0, max=24 * 60),
     "show_delay_hours": Spec(6, "int", min=0, max=24 * 60),
+    # --- translating
+    "context_level": Spec("scene", "choice", ("quick", "scene", "full")),
+    "queue_paused": Spec(False, "bool"),
     # --- quality
     "batch_size": Spec(25, "int", min=10, max=50),
     "context_before": Spec(3, "int", min=0, max=10),
@@ -119,14 +128,18 @@ def _validate(key: str, value: Any) -> Any:
             raise SettingError("subtitle_tag: letters, digits, - and _ only")
         return value
     if k == "cron":
-        value = str(value).strip()
-        if not croniter.is_valid(value):
+        value = str(value or "").strip()
+        if value and not croniter.is_valid(value):
             raise SettingError(f"{key}: not a valid cron expression")
         return value
     if k == "choice":
         if value not in spec.choices:
             raise SettingError(f"{key}: must be one of {', '.join(spec.choices)}")
         return value
+    if k == "names":
+        if not isinstance(value, list):
+            raise SettingError(f"{key}: expected a list")
+        return [str(v)[:300] for v in value][:20000]
     if k == "langs":
         if not isinstance(value, list):
             raise SettingError(f"{key}: expected a list")
@@ -174,7 +187,11 @@ class SettingsStore:
     async def load(self) -> None:
         async with self.sessionmaker() as session:
             rows = (await session.execute(select(Setting))).scalars().all()
+        stored = {r.key for r in rows}
         for row in rows:
+            if row.key == "sync_schedule" and not stored & {"movies_schedule", "shows_schedule"}:
+                old = _validate("movies_schedule", json.loads(row.value))  # one schedule for both, before v3
+                self._values["movies_schedule"] = self._values["shows_schedule"] = old
             if row.key not in SPECS:
                 continue
             try:

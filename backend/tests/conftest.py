@@ -52,6 +52,12 @@ class FakeWorld:
         self.files: dict[int, list[dict]] = {}
         self.llm_calls: list[dict] = []
         self.llm_mode = "good"  # good | english | down
+        self.systems: list[str] = []  # system prompts, one per call
+        self.scripts: list[str] = []  # subtitles sent for reading
+        self.notes: dict = {"summary": "Two people test a film.", "characters": [], "terms": [], "scenes": []}
+        self.said: dict[int, dict] = {}  # line id -> {"by":…, "to":…, "unsure":…}
+        self.fix = "שורה קצרה"
+        self.tokens = (100, 50)
         self.commands: list[tuple[str, dict]] = []
 
     def add_movie(self, mid: int, title: str, path: str | None, year: int = 2020, monitored: bool = True, added="2020-01-01T00:00:00Z"):
@@ -115,15 +121,22 @@ class FakeWorld:
     def _llm(self, req: httpx.Request) -> httpx.Response:
         body = _json.loads(req.content)
         user = body["messages"][-1]["content"]
-        payload = _json.loads(user[user.index("{"):]) if '"task"' in user else {}
+        self.systems.append(body["messages"][0]["content"])
+        payload, end = _json.JSONDecoder().raw_decode(user, user.index("{")) if '"task"' in user else ({}, 0)
         self.llm_calls.append(payload)
         if self.llm_mode == "down":
             return httpx.Response(400, json={"error": "bad key"})
         ids = [c["id"] for c in payload.get("cues", [])]
         text = (lambda i: he_line(i)) if self.llm_mode == "good" else (lambda i: "Plain English sentence here")
-        content = _json.dumps({"translations": [{"id": i, "text": text(i)} for i in ids]}, ensure_ascii=False)
+        answer = {"translations": [{"id": i, "text": text(i), **self.said.get(i, {})} for i in ids]}
+        if payload.get("task") == "read_story":
+            self.scripts.append(user[end:].strip())
+            answer = self.notes
+        elif payload.get("task") == "fix_line":
+            answer = {"text": self.fix}
+        content = _json.dumps(answer, ensure_ascii=False)
         return httpx.Response(200, json={"choices": [{"message": {"content": content}}],
-                                         "usage": {"prompt_tokens": 100, "completion_tokens": 50}})
+                                         "usage": {"prompt_tokens": self.tokens[0], "completion_tokens": self.tokens[1]}})
 
 
 @pytest.fixture
@@ -176,7 +189,7 @@ async def services(sessionmaker_, world, tmp_path):
 
 
 SRT_EN = "".join(
-    f"{i}\n00:00:{i:02d},000 --> 00:00:{i:02d},900\nThis is English sentence number {i} for testing.\n\n"
+    f"{i}\n00:00:{i * 4:02d},000 --> 00:00:{i * 4 + 2:02d},900\nThis is English sentence number {i} for testing.\n\n"
     for i in range(1, 8)
 )
 

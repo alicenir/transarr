@@ -165,6 +165,7 @@ class Subtitle(Base):
     title: Mapped[str | None] = mapped_column(String(300))
     created_by_us: Mapped[bool] = mapped_column(Boolean, default=False)
     valid: Mapped[bool] = mapped_column(Boolean, default=True)  # labelled language matches its script
+    size: Mapped[int | None] = mapped_column(Integer)  # bytes, used to estimate the number of lines
 
     movie: Mapped[Movie | None] = relationship(back_populates="subtitles")
     episode: Mapped[Episode | None] = relationship(back_populates="subtitles")
@@ -198,6 +199,11 @@ class TranslationRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id", ondelete="SET NULL"), index=True)
+    queue_order: Mapped[int] = mapped_column(Integer, default=0)  # inside its batch; single requests go first
+    context_level: Mapped[str] = mapped_column(String(10), default="scene")  # quick|scene|full
+    video_path: Mapped[str | None] = mapped_column(String(1000))
+    model: Mapped[str | None] = mapped_column(String(200))
 
     lines: Mapped[list[TranslationLine]] = relationship(
         back_populates="request", cascade="all, delete-orphan", passive_deletes=True, order_by="TranslationLine.position"
@@ -225,12 +231,50 @@ class TranslationLine(Base):
     retry_count: Mapped[int] = mapped_column(Integer, default=0)
     service_name: Mapped[str | None] = mapped_column(String(100))
     cache_hit: Mapped[bool] = mapped_column(Boolean, default=False)
+    speaker: Mapped[str | None] = mapped_column(String(100))
+    addressee: Mapped[str | None] = mapped_column(String(100))
+    reviewed: Mapped[bool] = mapped_column(Boolean, default=False)  # a person looked at it
 
     request: Mapped[TranslationRequest] = relationship(back_populates="lines")
     __table_args__ = (
         UniqueConstraint("request_id", "position", name="uq_line_pos"),
         Index("ix_lines_req_status", "request_id", "status"),
     )
+
+
+class Batch(Base):
+    """A bulk translation: many requests with one context level, order and spending cap."""
+
+    __tablename__ = "batches"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(15), default="running", index=True)  # running|paused|done|cancelled
+    paused_reason: Mapped[str | None] = mapped_column(String(15))  # user|cap|trial
+    context_level: Mapped[str] = mapped_column(String(10), default="scene")
+    cap_usd: Mapped[float | None] = mapped_column(Float)  # None = no cap
+    pause_after: Mapped[int | None] = mapped_column(Integer)  # "try one title first"
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Story(Base):
+    """What the translator knows about a movie, a show, or one episode's plot. AI-written, user-editable."""
+
+    __tablename__ = "stories"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    movie_id: Mapped[int | None] = mapped_column(ForeignKey("movies.id", ondelete="CASCADE"), index=True)
+    show_id: Mapped[int | None] = mapped_column(ForeignKey("shows.id", ondelete="CASCADE"), index=True)
+    episode_id: Mapped[int | None] = mapped_column(ForeignKey("episodes.id", ondelete="CASCADE"), index=True)
+    target_lang: Mapped[str] = mapped_column(String(15))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    summary_edited: Mapped[bool] = mapped_column(Boolean, default=False)
+    characters_json: Mapped[str] = mapped_column(Text, default="[]")
+    scenes_json: Mapped[str] = mapped_column(Text, default="[]")
+    register: Mapped[str] = mapped_column(String(15), default="everyday")  # everyday|slang|formal|period
+    swearing: Mapped[str] = mapped_column(String(10), default="keep")  # keep|soften
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when the AI read the subtitles
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class GlossaryTerm(Base):
@@ -253,10 +297,58 @@ class TranslationCache(Base):
     target_lang: Mapped[str] = mapped_column(String(15))
     model: Mapped[str] = mapped_column(String(200))
     translated_text: Mapped[str] = mapped_column(Text)
+    speaker: Mapped[str | None] = mapped_column(String(100))
+    addressee: Mapped[str | None] = mapped_column(String(100))
+    warnings: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 # ============================================================================ system
+class WrittenFile(Base):
+    """A subtitle file TransArr wrote. Kept apart from the history, so ownership is never forgotten."""
+
+    __tablename__ = "written_files"
+    path: Mapped[str] = mapped_column(String(1000), primary_key=True)
+    sha: Mapped[str] = mapped_column(String(64))
+    target_lang: Mapped[str] = mapped_column(String(15))
+    # plain numbers on purpose: they must survive the deletion of the movie or episode
+    movie_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    episode_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    group_key: Mapped[str] = mapped_column(String(300), index=True)  # one row in the UI: a movie or a season
+    title: Mapped[str] = mapped_column(String(600))
+    kind: Mapped[str] = mapped_column(String(10))  # movie|show|file
+    written_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)  # set = leftover
+    reason: Mapped[str | None] = mapped_column(String(15))  # deleted|replaced
+
+
+class LogEntry(Base):
+    """The log people see. ``failure`` rows are written in plain language and carry a fix."""
+
+    __tablename__ = "log_entries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    time: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    level: Mapped[str] = mapped_column(String(10), default="INFO")
+    source: Mapped[str] = mapped_column(String(100), default="")
+    title: Mapped[str] = mapped_column(Text)
+    hint: Mapped[str | None] = mapped_column(Text)
+    detail: Mapped[str | None] = mapped_column(Text)
+    failure: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False)
+    action: Mapped[str | None] = mapped_column(String(20))  # retry|services|connections|task|rescan
+    action_ref: Mapped[str | None] = mapped_column(String(100))
+    dedupe_key: Mapped[str | None] = mapped_column(String(200), index=True)
+
+
+class Player(Base):
+    """A screen the user tested with the Hebrew clip."""
+
+    __tablename__ = "players"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    result: Mapped[str | None] = mapped_column(String(15))  # jumped|perfect|boxes|boxes_jumped
+
+
 class TaskState(Base):
     __tablename__ = "task_state"
     name: Mapped[str] = mapped_column(String(50), primary_key=True)

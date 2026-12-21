@@ -16,7 +16,8 @@ from ..config import get_settings
 from ..deps import Authed, Services, get_db, get_services, ws_authorised
 from ..models import Episode, Movie, Service, Show, StatDaily, TranslationRequest
 from ..services import auth
-from ..services.events import bus, log_buffer
+from ..services.events import bus
+from ..services.journal import Journal
 from ..services.translator import ACTIVE, active_count
 
 router = APIRouter(prefix="/api", tags=["system"])
@@ -95,7 +96,8 @@ async def status(session: AsyncSession = Depends(get_db), services: Services = D
         "bazarr": services.store.bazarr_configured(),
         "services": n_services,
         "active": await active_count(session),
-        "queue_depth": services.translator.depth,
+        "paused": services.translator.paused,
+        "open_failures": await Journal.open_failures(session),
         "target_languages": services.store["target_languages"],
         "onboarding_done": services.store["onboarding_done"],
     }
@@ -155,7 +157,7 @@ async def language_catalog():
     return languages.catalog()
 
 
-# ============================================================================ tasks / logs
+# ============================================================================ tasks
 @router.get("/tasks", dependencies=[Authed])
 async def list_tasks(services: Services = Depends(get_services)):
     return await services.tasks.describe()
@@ -168,17 +170,6 @@ async def run_task(name: str, services: Services = Depends(get_services)):
     except KeyError as e:
         raise HTTPException(404, "unknown task") from e
     return {"started": started}
-
-
-@router.get("/logs", dependencies=[Authed])
-async def logs(level: str | None = None, q: str = "", limit: int = 500):
-    order = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
-    min_i = order.index(level.upper()) if level and level.upper() in order else 0
-    items = [
-        r for r in log_buffer.records
-        if order.index(r["level"]) >= min_i and (not q or q.lower() in r["message"].lower() or q.lower() in r["source"])
-    ]
-    return items[-max(1, min(limit, 1000)):]
 
 
 # ============================================================================ live updates

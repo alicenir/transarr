@@ -19,12 +19,21 @@ from ..config import get_settings, redact
 from ..models import AuthSession, TaskState, TranslationCache, TranslationRequest
 from ..settings_store import SettingsStore
 from .events import bus
+from .journal import Journal, Problem
 
 log = logging.getLogger(__name__)
 
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+class TaskFailed(RuntimeError):
+    """A task could not do its work; carries the explanation for the log."""
+
+    def __init__(self, problem: Problem):
+        super().__init__(f"{problem.title}. {problem.hint}")
+        self.problem = problem
 
 
 @dataclass
@@ -35,12 +44,14 @@ class TaskDef:
     schedule_key: str | None = None  # settings key holding the cron expression
     fixed_schedule: str | None = None
     enabled: Callable[[], bool] = lambda: True
+    quiet: bool = False  # don't note every scheduled run in the log
 
 
 class TaskRunner:
     def __init__(self, sessionmaker: async_sessionmaker[AsyncSession], store: SettingsStore):
         self.sessionmaker = sessionmaker
         self.store = store
+        self.journal = Journal(sessionmaker)
         self.tasks: dict[str, TaskDef] = {}
         self._running: dict[str, asyncio.Task] = {}
         self._loop_task: asyncio.Task | None = None
@@ -118,12 +129,22 @@ class TaskRunner:
         status, message = "ok", ""
         try:
             message = await t.func()
+            await self.journal.resolve(f"task:{t.name}")
+            if trigger == "manual" or not (t.quiet or message.lower().startswith("nothing")):
+                await self.journal.note(t.title, message[:1].upper() + message[1:], "tasks")
         except asyncio.CancelledError:
             status, message = "cancelled", "stopped"
             raise
         except Exception as e:  # noqa: BLE001
-            log.exception("task %s failed", t.name)
             status, message = "error", redact(str(e))[:500]
+            if isinstance(e, TaskFailed):
+                problem = e.problem
+            else:
+                log.exception("task %s failed", t.name)
+                problem = Problem(f"{t.title} did not finish", "Try again. If it keeps failing, the details say why.",
+                                  "task", t.name, f"{type(e).__name__}: {e}")
+            problem.key = f"task:{t.name}"
+            await self.journal.fail(problem, "tasks")
         finally:
             ms = int((time.monotonic() - t0) * 1000)
             try:
@@ -166,7 +187,8 @@ class TaskRunner:
 
 
 async def cleanup(sessionmaker: async_sessionmaker[AsyncSession]) -> str:
-    """Drop finished requests older than history_days, cache entries older than a year, expired sessions."""
+    """Drop finished requests older than history_days, log entries older than 30 days, unused cache, old sessions."""
+    logs = await Journal(sessionmaker).prune()
     days = get_settings().history_days
     cutoff = utcnow() - timedelta(days=days)
     async with sessionmaker() as session:
@@ -179,4 +201,5 @@ async def cleanup(sessionmaker: async_sessionmaker[AsyncSession]) -> str:
         r2 = await session.execute(delete(TranslationCache).where(TranslationCache.created_at < utcnow() - timedelta(days=365)))
         r3 = await session.execute(delete(AuthSession).where(AuthSession.expires_at < utcnow()))
         await session.commit()
-    return f"removed {r1.rowcount} old requests, {r2.rowcount} cache entries, {r3.rowcount} sessions"
+    total = (r1.rowcount or 0) + (r2.rowcount or 0) + (r3.rowcount or 0) + logs
+    return f"{r1.rowcount} old translations and {logs} log entries cleared" if total else "nothing to clear"

@@ -3,6 +3,9 @@
 Lifecycle:  pending -> in_progress -> completed | needs_review | failed
             cancel  -> cancelled          restart while running -> resumed automatically
 
+The queue is the database: requests with status ``pending`` whose batch (if any) is running. A pause, a
+spending limit or a broken service puts a request back to ``pending`` with its finished lines.
+
 Every cue is a ``TranslationLine``. ``run`` only translates lines whose status is ``pending``, so
 resume (after cancel/failure/restart), retry (all lines reset) and "re-translate flagged" (flagged
 lines reset) are the same code path. Lines are committed after every batch and streamed to the UI.
@@ -16,40 +19,98 @@ import logging
 import os
 import tempfile
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from .. import languages
 from ..config import decrypt_secret, get_settings, redact
 from ..connectors import probe as probe_mod
-from ..models import Episode, Service, StatDaily, TranslationCache, TranslationLine, TranslationRequest
+from ..models import Batch, Episode, Movie, Service, StatDaily, TranslationCache, TranslationLine, TranslationRequest
 from ..settings_store import SettingsStore
+from . import files, story
 from . import parser as P
 from .events import bus
 from .glossary import GlossaryContext, load_glossary
+from .journal import Journal, Problem, request_problem, service_problem
 from .lang_detect import analyze_cues
-from .router import PROMPT_VERSION, AdapterRegistry, BatchCue, ProviderConfig, ProviderRouter, Usage
+from .router import (
+    PROMPT_VERSION,
+    AdapterRegistry,
+    BatchCue,
+    ProviderConfig,
+    ProviderError,
+    ProviderRouter,
+    RefusedError,
+    StopWork,
+    Usage,
+)
 from .rtl_formatter import OutCue, format_text, write_ass, write_srt
+from .selection import pick_source
 
 log = logging.getLogger(__name__)
 
 ACTIVE = ("pending", "in_progress")
 FINISHED = ("completed", "needs_review", "failed", "cancelled")
 RETRYABLE_FLAGS = ("service_error", "bad_json")
+#: these never replace a subtitle someone else put there in the meantime
+UNATTENDED = ("bulk", "automation", "webhook")
+#: lines of context around a batch, per level (quick uses the numbers from the settings)
+CONTEXT_LINES = {"scene": (12, 6), "full": (8, 4)}
 PostWrite = Callable[[TranslationRequest], Awaitable[None]]
+
+
+class UserError(RuntimeError):
+    """A failure whose message is already written for people."""
+
+
+class NoServiceError(UserError):
+    pass
+
+
+class ServiceDownError(UserError):
+    """No service answered at all."""
+
+
+@dataclass
+class BatchMoney:
+    """Live spending of one batch, shared by all requests running for it."""
+
+    spent: float = 0.0
+    cap: float | None = None
+    running: int = 0
+    largest: float = 0.0
+    paused: str | None = None
+
+    def add(self, cost: float) -> None:
+        self.spent += cost
+        self.largest = max(self.largest, cost)
+
+
+def plain_error(e: BaseException) -> str:
+    if isinstance(e, UserError):
+        return str(e)
+    if isinstance(e, OSError):
+        return request_problem("", 0, e).hint
+    return str(e) or type(e).__name__
 
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def cache_key(source_text: str, source_lang: str | None, target_lang: str, model: str, glossary_hash: str) -> str:
-    raw = "\x1f".join([source_text, source_lang or "", target_lang, model, PROMPT_VERSION, glossary_hash])
+def cache_key(
+    source_text: str, source_lang: str | None, target_lang: str, model: str, glossary_hash: str, story_hash: str = "",
+    before: str = "", after: str = "",
+) -> str:
+    """The lines around are part of the key: "Are you ready?" is a different line when said to someone else."""
+    parts = [source_text, source_lang or "", target_lang, model, PROMPT_VERSION, glossary_hash, story_hash, before, after]
+    raw = "\x1f".join(parts)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -66,6 +127,9 @@ class RequestSpec:
     source_lang: str | None = None
     trigger: str = "manual"
     options: dict = field(default_factory=dict)  # {"sdh_mode": ...}
+    context_level: str | None = None  # quick|scene|full, None = the setting
+    batch_id: int | None = None
+    queue_order: int = 0
 
 
 def output_path_for(store: SettingsStore, spec: RequestSpec) -> str:
@@ -105,6 +169,11 @@ async def create_request(
         trigger=spec.trigger,
         options_json=json.dumps(spec.options) if spec.options else None,
         status="pending",
+        context_level=spec.context_level or store["context_level"],
+        batch_id=spec.batch_id,
+        queue_order=spec.queue_order,
+        video_path=spec.video_path,
+        cost_usd=0.0,
     )
     session.add(req)
     await session.commit()
@@ -129,6 +198,8 @@ def request_summary(r: TranslationRequest) -> dict:
         "flagged_lines": r.flagged_lines,
         "error": r.error,
         "trigger": r.trigger,
+        "context_level": r.context_level,
+        "batch_id": r.batch_id,
         "cost_usd": round(r.cost_usd or 0, 4),
         "created_at": r.created_at.isoformat() if r.created_at else None,
         "completed_at": r.completed_at.isoformat() if r.completed_at else None,
@@ -184,6 +255,13 @@ def atomic_write(path: str | Path, content: str) -> None:
         raise
 
 
+def needs_look(ln: TranslationLine) -> bool:
+    """A line a person should check: not translated, a guess that could be wrong, or too fast to read."""
+    if ln.reviewed or ln.status in ("edited", "passthrough", "pending"):
+        return False
+    return ln.status == "flagged" or any(w.startswith(("unsure:", "high_cps")) for w in (ln.warnings or "").split("|"))
+
+
 def render(req: TranslationRequest, lines: list[TranslationLine], store: SettingsStore) -> str:
     out: list[OutCue] = []
     for ln in sorted(lines, key=lambda x: x.position):
@@ -230,14 +308,18 @@ class Translator:
         self.registry = registry
         self.post_write = post_write if post_write is not None else []
         self.concurrency = concurrency or get_settings().worker_concurrency
-        self.queue: asyncio.Queue[int] = asyncio.Queue()
-        self._queued: set[int] = set()
+        self.journal = Journal(sessionmaker)
+        self._wake = asyncio.Event()
+        self._picking = asyncio.Lock()
         self._running: dict[int, asyncio.Task] = {}
+        self._cancelled: set[int] = set()
+        self._phase: dict[int, str] = {}  # request id -> "reading" while the AI reads the story first
+        self._money: dict[int, BatchMoney] = {}
         self._workers: list[asyncio.Task] = []
         self._stopping = False
-        self.router_factory: Callable[[list[ProviderConfig], str], ProviderRouter] = self._default_router
+        self.router_factory: Callable[[list[ProviderConfig], str, story.StoryContext], ProviderRouter] = self._default_router
 
-    def _default_router(self, configs: list[ProviderConfig], target: str) -> ProviderRouter:
+    def _default_router(self, configs: list[ProviderConfig], target: str, ctx: story.StoryContext) -> ProviderRouter:
         s = self.store
         return self.registry.router_for(
             configs,
@@ -248,26 +330,70 @@ class Translator:
             leak_threshold=s["leak_threshold"],
             max_line_chars=s["max_line_chars"],
             custom_instructions=s["custom_instructions"],
+            background=ctx.background(),
+            speakers=ctx.level != "quick",
+            scene_notes=ctx.notes_for,
         )
 
     # ------------------------------------------------------------------ queue
-    async def enqueue(self, request_id: int) -> None:
-        if request_id in self._queued or request_id in self._running:
-            return
-        self._queued.add(request_id)
-        await self.queue.put(request_id)
+    # The database is the queue: single requests first, then batches in their own order. Nothing is
+    # lost on a restart, and pausing is only a matter of what may be picked next.
+    async def enqueue(self, request_id: int | None = None) -> None:
+        self._wake.set()
         await self._publish_active()
-
-    @property
-    def depth(self) -> int:
-        return self.queue.qsize()
 
     def is_running(self, request_id: int) -> bool:
         return request_id in self._running
 
+    def phase(self, request_id: int) -> str | None:
+        return self._phase.get(request_id)
+
+    def forget_pause(self, batch_id: int) -> None:
+        """A paused batch goes on: load its limit and spending afresh."""
+        self._money.pop(batch_id, None)
+
+    @property
+    def paused(self) -> bool:
+        return bool(self.store["queue_paused"])
+
+    async def pick(self) -> int | None:
+        """The next request to work on, or None when there is nothing to do right now."""
+        if self.paused:
+            return None
+        async with self.sessionmaker() as session:
+            batches = {b.id: b for b in (await session.execute(select(Batch).where(Batch.status == "running"))).scalars()}
+            q = select(TranslationRequest.id, TranslationRequest.batch_id).where(
+                TranslationRequest.status.in_(ACTIVE),
+                TranslationRequest.id.not_in(self._running),
+                or_(TranslationRequest.batch_id.is_(None), TranslationRequest.batch_id.in_(batches)),
+            ).order_by(
+                TranslationRequest.batch_id.is_not(None), TranslationRequest.batch_id, TranslationRequest.queue_order,
+                TranslationRequest.id,
+            )
+            busy = (
+                await session.execute(select(TranslationRequest.batch_id).where(TranslationRequest.id.in_(self._running)))
+            ).scalars().all()
+            for rid, batch_id in await session.execute(q):
+                batch = batches.get(batch_id) if batch_id else None
+                if batch is not None and batch.pause_after is not None and batch_id in busy:
+                    continue  # trying one title first: nothing next to it
+                return rid
+        return None
+
+    async def _next(self) -> int:
+        async with self._picking:
+            while True:
+                self._wake.clear()
+                rid = await self.pick()
+                if rid is not None:
+                    self._running[rid] = asyncio.current_task()  # type: ignore[assignment]
+                    return rid
+                await self._wake.wait()
+
     async def cancel(self, request_id: int) -> bool:
         task = self._running.get(request_id)
         if task is not None:
+            self._cancelled.add(request_id)
             task.cancel()
             return True
         async with self.sessionmaker() as session:
@@ -276,34 +402,35 @@ class Translator:
                 return False
             req.status, req.completed_at = "cancelled", utcnow()
             await session.commit()
-            self._queued.discard(request_id)
-            bus.publish("request.progress", request_summary(req))
-        await self._publish_active()
+            self._publish(req)
+        await self._after_request(request_id)
         return True
+
+    async def pause(self) -> None:
+        """Requests in flight finish their answers, nothing new starts. Finished lines are kept."""
+        await self.store.update({"queue_paused": True})
+        bus.publish("queue.changed", {"paused": True})
+
+    async def resume(self) -> None:
+        await self.store.update({"queue_paused": False})
+        bus.publish("queue.changed", {"paused": False})
+        self._wake.set()
 
     async def recover(self) -> int:
         """Requests interrupted by a restart continue where they stopped (lines are persisted)."""
         async with self.sessionmaker() as session:
             reqs = list(
-                (
-                    await session.execute(
-                        select(TranslationRequest)
-                        .where(TranslationRequest.status.in_(ACTIVE))
-                        .order_by(TranslationRequest.id)
-                    )
-                ).scalars()
+                (await session.execute(select(TranslationRequest).where(TranslationRequest.status.in_(ACTIVE)))).scalars()
             )
             for r in reqs:
                 r.status = "pending"
             await session.commit()
-        for r in reqs:
-            await self.enqueue(r.id)
+        self._wake.set()
         return len(reqs)
 
     async def _worker(self, n: int) -> None:
         while True:
-            request_id = await self.queue.get()
-            self._queued.discard(request_id)
+            request_id = await self._next()
             task = asyncio.create_task(self.run(request_id))
             self._running[request_id] = task
             try:
@@ -311,15 +438,16 @@ class Translator:
             except asyncio.CancelledError:
                 # Shutdown cancels the worker and its request together. Never swallow that: the worker
                 # would loop forever, and the request must stay active so the next start resumes it.
-                if self._stopping or not task.cancelled():
+                if self._stopping or request_id not in self._cancelled:
                     raise
                 await self._mark_cancelled(request_id)
             except Exception:  # noqa: BLE001
                 log.exception("worker %d crashed on request %s", n, request_id)
             finally:
+                self._cancelled.discard(request_id)
                 self._running.pop(request_id, None)
-                self.queue.task_done()
-                await self._publish_active()
+                self._phase.pop(request_id, None)
+            await self._after_request(request_id)
 
     def start(self) -> None:
         if not self._workers:
@@ -340,11 +468,73 @@ class Translator:
             if req is not None and req.status in ACTIVE:
                 req.status, req.completed_at = "cancelled", utcnow()
                 await session.commit()
-                bus.publish("request.progress", request_summary(req))
+                self._publish(req)
 
     async def _publish_active(self) -> None:
         async with self.sessionmaker() as session:
             bus.publish("active.count", {"count": await active_count(session)})
+
+    def _publish(self, req: TranslationRequest) -> None:
+        bus.publish("request.progress", {**request_summary(req), "phase": self._phase.get(req.id)})
+
+    async def _after_request(self, request_id: int) -> None:
+        """Move its batch along: done, or paused after the trial title."""
+        async with self.sessionmaker() as session:
+            req = await session.get(TranslationRequest, request_id)
+            batch = await session.get(Batch, req.batch_id) if req is not None and req.batch_id else None
+            if batch is not None and batch.status == "running" and req is not None and req.status in FINISHED:
+                rows = (
+                    await session.execute(select(TranslationRequest.status).where(TranslationRequest.batch_id == batch.id))
+                ).scalars().all()
+                left = sum(1 for st in rows if st in ACTIVE)
+                if not left:
+                    batch.status, batch.finished_at = "done", utcnow()
+                elif batch.pause_after is not None and len(rows) - left >= batch.pause_after:
+                    batch.status, batch.paused_reason, batch.pause_after = "paused", "trial", None
+                await session.commit()
+                if batch.status == "done":
+                    ready = sum(1 for st in rows if st in ("completed", "needs_review"))
+                    await self.journal.note(f"{batch.title} finished", f"{ready} of {len(rows)} titles are ready", "queue")
+                    self._money.pop(batch.id, None)
+            if batch is not None:
+                bus.publish("batch.changed", {"id": batch.id, "status": batch.status})
+        self._wake.set()
+        await self._publish_active()
+
+    # ------------------------------------------------------------------ spending
+    async def _money_for(self, session: AsyncSession, batch: Batch) -> BatchMoney:
+        money = self._money.get(batch.id)
+        if money is None:
+            spent = (
+                await session.execute(
+                    select(func.sum(TranslationRequest.cost_usd)).where(TranslationRequest.batch_id == batch.id)
+                )
+            ).scalar()
+            money = self._money.setdefault(batch.id, BatchMoney(spent=float(spent or 0)))
+        money.cap = batch.cap_usd
+        return money
+
+    def _guard(self, money: BatchMoney | None) -> Callable[[], AbstractContextManager[None]]:
+        @contextmanager
+        def guard() -> Iterator[None]:
+            if self.paused:
+                raise StopWork("user")
+            if money is None:
+                yield
+                return
+            if money.paused:
+                raise StopWork(money.paused)
+            # count what the requests in flight will probably cost, so the limit is not overshot
+            if money.cap is not None and money.spent + money.largest * (money.running + 1) >= money.cap:
+                money.paused = "cap"
+                raise StopWork("cap")
+            money.running += 1
+            try:
+                yield
+            finally:
+                money.running -= 1
+
+        return guard
 
     # ------------------------------------------------------------------ run one request
     async def run(self, request_id: int) -> TranslationRequest | None:
@@ -353,45 +543,191 @@ class Translator:
             req = await session.get(TranslationRequest, request_id)
             if req is None or req.status in ("cancelled",):
                 return req
+            title, router, money = req.title, None, None
             try:
                 req.status, req.error = "in_progress", None
                 req.started_at = req.started_at or utcnow()
                 await session.commit()
-                bus.publish("request.progress", request_summary(req))
+                self._publish(req)
 
                 lines = await self._ensure_lines(session, req)
                 if req.status == "failed":
+                    problem = Problem(f"{title} was not translated", req.error or "", None, None, req.source_path, f"request:{req.id}")
+                    await self.journal.fail(problem, "translate")
                     return req
                 # lines that failed only because a service was down get another chance
                 for ln in lines:
                     if ln.status == "flagged" and ln.flag_reason in RETRYABLE_FLAGS:
                         ln.status = "pending"
+                batch = await session.get(Batch, req.batch_id) if req.batch_id else None
+                money = await self._money_for(session, batch) if batch else None
                 await session.commit()
 
-                show_id = None
-                if req.episode_id:
-                    ep = await session.get(Episode, req.episode_id)
-                    show_id = ep.show_id if ep else None
-                glossary = await load_glossary(session, req.target_lang, show_id=show_id, movie_id=req.movie_id)
+                episode = await session.get(Episode, req.episode_id) if req.episode_id else None
+                show_id = episode.show_id if episode else None
                 configs = await load_service_configs(session)
-                router = self.router_factory(configs, req.target_lang)
-                if router.primary is None:
-                    raise RuntimeError("No translation service is configured. Add one under Settings → Services.")
-                usage = await self._translate(session, req, lines, router, glossary)
-                await self._finish(session, req, lines, usage)
+                if not configs:
+                    raise NoServiceError("No AI service is set up yet. Add one in Settings.")
+                usage = Usage(on_cost=money.add if money else None)
+                base_cost = req.cost_usd or 0.0
+                try:
+                    if any(ln.status == "pending" for ln in lines):
+                        ctx = await self._story(session, req, lines, configs, usage, money, show_id)
+                        glossary = await load_glossary(session, req.target_lang, show_id=show_id, movie_id=req.movie_id)
+                        router = self._router(configs, req.target_lang, ctx, money)
+                        await self._translate(session, req, lines, router, glossary, ctx, usage, base_cost)
+                finally:
+                    req.cost_usd = round(base_cost + usage.cost_usd, 6)
+                if router is not None:
+                    await self._report_services(router)
+                await self._finish(session, req, lines, usage, router)
             except asyncio.CancelledError:
                 raise
+            except StopWork as stop:
+                await self._hold(session, request_id, str(stop))
             except Exception as e:  # noqa: BLE001
-                log.exception("request %s failed", request_id)
                 await session.rollback()
                 req = await session.get(TranslationRequest, request_id)
                 if req is None:
                     return None
-                req.status, req.error, req.completed_at = "failed", redact(str(e))[:2000], utcnow()
+                if isinstance(e, ServiceDownError) and req.batch_id:
+                    # no point in failing sixty more titles for the same reason
+                    if money is not None:
+                        money.paused = "service"
+                    await self._hold(session, request_id, "service")
+                    return req
+                log.warning("request %s failed: %s", request_id, redact(str(e)), exc_info=not isinstance(e, (OSError, UserError)))
+                req.status, req.error, req.completed_at = "failed", redact(plain_error(e))[:2000], utcnow()
                 await session.commit()
-                bus.publish("request.progress", request_summary(req))
+                self._publish(req)
+                if isinstance(e, NoServiceError):
+                    problem = Problem("No AI service is set up", "Add one in Settings, then try again.", "services", None, None, "services")
+                else:
+                    problem = request_problem(title, request_id, e, req.done_lines)
+                    problem.hint = plain_error(e) if isinstance(e, UserError) else problem.hint
+                if not isinstance(e, ServiceDownError):  # already reported under the service's own name
+                    await self.journal.fail(problem, "translate")
             log.info("request %s %s in %.1fs", request_id, req.status, time.monotonic() - t0)
             return req
+
+    async def _hold(self, session: AsyncSession, request_id: int, reason: str) -> None:
+        """Put a request back in the queue with its finished lines; a batch pauses with it."""
+        req = await session.get(TranslationRequest, request_id)
+        if req is None:
+            return
+        req.status = "pending"
+        batch = await session.get(Batch, req.batch_id) if req.batch_id else None
+        if batch is not None and reason in ("cap", "service") and batch.status == "running":
+            batch.status, batch.paused_reason = "paused", reason
+            bus.publish("batch.changed", {"id": batch.id, "status": "paused"})
+            if reason == "cap":
+                await self.journal.note(f"{batch.title} paused at your ${batch.cap_usd:g} limit",
+                                        "Finished lines are kept. Raise the limit in Queue to go on.", "queue")
+        await session.commit()
+        self._publish(req)
+
+    def _router(
+        self, configs: list[ProviderConfig], target: str, ctx: story.StoryContext, money: BatchMoney | None
+    ) -> ProviderRouter:
+        router = self.router_factory(configs, target, ctx)
+        router.guard = self._guard(money)
+        return router
+
+    async def _story(
+        self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine], configs: list[ProviderConfig],
+        usage: Usage, money: BatchMoney | None, show_id: int | None,
+    ) -> story.StoryContext:
+        target, level = req.target_lang, req.context_level
+        if level == "full" and not await story.already_read(session, target, req.movie_id, req.episode_id):
+            self._phase[req.id] = "reading"
+            self._publish(req)
+            try:
+                reader = self._router(configs, target, story.StoryContext(level="quick"), money)
+                await story.read_title(session, reader, usage, target, lines, req.movie_id, show_id, req.episode_id)
+            except (ProviderError, ValueError) as e:
+                # translating without the notes is still better than not translating
+                log.warning("reading %s first did not work: %s", req.title, e)
+                await session.rollback()
+                await session.refresh(req)
+                for ln in lines:
+                    await session.refresh(ln)
+                await self.journal.note(f"{req.title}: could not read the whole story first",
+                                        "It was translated scene by scene instead.", "translate")
+            finally:
+                self._phase.pop(req.id, None)
+                self._publish(req)
+        return await story.load(session, target, level, req.movie_id, show_id, req.episode_id)
+
+    async def read_story(self, target: str, movie_id: int | None = None, episode_id: int | None = None) -> None:
+        """Read a title for its story and characters without translating it."""
+        async with self.sessionmaker() as session:
+            owner = await session.get(Movie, movie_id) if movie_id else await session.get(Episode, episode_id)
+            if owner is None:
+                raise UserError("This title is no longer in the library.")
+            s = self.store
+            source = pick_source(owner.subtitles, s["source_languages"], s["target_languages"], s["prefer_non_sdh_source"],
+                                 s["use_embedded_subtitles"])
+            if source is None:
+                raise UserError("There is no subtitle to read for this title.")
+            configs = await load_service_configs(session)
+            if not configs:
+                raise NoServiceError("No AI service is set up yet. Add one in Settings.")
+            with tempfile.TemporaryDirectory(prefix="transarr-") as td:
+                parsed = await resolve_source(source.path, Path(td))
+            lines = [
+                TranslationLine(position=i, start_ms=c.start_ms, end_ms=c.end_ms, source=c.text)
+                for i, c in enumerate(P.apply_sdh_mode(parsed.cues, s["sdh_mode"]), start=1)
+            ]
+            usage = Usage()
+            router = self.router_factory(configs, target, story.StoryContext(level="quick"))
+            show_id = owner.show_id if isinstance(owner, Episode) else None
+            try:
+                await story.read_title(session, router, usage, target, lines, movie_id, show_id, episode_id)
+            finally:
+                await self._add_stats(session, 0, 0, usage.cost_usd, files=0)
+                await session.commit()
+
+    async def suggest_fix(self, request_id: int, line_id: int, kind: str) -> str:
+        """A new version of one line; nothing is saved."""
+        async with self.sessionmaker() as session:
+            req = await session.get(TranslationRequest, request_id)
+            line = await session.get(TranslationLine, line_id)
+            if req is None or line is None or line.request_id != request_id:
+                raise UserError("This line is no longer there.")
+            around = list(
+                (
+                    await session.execute(
+                        select(TranslationLine).where(
+                            TranslationLine.request_id == request_id,
+                            TranslationLine.position.between(line.position - 8, line.position + 5),
+                        ).order_by(TranslationLine.position)
+                    )
+                ).scalars()
+            )
+            episode = await session.get(Episode, req.episode_id) if req.episode_id else None
+            ctx = await story.load(session, req.target_lang, "scene", req.movie_id, episode.show_id if episode else None,
+                                   req.episode_id)
+            configs = await load_service_configs(session)
+            if not configs:
+                raise NoServiceError("No AI service is set up yet. Add one in Settings.")
+            usage = Usage()
+            router = self.router_factory(configs, req.target_lang, ctx)
+            try:
+                return await story.suggest_fix(router, usage, line, around, kind, ctx.background())
+            finally:
+                req.cost_usd = round((req.cost_usd or 0) + usage.cost_usd, 6)
+                await self._add_stats(session, 0, 0, usage.cost_usd, files=0)
+                await session.commit()
+
+    async def _report_services(self, router: ProviderRouter) -> None:
+        """A service that needs attention is worth knowing about even when another one stepped in."""
+        for adapter in router.services:
+            cfg, err = adapter.cfg, router.errors.get(adapter.cfg.id)
+            if err is None:
+                await self.journal.resolve(f"service:{cfg.id}")
+            elif err.status in (400, 401, 402, 403, 404) and not isinstance(err, RefusedError):
+                others = any(a.cfg.id not in router.errors for a in router.services)
+                await self.journal.fail(service_problem(cfg.name, cfg.id, err.status, str(err), others), "services")
 
     async def _ensure_lines(self, session: AsyncSession, req: TranslationRequest) -> list[TranslationLine]:
         lines = list(
@@ -419,7 +755,7 @@ class Translator:
             req.status, req.completed_at = "failed", utcnow()
             req.error = f"The source subtitle is already in {languages.name(req.target_lang)}."
             await session.commit()
-            bus.publish("request.progress", request_summary(req))
+            self._publish(req)
             return []
         for c in cues:
             lang = report.per_cue.get(c.index)
@@ -456,10 +792,13 @@ class Translator:
         lines: list[TranslationLine],
         router: ProviderRouter,
         glossary: GlossaryContext,
-    ) -> Usage:
+        ctx: story.StoryContext,
+        usage: Usage,
+        base_cost: float,
+    ) -> None:
         s = self.store
-        usage = Usage()
         model = router.primary.cfg.model_name if router.primary else "none"
+        req.model = model
         source_lang = req.detected_lang or req.source_lang
         by_pos = {ln.position: ln for ln in lines}
         order = [ln.position for ln in lines]
@@ -473,20 +812,25 @@ class Translator:
 
         todo: list[TranslationLine] = []
         keys: dict[int, str] = {}
-        for ln in lines:
+        for i, ln in enumerate(lines):
             if ln.status != "pending":
                 continue
-            k = cache_key(ln.source, ln.detected_lang or source_lang, req.target_lang, model, glossary.hash)
+            before = lines[i - 1].source if i else ""
+            after = lines[i + 1].source if i + 1 < len(lines) else ""
+            k = cache_key(
+                ln.source, ln.detected_lang or source_lang, req.target_lang, model, glossary.hash, ctx.hash, before, after
+            )
             keys[ln.position] = k
             hit = await session.get(TranslationCache, k)
             if hit is not None and ln.flag_reason is None and ln.retry_count == 0:
                 ln.target, ln.status, ln.cache_hit, ln.service_name = hit.translated_text, "ok", True, "cache"
+                ln.speaker, ln.addressee, ln.warnings = hit.speaker, hit.addressee, hit.warnings
                 continue
             todo.append(ln)
         await self._commit_progress(session, req, [ln for ln in lines if ln.cache_hit and ln.status == "ok"])
 
-        size = int(s["batch_size"])
-        batches = [todo[i : i + size] for i in range(0, len(todo), size)]
+        batches = story.split_batches(todo, int(s["batch_size"]), by_scene=ctx.level != "quick")
+        ctx_before, ctx_after = CONTEXT_LINES.get(ctx.level, (int(s["context_before"]), int(s["context_after"])))
         sem = asyncio.Semaphore(max(1, get_settings().batch_parallelism))
         write_lock = asyncio.Lock()
 
@@ -500,8 +844,8 @@ class Translator:
                     source_lang=source_lang,
                     glossary=glossary,
                     usage=usage,
-                    ctx_before=int(s["context_before"]),
-                    ctx_after=int(s["context_after"]),
+                    ctx_before=ctx_before,
+                    ctx_after=ctx_after,
                 )
             async with write_lock:
                 for pos, o in outcomes.items():
@@ -515,17 +859,28 @@ class Translator:
                         continue
                     ln.target = o.text
                     ln.status = "retried" if ln.retry_count > 0 else "ok"
-                    ln.flag_reason, ln.warnings = None, o.warnings
+                    ln.flag_reason, ln.warnings = None, o.warnings[:300] if o.warnings else None
+                    ln.speaker, ln.addressee = o.speaker, o.addressee
                     k = keys.get(pos)
                     if k and o.text:
                         await session.merge(
-                            TranslationCache(cache_key=k, target_lang=req.target_lang, model=model, translated_text=o.text)
+                            TranslationCache(
+                                cache_key=k, target_lang=req.target_lang, model=model, translated_text=o.text,
+                                speaker=o.speaker, addressee=o.addressee, warnings=ln.warnings,
+                            )
                         )
                 req.tokens_in, req.tokens_out = usage.tokens_in, usage.tokens_out
+                req.cost_usd = round(base_cost + usage.cost_usd, 6)
                 await self._commit_progress(session, req, batch)
 
-        await asyncio.gather(*(one(b) for b in batches))
-        return usage
+        # let every answer that is already paid for arrive before stopping
+        results = await asyncio.gather(*(one(b) for b in batches), return_exceptions=True)
+        errors = [r for r in results if isinstance(r, BaseException)]
+        for e in errors:
+            if not isinstance(e, StopWork):
+                raise e
+        if any(ln.status == "pending" for ln in lines):
+            raise errors[0] if errors else StopWork("user" if self.paused else "cap")
 
     async def _commit_progress(self, session: AsyncSession, req: TranslationRequest, changed: list[TranslationLine]) -> None:
         await session.flush()  # count must include the changes of this batch
@@ -550,53 +905,89 @@ class Translator:
                     "flag_reason": ln.flag_reason,
                 },
             )
-        bus.publish("request.progress", request_summary(req))
+        self._publish(req)
 
     async def _finish(
-        self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine], usage: Usage
+        self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine], usage: Usage,
+        router: ProviderRouter | None,
     ) -> None:
-        req.cost_usd = round((req.cost_usd or 0) + usage.cost_usd, 6)
         translatable = [ln for ln in lines if ln.status != "passthrough"]
         flagged = [ln for ln in translatable if ln.status == "flagged"]
         good = [ln for ln in translatable if ln.status in ("ok", "retried", "edited")]
-        req.flagged_lines = len(flagged)
+        to_check = sum(1 for ln in lines if needs_look(ln))
+        req.flagged_lines = to_check
         if translatable and not good:
-            reasons = sorted({ln.flag_reason or "unknown" for ln in flagged})
-            raise RuntimeError(
-                "Nothing could be translated (" + ", ".join(reasons) + "). "
-                "Check the translation service under Settings → Services, then press Resume."
-            )
-        await asyncio.to_thread(atomic_write, req.output_path, render(req, lines, self.store))
-        req.status = "needs_review" if flagged else "completed"
+            await session.commit()
+            if {ln.flag_reason for ln in flagged} == {"service_error"}:
+                if router is not None:
+                    for adapter in router.services:
+                        err = router.errors.get(adapter.cfg.id)
+                        if err is not None:
+                            await self.journal.fail(
+                                service_problem(adapter.cfg.name, adapter.cfg.id, err.status, str(err), False), "services"
+                            )
+                raise ServiceDownError("No AI service answered. Check your services in Settings, then try again.")
+            raise UserError("The AI service did not return a usable translation. Try again, or try another model.")
+        written = await self._write(session, req, lines)
+        req.status = "needs_review" if to_check else "completed"
         req.completed_at = utcnow()
         req.progress = 100
         await self._add_stats(session, len(good), sum(len(ln.source) for ln in good), usage.cost_usd)
         await session.commit()
-        bus.publish("request.progress", request_summary(req))
+        self._publish(req)
+        await self.journal.resolve(f"request:{req.id}", "services")
+        if not written:
+            await self.journal.note(f"{req.title}: kept the subtitle that was already there",
+                                    "It appeared while TransArr was translating.", "translate")
+            return
+        cost = f", ${req.cost_usd:.2f}" if req.cost_usd else ""
+        check = f", {to_check} to check" if to_check else ""
+        await self.journal.note(f"{req.title} is ready", f"{len(lines):,} lines{check}{cost}", "translate")
         for hook in self.post_write:
             try:
                 await hook(req)
             except Exception as e:  # noqa: BLE001
                 log.warning("post-write hook failed for request %s: %s", req.id, redact(str(e)))
 
-    async def _add_stats(self, session: AsyncSession, lines: int, chars: int, cost: float) -> None:
+    async def _write(self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine]) -> bool:
+        """Save the subtitle. Unattended work never replaces a file that isn't ours."""
+        if req.trigger in UNATTENDED and await files.is_foreign(session, req.output_path):
+            return False
+        await asyncio.to_thread(atomic_write, req.output_path, render(req, lines, self.store))
+        await files.remember(session, req)
+        return True
+
+    async def _add_stats(self, session: AsyncSession, lines: int, chars: int, cost: float, files: int = 1) -> None:
         day = datetime.now().astimezone().strftime("%Y-%m-%d")
         row = await session.get(StatDaily, day)
         if row is None:
             row = StatDaily(date=day, files=0, lines=0, characters=0, cost_usd=0.0)
             session.add(row)
-        row.files += 1
+        row.files += files
         row.lines += lines
         row.characters += chars
         row.cost_usd = round(row.cost_usd + cost, 6)
 
     # ------------------------------------------------------------------ follow-ups
-    async def reset_for_retry(self, request_id: int, only_flagged: bool = False) -> TranslationRequest | None:
+    async def reset_for_retry(
+        self, request_id: int, only_flagged: bool = False, people: list[str] | None = None
+    ) -> TranslationRequest | None:
+        """Translate again: everything, only the lines that failed, or only the lines said by or to ``people``."""
         async with self.sessionmaker() as session:
             req = await session.get(TranslationRequest, request_id)
             if req is None or req.status in ACTIVE:
                 return req
-            if only_flagged:
+            if people:
+                await session.execute(
+                    update(TranslationLine)
+                    .where(
+                        TranslationLine.request_id == req.id,
+                        TranslationLine.status.not_in(("edited", "passthrough")),
+                        or_(TranslationLine.speaker.in_(people), TranslationLine.addressee.in_(people)),
+                    )
+                    .values(status="pending", flag_reason=None, retry_count=0, reviewed=False)
+                )
+            elif only_flagged:
                 await session.execute(
                     update(TranslationLine)
                     .where(TranslationLine.request_id == req.id, TranslationLine.status == "flagged")
@@ -609,12 +1000,17 @@ class Translator:
                 req.cost_usd = 0.0
                 req.started_at = None
             req.status, req.error, req.completed_at, req.progress = "pending", None, None, 0
+            batch = await session.get(Batch, req.batch_id) if req.batch_id else None
+            if batch is not None and batch.status in ("done", "cancelled"):
+                req.batch_id = None  # that batch is history, this is a request of its own now
             await session.commit()
-            bus.publish("request.progress", request_summary(req))
+            self._publish(req)
+        await self.journal.resolve(f"request:{request_id}")
         await self.enqueue(request_id)
         return req
 
-    async def rewrite_output(self, session: AsyncSession, req: TranslationRequest) -> None:
+    async def rewrite_output(self, session: AsyncSession, req: TranslationRequest, replace: bool = False) -> bool:
+        """Save edited lines to the subtitle file. False = a file that isn't ours is there, and it was left alone."""
         lines = list(
             (
                 await session.execute(
@@ -622,9 +1018,13 @@ class Translator:
                 )
             ).scalars()
         )
-        req.flagged_lines = sum(1 for ln in lines if ln.status == "flagged")
-        await asyncio.to_thread(atomic_write, req.output_path, render(req, lines, self.store))
+        req.flagged_lines = sum(1 for ln in lines if needs_look(ln))
+        ours = replace or not await files.is_foreign(session, req.output_path)
+        if ours:
+            await asyncio.to_thread(atomic_write, req.output_path, render(req, lines, self.store))
+            await files.remember(session, req)
         if req.status in ("needs_review", "completed"):
             req.status = "needs_review" if req.flagged_lines else "completed"
         await session.commit()
-        bus.publish("request.progress", request_summary(req))
+        self._publish(req)
+        return ours

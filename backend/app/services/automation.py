@@ -56,12 +56,18 @@ class RunSummary:
 
     def message(self) -> str:
         top = ", ".join(f"{k}: {v}" for k, v in sorted(self.skipped.items(), key=lambda x: -x[1])[:4])
-        return f"queued {self.queued} of {self.checked} checked" + (f" ({top})" if top else "")
+        if not self.queued:
+            return "Nothing to translate" + (f" ({top})" if top else "")
+        return f"{self.queued} title{'' if self.queued == 1 else 's'} queued" + (f" ({top})" if top else "")
 
 
 def episode_title(show: Show, ep: Episode) -> str:
     t = f"{show.title} S{ep.season_number:02d}E{ep.episode_number:02d}"
     return f"{t} · {ep.title}" if ep.title else t
+
+
+def movie_title(m: Movie) -> str:
+    return f"{m.title} ({m.year})" if m.year else m.title
 
 
 class Automation:
@@ -90,6 +96,10 @@ class Automation:
                 out.add(path)
         return out
 
+    async def active_outputs(self, session: AsyncSession) -> set[str]:
+        rows = await session.execute(select(TranslationRequest.output_path).where(TranslationRequest.status.in_(ACTIVE)))
+        return set(rows.scalars())
+
     def decide(
         self,
         *,
@@ -105,6 +115,7 @@ class Automation:
         allow_overwrite: bool = False,
         source_path: str | None = None,
         options: dict | None = None,
+        skip_blocked: bool = False,
     ) -> Decision:
         """respect_rules: include / monitored / delay. allow_overwrite: replace an existing output file."""
         s = self.store
@@ -148,7 +159,7 @@ class Automation:
                 options=dict(options or {}),
             )
             out = output_path_for(self.store, spec)
-            if out in blocked and respect_rules:
+            if out in blocked and (respect_rules or skip_blocked):
                 continue
             if not allow_overwrite and os.path.exists(out):
                 continue
@@ -177,18 +188,21 @@ class Automation:
         allow_overwrite: bool = False,
         source_path: str | None = None,
         options: dict | None = None,
+        context_level: str | None = None,
     ) -> Decision:
         async with self.sessionmaker() as session:
             m = await session.get(Movie, movie_id)
             if m is None:
                 return Decision(reason="not found")
             d = self.decide(
-                title=f"{m.title} ({m.year})" if m.year else m.title, media_type="movie", owner=m,
+                title=movie_title(m), media_type="movie", owner=m,
                 included=m.include, monitored=m.monitored,
                 delay_hours=m.delay_hours if m.delay_hours is not None else self.store["movie_delay_hours"],
                 blocked=await self._blocked_outputs(session), respect_rules=respect_rules, targets=targets,
                 allow_overwrite=allow_overwrite, source_path=source_path, options=options,
             )
+            for spec in d.specs:
+                spec.context_level = context_level
             await self._queue(session, d.specs, trigger)
             return d
 
@@ -201,6 +215,7 @@ class Automation:
         allow_overwrite: bool = False,
         source_path: str | None = None,
         options: dict | None = None,
+        context_level: str | None = None,
     ) -> Decision:
         async with self.sessionmaker() as session:
             ep = await session.get(Episode, episode_id)
@@ -217,6 +232,8 @@ class Automation:
                 blocked=await self._blocked_outputs(session), respect_rules=respect_rules, targets=targets,
                 allow_overwrite=allow_overwrite, source_path=source_path, options=options,
             )
+            for spec in d.specs:
+                spec.context_level = context_level
             await self._queue(session, d.specs, trigger)
             return d
 
@@ -254,7 +271,7 @@ class Automation:
             summary.checked += 1
             cursor["movie"] = m.id
             d = self.decide(
-                title=f"{m.title} ({m.year})" if m.year else m.title, media_type="movie", owner=m,
+                title=movie_title(m), media_type="movie", owner=m,
                 included=m.include, monitored=m.monitored,
                 delay_hours=m.delay_hours if m.delay_hours is not None else default_delay, blocked=blocked,
             )

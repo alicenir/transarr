@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from .config import get_settings
 from .services import auth
 from .services.automation import Automation
+from .services.bulk import Bulk
+from .services.files import Leftovers
 from .services.library import LibraryService
 from .services.router import AdapterRegistry
 from .services.tasks import TaskRunner
@@ -28,6 +30,8 @@ class Services:
     translator: Translator
     automation: Automation
     tasks: TaskRunner
+    bulk: Bulk
+    leftovers: Leftovers
     http: httpx.AsyncClient | None = None
 
 

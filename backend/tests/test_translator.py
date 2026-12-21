@@ -60,8 +60,6 @@ async def test_cache_reused_for_identical_lines(services, world, sessionmaker_):
     await services.translator.run(rid)
     calls = len(world.llm_calls)
     await services.translator.reset_for_retry(rid)  # start over: every line from cache
-    services.translator.queue.get_nowait()  # we run it directly
-    services.translator._queued.clear()
     r = await services.translator.run(rid)
     assert r.status == "completed" and len(world.llm_calls) == calls
     async with sessionmaker_() as s:
@@ -78,12 +76,10 @@ async def test_untranslated_output_is_flagged_needs_review(services, world, sess
         rid = (await s.execute(select(TranslationRequest.id))).scalar_one()
     r = await services.translator.run(rid)
     # every line flagged → nothing usable → failed with a helpful message, no file written
-    assert r.status == "failed" and "Nothing could be translated" in r.error
+    assert r.status == "failed" and "did not return a usable translation" in r.error
     assert not os.path.exists(r.output_path)
     world.llm_mode = "good"
     await services.translator.reset_for_retry(rid, only_flagged=True)
-    services.translator.queue.get_nowait()
-    services.translator._queued.clear()
     r = await services.translator.run(rid)
     assert r.status == "completed" and r.flagged_lines == 0
 
@@ -96,7 +92,7 @@ async def test_service_down_fails_then_resume_continues(services, world, session
     async with sessionmaker_() as s:
         rid = (await s.execute(select(TranslationRequest.id))).scalar_one()
     r = await services.translator.run(rid)
-    assert r.status == "failed" and "service_error" in r.error
+    assert r.status == "failed" and "No AI service answered" in r.error
     assert "llm-key" not in (r.error or "")
     world.llm_mode = "good"
     r = await services.translator.run(rid)  # resume: service_error lines are retried
@@ -116,7 +112,7 @@ async def test_no_service_configured_fails_cleanly(services, world, sessionmaker
     async with sessionmaker_() as s:
         rid = (await s.execute(select(TranslationRequest.id))).scalar_one()
     r = await services.translator.run(rid)
-    assert r.status == "failed" and "No translation service" in r.error
+    assert r.status == "failed" and "No AI service is set up" in r.error
 
 
 async def test_source_already_in_target_is_refused(services, world, sessionmaker_, tmp_path):
@@ -176,9 +172,6 @@ async def test_recover_resumes_interrupted(services, world, sessionmaker_):
         r = (await s.execute(select(TranslationRequest))).scalar_one()
         r.status = "in_progress"  # as if the container died mid-run
         await s.commit()
-    services.translator._queued.clear()
-    while not services.translator.queue.empty():
-        services.translator.queue.get_nowait()
     assert await services.translator.recover() == 1
     services.translator.start()
     for _ in range(100):

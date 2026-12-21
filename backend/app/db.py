@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from sqlalchemy import event
+from sqlalchemy import Connection, event, inspect, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -65,11 +65,33 @@ async def get_session() -> AsyncIterator[AsyncSession]:
         yield session
 
 
+def add_missing_columns(conn: Connection) -> list[str]:
+    """Bring a database from an earlier version up to date. Columns are only ever added."""
+    added = []
+    inspector = inspect(conn)
+    for table in Base.metadata.sorted_tables:
+        have = {c["name"] for c in inspector.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in have:
+                continue
+            ddl = f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {col.type.compile(conn.dialect)}'
+            default = col.default.arg if col.default is not None and col.default.is_scalar else None
+            if isinstance(default, bool):
+                default = int(default)
+            if default is not None:
+                literal = "'" + default.replace("'", "''") + "'" if isinstance(default, str) else str(default)
+                ddl += f" {'' if col.nullable else 'NOT NULL '}DEFAULT {literal}"
+            conn.execute(text(ddl))
+            added.append(f"{table.name}.{col.name}")
+    return added
+
+
 async def init_db() -> None:
     from . import models  # noqa: F401  (register tables)
 
     async with get_engine().begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(add_missing_columns)
 
 
 async def dispose_db() -> None:

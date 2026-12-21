@@ -17,6 +17,8 @@ import random
 import re
 import time
 from collections import deque
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,11 +26,12 @@ import httpx
 
 from ..config import redact
 from .glossary import GlossaryContext
-from .validator import SourceCue, validate_batch
+from .parser import strip_markup
+from .validator import MAX_CPS, SourceCue, validate_batch
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 
 SYSTEM_PROMPT = """You are a professional subtitle translator for film and TV.
 Translate every cue in "cues" into natural, idiomatic, spoken {target_name} suitable for subtitles.
@@ -44,8 +47,19 @@ Rules:
 4. Keep each cue concise (subtitle length). Use "\\n" only where a line break is natural.
 5. Keep profanity at the same intensity; do not censor. Numbers, times and codes stay as digits.
 {target_rules}6. Return ONLY a JSON object, no markdown, exactly:
-   {{"translations":[{{"id":<cue id>,"text":"<translation>"}}]}}
+   {output_shape}
    with one entry per cue id in "cues", same ids, nothing else."""
+
+FAST_LINES = """
+A cue with "max" is on screen only briefly: say it in at most that many letters, keeping what matters."""
+SHAPE_PLAIN = '{"translations":[{"id":<cue id>,"text":"<translation>"}]}'
+SHAPE_SPEAKERS = (
+    '{"translations":[{"id":<cue id>,"by":"<speaker>","to":"<who is addressed>","text":"<translation>"}]}\n'
+    '   Decide "by" and "to" first, from the conversation, then translate with the matching gender and number.\n'
+    '   Use names from the character list when you know them, otherwise "man", "woman", "men", "women", "group"\n'
+    '   or "?". Only when a wrong guess would change the translation and the context does not settle it, add\n'
+    '   "unsure":"<at most 8 plain English words saying what is unclear>"'
+)
 
 TARGET_RULES = {
     "he": (
@@ -62,11 +76,17 @@ Improve fluency, grammatical agreement, punctuation and subtitle brevity WITHOUT
 Keep tags <i> <b> <u> and ♪. Return ONLY {{"translations":[{{"id":<id>,"text":"<text>"}}]}} for the same ids."""
 
 
-def system_prompt(target_lang: str, custom_instructions: str = "") -> str:
+def system_prompt(target_lang: str, custom_instructions: str = "", background: str = "", speakers: bool = False) -> str:
+    """The same for all batches of a title, so services can reuse it from their prompt cache."""
     from .. import languages
 
     rules = TARGET_RULES.get(languages.base(target_lang) or "", "")
-    text = SYSTEM_PROMPT.format(target_name=languages.name(target_lang), target_rules=rules)
+    text = SYSTEM_PROMPT.format(
+        target_name=languages.name(target_lang), target_rules=rules, output_shape=SHAPE_SPEAKERS if speakers else SHAPE_PLAIN
+    )
+    text += FAST_LINES
+    if background.strip():
+        text += "\n\n" + background.strip()
     if custom_instructions.strip():
         text += "\n\nAdditional instructions from the user:\n" + custom_instructions.strip()
     return text
@@ -186,6 +206,23 @@ def parse_translations(obj: Any) -> dict[int, str]:
     return out
 
 
+def parse_notes(obj: Any) -> dict[int, dict[str, str]]:
+    """The optional by / to / unsure fields next to each translation."""
+    items = obj.get("translations") if isinstance(obj, dict) else obj
+    out: dict[int, dict[str, str]] = {}
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict):
+            continue
+        try:
+            cid = int(it.get("id"))
+        except (TypeError, ValueError):
+            continue
+        notes = {k: str(it[k]).strip()[:100] for k in ("by", "to", "unsure") if it.get(k) and str(it[k]).strip() not in ("?", "")}
+        if notes:
+            out[cid] = notes
+    return out
+
+
 # =========================================================================== rate limiting
 class RateLimiter:
     """Sliding 60s window, async-safe. rpm <= 0 means unlimited."""
@@ -234,8 +271,9 @@ class ProviderConfig:
 @dataclass
 class Completion:
     text: str
-    tokens_in: int = 0
+    tokens_in: int = 0  # billed at the full input price
     tokens_out: int = 0
+    tokens_cached: int = 0  # read back from the service's prompt cache, about a tenth of the price
 
 
 class ProviderError(RuntimeError):
@@ -243,6 +281,14 @@ class ProviderError(RuntimeError):
         super().__init__(redact(message))
         self.status = status
         self.retryable = retryable
+
+
+class StopWork(Exception):
+    """Raised by a router's guard: finish what is running, start nothing new."""
+
+
+class RefusedError(ProviderError):
+    """The service answered but declined the content."""
 
 
 class BaseProviderAdapter:
@@ -266,13 +312,17 @@ class BaseProviderAdapter:
         self.max_attempts = max_attempts
         self.backoff_base = backoff_base
         self.backoff_cap = backoff_cap
+        self._unsupported: set[str] = set()  # optional parameters this model turned out not to accept
 
     @property
     def base_url(self) -> str:
         return (self.cfg.base_url or self.default_base_url).rstrip("/")
 
     # -- vendor hooks
-    def build_request(self, system: str, user: str, json_mode: bool) -> tuple[str, dict, dict]:
+    #: body fields that may be dropped when a model rejects them (named as they appear in errors)
+    optional_fields: tuple[str, ...] = ()
+
+    def build_request(self, system: str, user: str, json_mode: bool, effort: str = "low") -> tuple[str, dict, dict]:
         raise NotImplementedError
 
     def parse_response(self, data: dict) -> Completion:
@@ -288,14 +338,25 @@ class BaseProviderAdapter:
         # full jitter
         return random.uniform(0, min(self.backoff_cap, self.backoff_base * (2**attempt)))
 
-    async def complete(self, system: str, user: str, json_mode: bool = True) -> Completion:
-        url, headers, body = self.build_request(system, user, json_mode)
+    def _drop_unsupported(self, text: str) -> bool:
+        """Models disagree about temperature, JSON mode and effort: learn from the error, go on without it."""
+        found = [f for f in self.optional_fields if f in text and f not in self._unsupported]
+        self._unsupported.update(found)
+        return bool(found)
+
+    async def complete(
+        self, system: str, user: str, json_mode: bool = True, effort: str = "low", timeout: float | None = None
+    ) -> Completion:
+        """``effort``: how hard a thinking model should think. ``timeout``: for answers that take long."""
+        url, headers, body = self.build_request(system, user, json_mode, effort)
+        extra = {"timeout": timeout} if timeout else {}
         last_err: Exception | None = None
         async with self.semaphore:
             for attempt in range(self.max_attempts):
                 await self.limiter.acquire()
                 try:
-                    resp = await self.client.post(url, headers=headers, json=body)
+                    sent = {k: v for k, v in body.items() if k not in self._unsupported}
+                    resp = await self.client.post(url, headers=headers, json=sent, **extra)
                 except httpx.TransportError as e:
                     last_err = ProviderError(f"{self.cfg.name}: transport error {type(e).__name__}", retryable=True)
                     await asyncio.sleep(self._backoff(attempt, None))
@@ -307,12 +368,18 @@ class BaseProviderAdapter:
                     log.warning("provider %s HTTP %s (attempt %d)", self.cfg.name, resp.status_code, attempt + 1)
                     await asyncio.sleep(self._backoff(attempt, resp.headers.get("retry-after")))
                     continue
+                if resp.status_code == 400 and self._drop_unsupported(resp.text):
+                    log.info("%s works without %s", self.cfg.model_name, ", ".join(sorted(self._unsupported)))
+                    last_err = ProviderError(f"{self.cfg.name}: HTTP 400", status=400)
+                    continue
                 if resp.status_code >= 400:
                     raise ProviderError(
                         f"{self.cfg.name}: HTTP {resp.status_code}: {resp.text[:300]}", status=resp.status_code
                     )
                 try:
                     return self.parse_response(resp.json())
+                except ProviderError:
+                    raise
                 except (ValueError, KeyError, IndexError, TypeError) as e:
                     raise ProviderError(f"{self.cfg.name}: malformed response ({e})") from e
         raise last_err or ProviderError(f"{self.cfg.name}: exhausted retries")
@@ -326,8 +393,9 @@ class OpenAIAdapter(BaseProviderAdapter):
     vendor = "openai"
     default_base_url = "https://api.openai.com/v1"
     supports_json_mode = True
+    optional_fields = ("temperature", "response_format")
 
-    def build_request(self, system, user, json_mode):
+    def build_request(self, system, user, json_mode, effort="low"):
         headers = {"Content-Type": "application/json"}
         if self.cfg.api_key:
             headers["Authorization"] = f"Bearer {self.cfg.api_key}"
@@ -341,9 +409,13 @@ class OpenAIAdapter(BaseProviderAdapter):
         return f"{self.base_url}/chat/completions", headers, body
 
     def parse_response(self, data):
-        msg = data["choices"][0]["message"]["content"] or ""
+        message = data["choices"][0]["message"]
+        if message.get("refusal"):
+            raise RefusedError(f"{self.cfg.name}: declined to translate these lines")
         usage = data.get("usage") or {}
-        return Completion(msg, int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0)))
+        total = int(usage.get("prompt_tokens", 0))
+        cached = min(total, int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0))
+        return Completion(message["content"] or "", total - cached, int(usage.get("completion_tokens", 0)), cached)
 
 
 class OpenAICompatAdapter(OpenAIAdapter):
@@ -358,8 +430,9 @@ class OpenAICompatAdapter(OpenAIAdapter):
 class AnthropicAdapter(BaseProviderAdapter):
     vendor = "anthropic"
     default_base_url = "https://api.anthropic.com/v1"
+    optional_fields = ("output_config",)
 
-    def build_request(self, system, user, json_mode):
+    def build_request(self, system, user, json_mode, effort="low"):
         headers = {
             "Content-Type": "application/json",
             "x-api-key": self.cfg.api_key or "",
@@ -367,24 +440,35 @@ class AnthropicAdapter(BaseProviderAdapter):
         }
         body = {
             "model": self.cfg.model_name,
-            "max_tokens": 8192,
-            "system": system,
+            "max_tokens": 16000,  # thinking counts towards this
+            "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             "messages": [{"role": "user", "content": user}],
-            "temperature": 0.2,
         }
+        # No temperature: current Claude models reject it. They think by default; effort keeps that short.
+        if re.search(r"claude-[a-z]+-5", self.cfg.model_name):
+            body["output_config"] = {"effort": effort}
         return f"{self.base_url}/messages", headers, body
 
     def parse_response(self, data):
+        if data.get("stop_reason") == "refusal":
+            raise RefusedError(f"{self.cfg.name}: declined to translate these lines")
         text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
         usage = data.get("usage") or {}
-        return Completion(text, int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0)))
+        # input_tokens leaves out cached text; writing to the cache costs a quarter more than plain input
+        written = int(usage.get("cache_creation_input_tokens") or 0)
+        return Completion(
+            text,
+            int(usage.get("input_tokens", 0)) + round(written * 1.25),
+            int(usage.get("output_tokens", 0)),
+            int(usage.get("cache_read_input_tokens") or 0),
+        )
 
 
 class GeminiAdapter(BaseProviderAdapter):
     vendor = "gemini"
     default_base_url = "https://generativelanguage.googleapis.com/v1beta"
 
-    def build_request(self, system, user, json_mode):
+    def build_request(self, system, user, json_mode, effort="low"):
         # key in a header, never in the URL (URLs end up in logs)
         headers = {"Content-Type": "application/json", "x-goog-api-key": self.cfg.api_key or ""}
         gen: dict[str, Any] = {"temperature": 0.2}
@@ -398,10 +482,16 @@ class GeminiAdapter(BaseProviderAdapter):
         return f"{self.base_url}/models/{self.cfg.model_name}:generateContent", headers, body
 
     def parse_response(self, data):
+        if (data.get("promptFeedback") or {}).get("blockReason"):
+            raise RefusedError(f"{self.cfg.name}: declined to translate these lines")
         cand = data["candidates"][0]
+        if cand.get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"):
+            raise RefusedError(f"{self.cfg.name}: declined to translate these lines")
         text = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", []))
         usage = data.get("usageMetadata") or {}
-        return Completion(text, int(usage.get("promptTokenCount", 0)), int(usage.get("candidatesTokenCount", 0)))
+        total, cached = int(usage.get("promptTokenCount", 0)), int(usage.get("cachedContentTokenCount") or 0)
+        out = int(usage.get("candidatesTokenCount") or 0) + int(usage.get("thoughtsTokenCount") or 0)
+        return Completion(text, total - cached, out, cached)
 
 
 class DeepSeekAdapter(OpenAIAdapter):
@@ -458,10 +548,13 @@ class CueOutcome:
     flag_reason: str | None = None
     warnings: str | None = None
     service_name: str | None = None
+    speaker: str | None = None
+    addressee: str | None = None
 
 
 @dataclass
 class Usage:
+    on_cost: Callable[[float], None] | None = None  # told about every charge as it happens
     tokens_in: int = 0
     tokens_out: int = 0
     cost_usd: float = 0.0
@@ -471,9 +564,22 @@ class Usage:
     def add(self, cfg: ProviderConfig, c: Completion) -> None:
         self.tokens_in += c.tokens_in
         self.tokens_out += c.tokens_out
-        self.cost_usd += c.tokens_in / 1e6 * cfg.cost_per_1m_in + c.tokens_out / 1e6 * cfg.cost_per_1m_out
+        self.tokens_in += c.tokens_cached
+        billed_in = c.tokens_in + 0.1 * c.tokens_cached
+        cost = billed_in / 1e6 * cfg.cost_per_1m_in + c.tokens_out / 1e6 * cfg.cost_per_1m_out
+        self.cost_usd += cost
+        if self.on_cost:
+            self.on_cost(cost)
         self.calls += 1
         self.by_service[cfg.name] = self.by_service.get(cfg.name, 0) + 1
+
+
+def _room(c: BatchCue) -> dict[str, int]:
+    """Fast lines carry the number of letters that can be read in their time on screen."""
+    if c.duration_ms <= 0:
+        return {}
+    room = max(12, int(c.duration_ms / 1000 * MAX_CPS))
+    return {"max": room} if len(strip_markup(c.text)) > room else {}
 
 
 def build_user_prompt(
@@ -483,6 +589,7 @@ def build_user_prompt(
     source_lang: str | None,
     target_lang: str,
     glossary: GlossaryContext | None,
+    scenes: list[str] | None = None,
 ) -> str:
     def ctx(c: BatchCue) -> dict:
         d: dict[str, Any] = {"id": c.id, "text": c.text}
@@ -496,10 +603,12 @@ def build_user_prompt(
         "target_language": target_lang,
         "context_before": [ctx(c) for c in before],
         "cues": [
-            {"id": c.id, "text": c.text, **({"lang": c.lang} if c.is_secondary and c.lang else {})} for c in cues
+            {"id": c.id, "text": c.text, **({"lang": c.lang} if c.is_secondary and c.lang else {}), **_room(c)} for c in cues
         ],
         "context_after": [{"id": c.id, "text": c.text} for c in after],
     }
+    if scenes:
+        payload["scene_notes"] = scenes
     frag = glossary.prompt_fragment([c.text for c in cues]) if glossary else ""
     head = f"{frag}\n\n" if frag else ""
     return head + json.dumps(payload, ensure_ascii=False)
@@ -522,7 +631,15 @@ class ProviderRouter:
         leak_threshold: float = 0.45,
         max_line_chars: int = 42,
         custom_instructions: str = "",
+        background: str = "",
+        speakers: bool = False,
+        scene_notes: Callable[[list[int]], list[str]] = lambda ids: [],
+        guard: Callable[[], AbstractContextManager[Any]] = nullcontext,
     ):
+        """``background``: what is known about the title. ``speakers``: ask who says each line to whom.
+
+        ``guard`` surrounds every request; it raises StopWork to end the work (spending limit, pause).
+        """
         self.services = services
         self.target_lang = target_lang
         self.primary_retries = primary_retries
@@ -530,16 +647,39 @@ class ProviderRouter:
         self.enable_polish = enable_polish
         self.leak_threshold = leak_threshold
         self.max_line_chars = max_line_chars
-        self.system = system_prompt(target_lang, custom_instructions)
+        self.system = system_prompt(target_lang, custom_instructions, background, speakers)
+        self.scene_notes = scene_notes
+        self.guard = guard
+        self.errors: dict[int, ProviderError] = {}  # last error per service id
 
     @property
     def primary(self) -> BaseProviderAdapter | None:
         return self.services[0] if self.services else None
 
-    async def _call(self, adapter: BaseProviderAdapter, system: str, user: str, usage: Usage) -> dict[int, str]:
-        comp = await adapter.complete(system, user)
-        usage.add(adapter.cfg, comp)
-        return parse_translations(repair_json(comp.text))
+    async def _call(
+        self, adapter: BaseProviderAdapter, system: str, user: str, usage: Usage
+    ) -> tuple[dict[int, str], dict[int, dict[str, str]]]:
+        with self.guard():
+            comp = await adapter.complete(system, user)
+            usage.add(adapter.cfg, comp)
+        obj = repair_json(comp.text)
+        return parse_translations(obj), parse_notes(obj)
+
+    async def ask(self, system: str, user: str, usage: Usage, effort: str = "low", timeout: float | None = None) -> Any:
+        """One question to the first service that answers with usable JSON."""
+        last: Exception = ProviderError("no translation service configured")
+        for adapter in self.services:
+            try:
+                with self.guard():
+                    comp = await adapter.complete(system, user, effort=effort, timeout=timeout)
+                    usage.add(adapter.cfg, comp)
+                return repair_json(comp.text)
+            except (ProviderError, JSONRepairError) as e:
+                log.warning("%s could not answer: %s", adapter.cfg.name, e)
+                if isinstance(e, ProviderError):
+                    self.errors[adapter.cfg.id] = e
+                last = e
+        raise last
 
     async def translate_cues(
         self,
@@ -578,13 +718,21 @@ class ProviderRouter:
         async def run(adapter: BaseProviderAdapter, ids: list[int]) -> list[int]:
             batch = [by_id[i] for i in ids]
             before, after = context_for(ids)
-            user = build_user_prompt(batch, before, after, source_lang, self.target_lang, glossary)
+            notes_for_scene = self.scene_notes(ids)
+            user = build_user_prompt(batch, before, after, source_lang, self.target_lang, glossary, notes_for_scene)
             try:
-                result = await self._call(adapter, self.system, user, usage)
+                result, notes = await self._call(adapter, self.system, user, usage)
             except (ProviderError, JSONRepairError) as e:
                 log.warning("batch of %d failed on %s: %s", len(ids), adapter.cfg.name, e)
+                if isinstance(e, ProviderError):
+                    self.errors[adapter.cfg.id] = e
+                refused = isinstance(e, RefusedError)
+                if refused and len(ids) > 3:
+                    # one line spoiled the batch: split it so the others still get through
+                    half = len(ids) // 2
+                    return sorted(await run(adapter, ids[:half]) + await run(adapter, ids[half:]))
                 for i in ids:
-                    last_reason[i] = "service_error" if isinstance(e, ProviderError) else "bad_json"
+                    last_reason[i] = "refused" if refused else "service_error" if isinstance(e, ProviderError) else "bad_json"
                 return ids
             val = validate_batch(
                 [SourceCue(c.id, c.text, c.duration_ms) for c in batch],
@@ -595,8 +743,11 @@ class ProviderRouter:
                 self.max_line_chars,
             )
             for i, txt in val.ok.items():
+                n = notes.get(i, {})
+                warn = [w for w in (val.warnings.get(i), f"unsure:{n['unsure']}" if n.get("unsure") else None) if w]
                 outcomes[i] = CueOutcome(
-                    i, txt, "ok" if attempts[i] == 0 else "retried", attempts[i], None, val.warnings.get(i), adapter.cfg.name
+                    i, txt, "ok" if attempts[i] == 0 else "retried", attempts[i], None, "|".join(warn) or None,
+                    adapter.cfg.name, n.get("by"), n.get("to"),
                 )
             for i, reason in val.failed.items():
                 last_reason[i] = reason
@@ -605,19 +756,17 @@ class ProviderRouter:
             return sorted(val.failed)
 
         pending = await run(self.services[0], [c.id for c in cues])
-        for _ in range(self.primary_retries):
+        plan = [self.services[0]] * self.primary_retries
+        plan += [s for s in self.services[1:] for _ in range(self.fallback_retries)]
+        for adapter in plan:
             if not pending:
                 break
             for i in pending:
                 attempts[i] += 1
-            pending = await run(self.services[0], pending)
-        for fallback in self.services[1:]:
-            for _ in range(self.fallback_retries):
-                if not pending:
-                    break
-                for i in pending:
-                    attempts[i] += 1
-                pending = await run(fallback, pending)
+            try:
+                pending = await run(adapter, pending)
+            except StopWork:
+                return outcomes  # keep what is done; the rest stays untranslated for next time
         for i in pending:
             outcomes[i] = CueOutcome(i, last_text.get(i), "flagged", attempts[i], last_reason.get(i, "unknown"))
 
@@ -631,7 +780,7 @@ class ProviderRouter:
             return
         payload = {"cues": [{"id": o.id, "source": by_id[o.id].text, "draft": o.text} for o in good]}
         try:
-            result = await self._call(
+            result, _ = await self._call(
                 self.services[0], polish_prompt(self.target_lang), json.dumps(payload, ensure_ascii=False), usage
             )
         except (ProviderError, JSONRepairError) as e:

@@ -118,7 +118,9 @@ async def test_anthropic_shape():
         assert req.headers["x-api-key"] == "sk-test-secret-123456"
         assert req.headers["anthropic-version"] == "2023-06-01"
         body = json.loads(req.content)
-        assert body["system"].startswith("You are")
+        assert body["system"][0]["text"].startswith("You are")
+        assert body["system"][0]["cache_control"] == {"type": "ephemeral"}
+        assert "temperature" not in body  # current Claude models answer 400 to it
         return httpx.Response(
             200,
             json={"content": [{"type": "text", "text": '{"translations":[{"id":1,"text":"שלום"}]}'}],

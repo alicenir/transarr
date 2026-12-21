@@ -12,10 +12,21 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import languages
+from ..config import redact
 from ..deps import Authed, Services, ensure_path_allowed, get_db, get_services
-from ..models import TranslationLine, TranslationRequest
+from ..models import Batch, TranslationLine, TranslationRequest
 from ..services.events import bus
-from ..services.translator import ACTIVE, RequestSpec, create_request, render, request_summary
+from ..services import files
+from ..services.router import ProviderError
+from ..services.translator import (
+    ACTIVE,
+    RequestSpec,
+    UserError,
+    create_request,
+    needs_look,
+    render,
+    request_summary,
+)
 from .views import iso
 
 router = APIRouter(prefix="/api/requests", tags=["requests"], dependencies=[Authed])
@@ -28,7 +39,15 @@ class FileRequest(BaseModel):
 
 
 class LineEdit(BaseModel):
-    target: str = Field(max_length=2000)
+    target: str | None = Field(None, max_length=2000)  # omitted = the line is fine as it is
+
+
+class FixIn(BaseModel):
+    kind: Literal["shorter", "casual", "formal", "speaker_f", "speaker_m", "to_f", "to_m", "to_women", "to_group", "again"]
+
+
+class PeopleIn(BaseModel):
+    names: list[str] = Field(min_length=1, max_length=20)
 
 
 class DeleteMany(BaseModel):
@@ -52,6 +71,9 @@ def _line_view(ln: TranslationLine) -> dict:
         "service_name": ln.service_name,
         "retry_count": ln.retry_count,
         "cache_hit": ln.cache_hit,
+        "speaker": ln.speaker,
+        "addressee": ln.addressee,
+        "check": needs_look(ln),
     }
 
 
@@ -153,7 +175,11 @@ async def resume_request(request_id: int, session: AsyncSession = Depends(get_db
     if r.status in ACTIVE:
         raise HTTPException(409, "request is already active")
     r.status, r.error, r.completed_at = "pending", None, None
+    batch = await session.get(Batch, r.batch_id) if r.batch_id else None
+    if batch is not None and batch.status != "running":
+        r.batch_id = None  # on its own now, not held back by its batch
     await session.commit()
+    await services.translator.journal.resolve(f"request:{r.id}")
     bus.publish("request.progress", request_summary(r))
     await services.translator.enqueue(r.id)
     return {"ok": True}
@@ -187,12 +213,49 @@ async def edit_line(
     ln = await session.get(TranslationLine, line_id)
     if ln is None or ln.request_id != r.id:
         raise HTTPException(404, "line not found")
-    ln.target = body.target.strip()
-    ln.status, ln.flag_reason, ln.service_name = "edited", None, "manual"
+    text = body.target.strip() if body.target is not None else None
+    ln.reviewed = True
+    if text is not None and text != (ln.target or ""):
+        ln.target = text
+        ln.status, ln.flag_reason, ln.service_name, ln.warnings = "edited", None, "manual", None
+    elif ln.status == "flagged" and ln.target:
+        ln.status, ln.flag_reason = "edited", None  # accepted as it is
     await session.commit()
+    saved = True
     if r.status in ("completed", "needs_review"):
-        await services.translator.rewrite_output(session, r)
-    return {"ok": True, "line": _line_view(ln), "request": request_summary(r)}
+        saved = await services.translator.rewrite_output(session, r)
+    # saved = False: the subtitle file was replaced or changed outside TransArr and was left alone
+    return {"ok": True, "saved": saved, "line": _line_view(ln), "request": request_summary(r)}
+
+
+@router.post("/{request_id}/save")
+async def save_file(request_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    """Write the subtitle file again, also over a file someone else put there. Only on the user's own request."""
+    r = await _req(session, request_id)
+    if r.status not in ("completed", "needs_review"):
+        raise HTTPException(409, "There is no finished translation to save.")
+    await services.translator.rewrite_output(session, r, replace=True)
+    return {"ok": True}
+
+
+@router.post("/{request_id}/lines/{line_id}/fix")
+async def fix_line(request_id: int, line_id: int, body: FixIn, services: Services = Depends(get_services)):
+    """Ask the AI for another version of one line. Nothing is saved until the user accepts it."""
+    try:
+        return {"text": await services.translator.suggest_fix(request_id, line_id, body.kind)}
+    except (UserError, ValueError) as e:
+        raise HTTPException(409, str(e)) from e
+    except ProviderError as e:
+        raise HTTPException(502, redact(f"The AI service did not answer: {e}")) from e
+
+
+@router.post("/{request_id}/retranslate-people")
+async def retranslate_people(request_id: int, body: PeopleIn, services: Services = Depends(get_services)):
+    """After correcting a character: translate only the lines said by or to them again."""
+    r = await services.translator.reset_for_retry(request_id, people=body.names)
+    if r is None:
+        raise HTTPException(404, "request not found")
+    return {"ok": True}
 
 
 @router.get("/{request_id}/download")
@@ -223,6 +286,8 @@ async def delete_request(
         await services.translator.cancel(r.id)
     if delete_file:
         p = ensure_path_allowed(r.output_path)
+        if await files.is_foreign(session, r.output_path):
+            raise HTTPException(409, "This file was not made by TransArr, or was changed since. Delete it yourself if you want it gone.")
         p.unlink(missing_ok=True)
         if r.movie_id or r.episode_id:
             await services.library.rescan(movie_id=r.movie_id, episode_id=r.episode_id)

@@ -22,6 +22,10 @@ from .parser import alpha_count, balance_tags, strip_markup
 from .rtl_formatter import strip_bidi
 
 
+MAX_CPS = 20  # letters a second people can comfortably read; lines are written to fit this
+CHECK_CPS = 25  # above this a person should look at the line
+
+
 @dataclass
 class GlossaryEntry:
     source_term: str
@@ -138,7 +142,7 @@ def validate_cue(
             reasons.append("too_long")
         elif src_len >= 20 and out_len < 0.25 * src_len:
             reasons.append("too_short")
-        if src.duration_ms > 0 and out_len / (src.duration_ms / 1000) > 25:
+        if src.duration_ms > 0 and out_len / (src.duration_ms / 1000) > CHECK_CPS:
             warnings.append("high_cps")
         if any(len(ln) > max_line_chars + 8 for ln in out_plain.split("\n")) and out_len > 2 * max_line_chars:
             warnings.append("long_lines")
@@ -171,5 +175,5 @@ def validate_batch(
         else:
             result.failed[s.id] = ",".join(chk.reasons)
         if chk.warnings:
-            result.warnings[s.id] = ",".join(chk.warnings)
+            result.warnings[s.id] = "|".join(chk.warnings)
     return result

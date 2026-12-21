@@ -12,8 +12,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     TZ=Asia/Jerusalem \
-    IVRISUB_CONFIG_DIR=/config \
-    IVRISUB_MEDIA_DIR=/media
+    TRANSARR_CONFIG_DIR=/config \
+    TRANSARR_MEDIA_DIR=/media
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg tzdata \
  && rm -rf /var/lib/apt/lists/*

@@ -1,22 +1,18 @@
 services:
-  ivritsub:
+  transarr:
     build: .
-    image: ivritsub:latest
-    container_name: ivritsub
+    image: transarr:latest
+    container_name: transarr
     restart: unless-stopped
     ports:
       - "8787:8787"
     environment:
       - TZ=${TZ:-Asia/Jerusalem}
-      - IVRISUB_SECRET_KEY=${IVRISUB_SECRET_KEY:-}
-      - IVRISUB_BATCH_SIZE=${IVRISUB_BATCH_SIZE:-25}
-      - IVRISUB_SDH_MODE=${IVRISUB_SDH_MODE:-translate}
-      - IVRISUB_DEFAULT_PROFILE=${IVRISUB_DEFAULT_PROFILE:-rtl_marks}
-      - IVRISUB_WRITE_BOM=${IVRISUB_WRITE_BOM:-false}
-      - IVRISUB_WORKER_CONCURRENCY=${IVRISUB_WORKER_CONCURRENCY:-2}
-      - IVRISUB_WATCH_PATHS=${IVRISUB_WATCH_PATHS:-}
-      - IVRISUB_WATCH_INTERVAL_SECONDS=${IVRISUB_WATCH_INTERVAL_SECONDS:-300}
-      - IVRISUB_LOG_LEVEL=${IVRISUB_LOG_LEVEL:-INFO}
+      - TRANSARR_SECRET_KEY=${TRANSARR_SECRET_KEY:-}
+      - TRANSARR_WORKER_CONCURRENCY=${TRANSARR_WORKER_CONCURRENCY:-2}
+      - TRANSARR_LOG_LEVEL=${TRANSARR_LOG_LEVEL:-INFO}
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # reach Ollama etc. on the Docker host
     volumes:
       - ${CONFIG_PATH:-./config}:/config
       - ${MEDIA_PATH:-./media}:/media

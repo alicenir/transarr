@@ -1,6 +1,6 @@
 # TransArr — redesign (v2)
 
-Status: **proposal, awaiting approval**. Replaces the v1 "eligibility table + job queue" design.
+Status: **approved and built (v2.0)**. Decisions: any target language with Hebrew as the default; the UI is English only. Replaces the v1 "eligibility table + job queue" design.
 
 ## 1. What went wrong in v1
 
@@ -104,8 +104,7 @@ worker for everything).
 RTL output · cp1255 input · validation + flagging · context across batches · persisted subtitles
 → real filters · media ↔ request links · status filters · toasts for errors · path mapping UI with
 auto-detect · prefix-anchored mappings · persisted automation cursor · webhooks respect rules ·
-bulk Sonarr sync · settings on one overview page · no native `confirm()` dialogs ·
-Hebrew UI option with full RTL layout.
+bulk Sonarr sync · settings on one overview page · no native `confirm()` dialogs.
 
 ## 5. What happens to v1 code
 - **Kept:** parser, lang_detect, rtl_formatter, validator, router (adapters, retry, JSON repair),

@@ -1,53 +1,78 @@
 @import "tailwindcss";
-@import "@fontsource-variable/heebo";
+@import "@fontsource-variable/rubik";
 
-/* True black for AMOLED. The accent is classic subtitle yellow. Status hues never double as accent. */
+/* True black for AMOLED. One accent, white for the main action; status hues never double as accent. */
 @theme {
   --color-ink: #000000;
-  --color-s1: #0a0a0a;
-  --color-s2: #141414;
-  --color-s3: #212121;
-  --color-text: #ededed;
-  --color-mute: #a0a0a0;
-  --color-accent: #f5d547;
-  --color-ok: #5dd39e;
-  --color-warn: #ff9f45;
-  --color-bad: #ff7b7b;
-  --font-sans: "Heebo Variable", "Segoe UI", system-ui, sans-serif;
+  --color-s1: #0f0f11;
+  --color-s2: #1c1c20;
+  --color-s3: #26262c;
+  --color-s4: #3a3a42;
+  --color-line: #232328;
+  --color-text: #f4f4f5;
+  --color-soft: #d4d4da;
+  --color-mute: #a8a8b0;
+  --color-accent: #8ab4ff;
+  --color-deep: #04122e;
+  --color-ok: #7fe0a8;
+  --color-warn: #ffbe6b;
+  --color-bad: #ff9d94;
+  --color-alarm: #3a1614;
+  --font-sans: "Rubik Variable", "Segoe UI", system-ui, sans-serif;
+  --radius-ctl: 14px;
+  --radius-card: 24px;
 }
 
 html { background: #000; color-scheme: dark; }
-body { background: #000; color: var(--color-text); font-family: var(--font-sans); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-* { scrollbar-width: thin; scrollbar-color: #333 transparent; }
-:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+body { background: #000; color: var(--color-text); font-family: var(--font-sans); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+* { scrollbar-width: thin; scrollbar-color: #3a3a42 transparent; }
+:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
 button, a, summary, [role="switch"] { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
-h1, h2, h3 { text-wrap: balance; }
+
+@layer base {
+  h1, h2, h3 { text-wrap: balance; }
+  h1 { font-size: clamp(32px, 4.2vw, 52px); line-height: 1.06; font-weight: 600; letter-spacing: -0.02em; }
+  h2 { font-size: 24px; line-height: 1.2; font-weight: 600; }
+}
 .num { font-variant-numeric: tabular-nums; }
 
-.field { background: var(--color-s2); color: var(--color-text); border-radius: 10px; min-height: 48px; padding: 0 14px; width: 100%; }
-textarea.field { padding: 12px 14px; }
-.field::placeholder { color: #7a7a7a; }
-.field[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--color-bad); }
+@layer components {
+  .card { background: var(--color-s1); border-radius: var(--radius-card); padding: 18px; min-width: 0; }
+  @media (width >= 40rem) { .card { padding: 24px; } }
+  .field { background: var(--color-s2); color: var(--color-text); border-radius: var(--radius-ctl); min-height: 52px; padding: 0 16px; width: 100%; font-weight: 400; }
+  textarea.field { padding: 14px 16px; line-height: 1.5; resize: vertical; }
+  .field::placeholder { color: #8e8e97; }
+  .field[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--color-bad); }
+  select.field { appearance: none; padding-right: 42px; font-weight: 500; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%23a8a8b0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; background-size: 18px; text-overflow: ellipsis; }
+}
+input[type="range"] { accent-color: var(--color-accent); height: 44px; width: 100%; }
+input[type="checkbox"].box { width: 26px; height: 26px; accent-color: var(--color-accent); flex: none; cursor: pointer; }
 
-dialog { margin: auto; background: var(--color-s1); color: var(--color-text); border-radius: 18px; padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; }
-dialog::backdrop { background: rgb(0 0 0 / 0.72); }
+dialog { margin: auto; background: var(--color-s1); color: var(--color-text); border-radius: var(--radius-card); padding: 0; width: min(580px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; }
+dialog::backdrop { background: rgb(0 0 0 / 0.78); }
 
-/* Long translations: skip layout work for lines that are off screen. */
-.line-row { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+/* Subtitles as a player shows them. */
+.sub { color: #fff; font-weight: 500; line-height: 1.3; text-wrap: balance; white-space: pre-line; text-shadow: 0 0 4px #000, 0 2px 6px #000; }
+
+/* Long lists: skip layout work for what is off screen. */
+.line-row { content-visibility: auto; contain-intrinsic-size: auto 92px; }
+.poster-item { content-visibility: auto; contain-intrinsic-size: auto 360px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .spin { animation: spin 0.9s linear infinite; }
-  .rise { animation: rise 0.18s ease-out; }
+  .rise { animation: rise 0.2s ease-out; }
+  .grow { transition: width 0.35s ease; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 
 .toasts { width: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
 .toasts:popover-open { display: flex; }
 /* The container spans the page, so only the toasts themselves may take clicks. */
 .toasts { pointer-events: none; }
 .toasts > * { pointer-events: auto; }
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
 summary::before { content: ""; width: 7px; height: 7px; margin: 0 11px 0 3px; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(-45deg); }
 details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
-select.field { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%23a0a0a0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 18px; text-overflow: ellipsis; }

@@ -1,6 +1,7 @@
 """Bulk translation and the queue: estimate, start, pause, continue, cancel, and what is going on now."""
 from __future__ import annotations
 
+import json
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import Authed, Services, get_db, get_services
 from ..models import Batch, Episode, Movie, Show, TranslationRequest
-from ..services.bulk import Scope
+from ..services.bulk import TYPICAL_LINES, Scope
 from ..services.events import bus
 from ..services.translator import ACTIVE, request_summary
 
@@ -51,7 +52,6 @@ async def start(body: StartIn, services: Services = Depends(get_services)):
     batch = await services.bulk.start(body.scope(), body.context_level, body.order, body.cap_usd, body.trial)
     if batch is None:
         raise HTTPException(409, "Nothing here needs a translation right now.")
-    await services.store.update({"context_level": body.context_level})  # remember the choice
     return {"id": batch.id, "total": batch.total}
 
 
@@ -87,6 +87,10 @@ async def _posters(session: AsyncSession, reqs: list[TranslationRequest]) -> dic
         }
         for r in reqs
     }
+
+
+def _guess(r: TranslationRequest) -> int:
+    return json.loads(r.options_json or "{}").get("est_lines") or TYPICAL_LINES.get(r.media_type, 900)
 
 
 @router.get("/queue")
@@ -127,7 +131,7 @@ async def queue(session: AsyncSession = Depends(get_db), services: Services = De
     left = 0.0
     for level in {r.context_level for r in active}:
         group = [r for r in active if r.context_level == level]
-        lines = sum((r.total_lines or 900) - (r.done_lines or 0) for r in group)
+        lines = sum((r.total_lines or _guess(r)) - (r.done_lines or 0) for r in group)
         left += (await services.bulk.price(session, lines, len(group), level))["seconds"]
     shown = running + waiting[:40] + finished
     extra = await _posters(session, shown)

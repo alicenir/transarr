@@ -10,6 +10,7 @@ const PATHS = {
   check: "M5 12.500 10 17l9-10", x: "M6 6l12 12M18 6 6 18", warn: "M12 4 21 20H3zM12 10v4M12 17v.1",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5", plus: "M12 5v14M5 12h14", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6",
   back: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7", refresh: "M20 11a8 8 0 0 0-14.500-4L3 9.500M3 4v5.500h5.500M4 13a8 8 0 0 0 14.500 4l2.500-2.500M21 20v-5.500h-5.500",
+  pause: "M8 5v14M16 5v14", person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.500-7 8-7s8 3 8 7",
   play: "M7 5l12 7-12 7z", stop: "M7 7h10v10H7z", trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", edit: "M4 20h4L19 9l-4-4L4 16z",
   download: "M12 4v11M7 11l5 5 5-5M5 20h14", copy: "M9 9h11v11H9zM5 15H4V4h11v1",
 } as const;
@@ -25,12 +26,14 @@ export const Spinner = ({ size = 18 }: { size?: number }) => (
   <span role="status" aria-label="Loading" className="spin inline-block shrink-0 rounded-full border-2 border-current border-t-transparent opacity-70" style={{ width: size, height: size }} />
 );
 
-type Variant = "primary" | "soft" | "ghost" | "danger";
+type Variant = "primary" | "accent" | "soft" | "ghost" | "danger";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-accent text-black font-semibold enabled:hover:brightness-110 disabled:bg-s2 disabled:text-mute",
-  soft: "bg-s2 hover:bg-s3 disabled:text-mute disabled:hover:bg-s2", ghost: "text-mute hover:bg-s2 hover:text-text disabled:opacity-40", danger: "bg-s2 text-bad hover:bg-s3",
+  primary: "bg-white text-black hover:bg-soft disabled:bg-s2 disabled:text-mute",
+  accent: "bg-accent text-deep hover:brightness-110 disabled:bg-s2 disabled:text-mute disabled:hover:brightness-100",
+  soft: "bg-s2 hover:bg-s3 disabled:text-mute disabled:hover:bg-s2", ghost: "text-mute hover:bg-s2 hover:text-text disabled:opacity-40",
+  danger: "bg-bad text-[#2b0705] hover:brightness-110",
 };
-const btnClass = (v: Variant, icon: boolean) => `inline-flex min-h-12 items-center justify-center gap-2 rounded-xl ${icon ? "w-12" : "px-4"} whitespace-nowrap transition-colors ${VARIANTS[v]}`;
+export const btnClass = (v: Variant, icon = false) => `inline-flex min-h-12 items-center justify-center gap-2 rounded-ctl font-semibold ${icon ? "w-12 shrink-0" : "px-5"} text-center transition-colors ${VARIANTS[v]}`;
 
 export function Button({ variant = "soft", busy, icon, children, className = "", disabled, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean; icon?: IconName }) {
   return (
@@ -40,15 +43,15 @@ export function Button({ variant = "soft", busy, icon, children, className = "",
     </button>
   );
 }
-export const LinkButton = ({ href, variant = "soft", icon, children }: { href: string; variant?: Variant; icon?: IconName; children: ReactNode }) => (
-  <Link href={href} className={btnClass(variant, false)}>{icon && <Icon name={icon} />}{children}</Link>
+export const LinkButton = ({ href, variant = "soft", icon, children, className = "" }: { href: string; variant?: Variant; icon?: IconName; children: ReactNode; className?: string }) => (
+  <Link href={href} className={`${btnClass(variant)} ${className}`}>{icon && <Icon name={icon} />}{children}</Link>
 );
 
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} title={label} disabled={disabled} onClick={() => onChange(!checked)} className="grid h-12 w-14 shrink-0 place-items-center disabled:opacity-45">
-      <span className={`relative h-6 w-11 rounded-full transition-colors ${checked ? "bg-accent/30" : "bg-s3"}`}>
-        <span className={`absolute top-1 h-4 w-4 rounded-full transition-all ${checked ? "left-6 bg-accent" : "left-1 bg-mute"}`} />
+      <span className={`relative h-6 w-11 rounded-full transition-colors ${checked ? "bg-accent" : "bg-s4"}`}>
+        <span className={`absolute top-1 h-4 w-4 rounded-full transition-all ${checked ? "left-6 bg-deep" : "left-1 bg-soft"}`} />
       </span>
     </button>
   );
@@ -73,7 +76,7 @@ export function Labeled({ label, hint, error, children }: { label: string; hint?
     <div>
       <label htmlFor={id} className="mb-1.5 block font-medium">{label}</label>
       {children(id)}
-      {error ? <p role="alert" className="mt-1.5 text-sm text-bad">{error}</p> : hint && <p className="mt-1.5 text-sm text-mute">{hint}</p>}
+      {error ? <p role="alert" className="mt-1.5 text-[15px] text-bad">{error}</p> : hint && <p className="mt-1.5 text-[15px] text-mute">{hint}</p>}
     </div>
   );
 }
@@ -83,8 +86,8 @@ export const TONE: Record<Tone, string> = { mute: "text-mute", ok: "text-ok", wa
 
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-start gap-3 rounded-2xl bg-s1 p-6 sm:p-8">
-      <h2 className="text-lg font-semibold">{title}</h2>
+    <div className="card flex flex-col items-start gap-4">
+      <h2>{title}</h2>
       {children && <p className="max-w-[60ch] text-mute">{children}</p>}
       {action}
     </div>
@@ -92,7 +95,7 @@ export function Empty({ title, children, action }: { title: string; children?: R
 }
 export function Problem({ message, retry }: { message: string; retry?: () => void }) {
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-s1 p-4">
+    <div role="alert" className="card flex flex-wrap items-center gap-3">
       <Icon name="warn" className="text-bad" />
       <span className="min-w-0 flex-1 break-words">{message}</span>
       {retry && <Button onClick={retry}>Try again</Button>}
@@ -104,40 +107,56 @@ export const Loading = () => <div className="grid place-items-center py-20 text-
 export function PageHead({ title, sub, back, children }: { title: string; sub?: ReactNode; back?: { href: string; label: string }; children?: ReactNode }) {
   useEffect(() => { document.title = `${title} · TransArr`; }, [title]);
   return (
-    <header className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
-      <div className="min-w-0 flex-1 basis-44">
-        {back && <Link href={back.href} className="-ml-1 inline-flex min-h-8 items-center gap-1 text-sm text-mute hover:text-text"><Icon name="back" size={16} />{back.label}</Link>}
-        <h1 className="text-2xl font-bold break-words">{title}</h1>
-        {sub && <div className="mt-0.5 text-mute">{sub}</div>}
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
+      <div className="min-w-0 flex-1 basis-72">
+        {back && <Link href={back.href} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-mute hover:text-text"><Icon name="back" size={18} />{back.label}</Link>}
+        <h1 className="break-words">{title}</h1>
+        {sub && <div role="status" className="mt-2.5 max-w-[760px] text-lg text-mute">{sub}</div>}
       </div>
-      {children && <div className="flex flex-wrap gap-2">{children}</div>}
+      {children && <div className="flex flex-wrap gap-3">{children}</div>}
     </header>
   );
 }
 
-export function Chips({ value, options, onChange, label }: { value: string; options: { value: string; label: string; count?: number }[]; onChange: (v: string) => void; label: string }) {
+/** Pills: pick one of a few. */
+export function Chips<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; count?: number }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="group" aria-label={label} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+    <div role="group" aria-label={label} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]! sm:mx-0 sm:flex-wrap sm:px-0">
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)} className={`min-h-11 shrink-0 rounded-xl px-3.5 whitespace-nowrap transition-colors ${o.value === value ? "bg-s3 font-medium text-text" : "text-mute hover:bg-s2"}`}>
-          {o.label}{o.count ? <span className="num ml-1.5 text-mute">{o.count}</span> : null}
+        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)} className={`min-h-12 shrink-0 rounded-ctl px-[18px] font-medium whitespace-nowrap transition-colors ${o.value === value ? "bg-white text-black" : "bg-s2 text-soft hover:bg-s3"}`}>
+          {o.label}{o.count ? <span className={`num ml-2 ${o.value === value ? "text-black/60" : "text-mute"}`}>{o.count.toLocaleString("en")}</span> : null}
         </button>
       ))}
     </div>
   );
 }
-export function Pager({ page, size, total, onPage }: { page: number; size: number; total: number; onPage: (p: number) => void }) {
-  const pages = Math.ceil(total / size);
-  if (pages <= 1) return null;
+/** Big choices with a line of explanation. */
+export function Choices<T extends string>({ value, options, onChange, label, className = "grid gap-2.5" }: { value: T; options: { value: T; title: string; text: string }[]; onChange: (v: T) => void; label: string; className?: string }) {
   return (
-    <nav aria-label="Pages" className="mt-4 flex items-center justify-center gap-3">
-      <Button icon="back" aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)} />
-      <span className="num text-mute">{page} of {pages}</span>
-      <Button icon="next" aria-label="Next page" disabled={page >= pages} onClick={() => onPage(page + 1)} />
-    </nav>
+    <div role="group" aria-label={label} className={className}>
+      {options.map((o) => (
+        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)} className={`rounded-[18px] p-[18px] text-left transition-colors ${o.value === value ? "bg-white text-black" : "bg-s2 text-soft hover:bg-s3"}`}>
+          <strong className="mb-1 block text-lg font-semibold">{o.title}</strong>{o.text}
+        </button>
+      ))}
+    </div>
   );
 }
-
+export function SearchField({ value, onChange, label, placeholder }: { value: string; onChange: (v: string) => void; label: string; placeholder: string }) {
+  return (
+    <label className="flex min-h-12 w-full items-center gap-2.5 rounded-ctl bg-s2 px-4 has-focus-visible:outline-3 has-focus-visible:outline-accent sm:w-[340px]">
+      <Icon name="search" className="text-mute" />
+      <input type="search" aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[#8e8e97]" />
+    </label>
+  );
+}
+export function Bar({ value, tone = "bg-accent", tall, label }: { value: number; tone?: string; tall?: boolean; label?: string }) {
+  return (
+    <div role={label ? "progressbar" : undefined} aria-hidden={label ? undefined : true} aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)} className={`${tall ? "h-3.5" : "h-2"} overflow-hidden rounded-full bg-s2`}>
+      <div className={`grow h-full rounded-full ${tone}`} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+    </div>
+  );
+}
 export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -146,7 +165,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
     <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => e.target === ref.current && onClose()}>
       <div className="p-5 sm:p-6">
         <div className="mb-4 flex items-start gap-3">
-          <h2 id={id} className="min-w-0 flex-1 pt-2 text-xl font-semibold break-words">{title}</h2>
+          <h2 id={id} className="min-w-0 flex-1 pt-2 break-words">{title}</h2>
           <Button variant="ghost" icon="x" aria-label="Close" onClick={onClose} />
         </div>
         {children}
@@ -192,9 +211,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
           {asking.body && <p className="text-mute">{asking.body}</p>}
         </Modal>
       )}
-      <div ref={box} popover="manual" aria-live="polite" className="toasts fixed inset-x-3 top-auto bottom-20 flex-col items-center gap-2 md:bottom-6">
+      <div ref={box} popover="manual" aria-live="polite" className="toasts fixed inset-x-3 top-auto bottom-24 flex-col items-center gap-2 md:bottom-6">
         {toasts.map((t) => (
-          <div key={t.id} role={t.tone === "bad" ? "alert" : undefined} className="rise flex max-w-lg items-center gap-3 rounded-xl bg-s3 py-1 pr-1 pl-4 shadow-xl shadow-black">
+          <div key={t.id} role={t.tone === "bad" ? "alert" : undefined} className="rise flex max-w-lg items-center gap-3 rounded-[18px] bg-s3 py-1.5 pr-1.5 pl-4 shadow-[0_0_50px_#000]">
             <Icon name={t.tone === "ok" ? "check" : "warn"} className={TONE[t.tone]} />
             <span className="min-w-0 flex-1 py-2.5 break-words">{t.text}</span>
             {t.href && <Link href={t.href} className="px-2 py-2.5 font-medium text-accent" onClick={() => drop(t.id)}>{t.hrefLabel ?? "Open"}</Link>}

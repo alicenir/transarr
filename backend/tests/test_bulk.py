@@ -108,7 +108,7 @@ async def test_whole_batch_in_order(services, world, client):
     await _library(services, world)
     r = await client.post("/api/bulk/start", json={"all_missing": True, "context_level": "quick", "order": "newest"})
     assert r.json()["total"] == 5
-    assert services.store["context_level"] == "quick"  # remembered
+    assert services.store["context_level"] == "scene"  # one batch never changes what automation will cost
     titles = [x.title for x in await _requests(services)]
     assert titles[:3] == ["C (2020)", "B (2020)", "A (2020)"] and titles[3].startswith("Show S01E01")
     services.translator.start()
@@ -118,6 +118,15 @@ async def test_whole_batch_in_order(services, world, client):
     assert q["batches"][0]["done"] == 5 and q["batches"][0]["spent_usd"] > 0 and not q["waiting"]
     r = await client.post("/api/bulk/start", json={"all_missing": True})
     assert r.status_code == 409  # nothing left
+
+
+async def test_queue_and_estimate_agree_on_the_time(services, world, client):
+    """The queue starts from the time shown before the batch began (the workers are not running here)."""
+    await _library(services, world)
+    levels = (await client.post("/api/bulk/estimate", json={"all_missing": True})).json()["levels"]
+    await client.post("/api/bulk/start", json={"all_missing": True, "context_level": "full"})
+    left = (await client.get("/api/queue")).json()["seconds_left"]
+    assert left > 0 and abs(left - levels["full"]["seconds"]) <= 1
 
 
 async def test_trial_pauses_after_one_title(services, world, client):
@@ -155,6 +164,7 @@ async def test_a_dead_service_pauses_the_batch_instead_of_failing_all(services, 
     services.translator.start()
     batch = await _settle(services, ("paused",))
     assert batch.paused_reason == "service"
+    assert all(r.progress == 0 and not r.done_lines for r in await _requests(services) if r.status == "pending")
     assert not [x for x in await _requests(services) if x.status == "failed"]
     async with services.sessionmaker() as s:
         fails = list((await s.execute(select(LogEntry).where(LogEntry.failure.is_(True)))).scalars())

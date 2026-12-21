@@ -31,12 +31,14 @@ export interface Req {
   id: number; title: string; media_type: string; movie_id: number | null; episode_id: number | null;
   source_lang: string | null; target_lang: string; status: ReqStatus; progress: number; done_lines: number;
   total_lines: number; flagged_lines: number; error: string | null; trigger: string; cost_usd: number;
-  created_at: string | null; completed_at: string | null;
+  created_at: string | null; completed_at: string | null; context_level: Level; batch_id: number | null;
 }
+export type Level = "quick" | "scene" | "full";
 export interface Line {
   id: number; position: number; start_ms: number; end_ms: number; source: string; target: string | null;
   status: "pending" | "ok" | "retried" | "flagged" | "passthrough" | "edited"; flag_reason: string | null;
   warnings: string | null; detected_lang: string | null; is_secondary: boolean; service_name: string | null; cache_hit: boolean;
+  speaker: string | null; addressee: string | null; check: boolean;
 }
 export interface ReqDetail extends Req {
   source_path: string; output_path: string; detected_lang: string | null; secondary_langs: string[]; tokens_in: number;
@@ -47,15 +49,16 @@ export interface Service {
   has_api_key: boolean; api_key_masked: string | null; max_concurrency: number; rpm_limit: number;
   cost_per_1m_in: number; cost_per_1m_out: number;
 }
-export interface Provider { id: string; name: string; needs_key: boolean; needs_base_url?: boolean; default_model: string; models: string[] }
+export interface Provider { id: string; name: string; needs_key: boolean; needs_base_url?: boolean; default_model: string; models: string[]; prices: Record<string, { in: number; out: number }>; note: string; key_url?: string }
 export interface Secret { set: boolean; masked: string | null }
 export interface Settings {
   radarr_url: string; radarr_api_key: Secret; sonarr_url: string; sonarr_api_key: Secret; bazarr_url: string; bazarr_api_key: Secret;
   radarr_default_include: boolean; sonarr_default_include: boolean; skip_unmonitored: boolean;
   source_languages: string[]; target_languages: string[]; first_target_only: boolean;
-  output_format: string; rtl_marks: boolean; write_bom: boolean; max_line_chars: number; max_lines: number; subtitle_tag: string;
+  output_format: string; rtl_mode: RtlMode; write_bom: boolean; max_line_chars: number; max_lines: number; subtitle_tag: string;
   sdh_mode: string; prefer_non_sdh_source: boolean; use_embedded_subtitles: boolean;
-  sync_schedule: string; automation_enabled: boolean; automation_schedule: string; max_translations_per_run: number;
+  movies_schedule: string; shows_schedule: string; leftovers_mode: "ask" | "delete"; movies_held: string[]; shows_held: string[];
+  context_level: Level; automation_enabled: boolean; automation_schedule: string; max_translations_per_run: number;
   movie_delay_hours: number; show_delay_hours: number;
   batch_size: number; context_before: number; context_after: number; primary_retries: number; fallback_retries: number;
   proofread_enabled: boolean; leak_threshold: number; custom_instructions: string;
@@ -68,14 +71,64 @@ export interface Detected {
 }
 export interface Lang { code: string; name: string; rtl: boolean }
 export interface Task {
-  name: string; title: string; schedule: string | null; enabled: boolean; running: boolean; next_run_at: string | null;
+  name: string; title: string; schedule: string | null; schedule_key: string | null; enabled: boolean; running: boolean; next_run_at: string | null;
   last_run_at: string | null; last_status: string | null; last_message: string | null;
 }
 export interface Term {
   id: number; source_term: string; target_term: string; target_lang: string | null; show_id: number | null; movie_id: number | null;
   scope: string; scope_title: string | null; notes: string | null; case_sensitive: boolean;
 }
-export interface LogEntry { time: string; level: string; source: string; message: string }
+export interface LogEntry {
+  id: number; time: string; level: string; source: string; title: string; hint: string | null; detail: string | null;
+  failure: boolean; resolved: boolean; action: "retry" | "services" | "connections" | "task" | "rescan" | null; action_ref: string | null;
+}
+export interface Leftover { key: string; title: string; kind: string; reason: "deleted" | "replaced"; removed_at: string | null; files: string[] }
+export type RtlMode = "strong" | "standard" | "plain" | "flipped";
+
+// ---------------------------------------------------------------- library wall
+export type WallState = "busy" | "need" | "check" | "wrong" | "none" | "lost" | "ready" | "off";
+export interface WallItem {
+  kind: "movie" | "show"; id: number; title: string; year: number | null; poster_url: string | null; include: boolean;
+  added_at: string | null; state: WallState; counts: Partial<Record<WallState, number>>; total: number; progress: number | null;
+  check_lines: number; check_id: number | null;
+}
+export interface Wall { items: WallItem[]; need: { movies: number; episodes: number }; total: number; connected: boolean; syncing: boolean }
+
+// ---------------------------------------------------------------- bulk and queue
+export interface ScopeBody { movies?: number[]; shows?: number[]; seasons?: number[]; episodes?: number[]; all_missing?: boolean; exclude?: string[] }
+export interface Price { cost_usd: number | null; from_real_costs: boolean; seconds: number; services: { name: string; model: string }[] }
+export interface Estimate {
+  titles: number; lines: number; levels: Record<Level, Price>; skipped: Record<string, number>;
+  groups: { key: string; name: string; kind: "movies" | "show"; count: number; lines: number; items: { title: string; lines: number }[] }[];
+}
+export interface Batch {
+  id: number; title: string; status: "running" | "paused" | "completed" | "cancelled"; paused_reason: "user" | "cap" | "service" | "trial" | null;
+  context_level: Level; cap_usd: number | null; spent_usd: number; trial: boolean; total: number; done: number; failed: number;
+}
+export type QueueItem = Req & { poster_url: string | null; show_id: number | null; phase: string | null; running: boolean };
+export interface Queue {
+  paused: boolean; batches: Batch[]; running: QueueItem[]; waiting: QueueItem[]; waiting_total: number; finished: QueueItem[];
+  check: { titles: number; lines: number; first_id: number | null }; seconds_left: number;
+}
+
+// ---------------------------------------------------------------- story
+export type Gender = "f" | "m" | "group" | "unknown";
+export interface Character { name: string; aliases: string[]; target_name: string; gender: Gender; note: string; edited: boolean }
+export interface Story {
+  target_lang: string; summary: string; characters: Character[]; register: "everyday" | "slang" | "formal" | "period"; swearing: "keep" | "soften";
+  read_at: string | null; episodes: { episode_id: number; season: number; number: number; title: string | null; summary: string }[];
+}
+export interface PersonLines { total: number; request_ids: number[]; lines: { source: string; target: string | null; speaker: string | null; addressee: string | null }[] }
+
+// ---------------------------------------------------------------- screens
+export type Seen = "perfect" | "jumped" | "boxes" | "boxes_jumped";
+export interface Player { id: number; name: string; result: Seen | null }
+export interface Advice { mode: RtlMode; problem: "conflict" | "recheck" | null; names: string[] }
+export interface Screens {
+  mode: RtlMode; players: Player[]; advice: Advice | null; clip: { line: string; marked: string; name: string; folder: string; ready: boolean };
+  tricky: { name: string; plain: string[]; ours: string[] }[]; max_line_chars: number; wraps: Record<string, string[]>;
+  finished_files: number; rtl_targets: string[];
+}
 export interface Stats {
   daily: { date: string; files: number; lines: number; cost_usd: number }[];
   totals: { files: number; lines: number; cost_usd: number };
@@ -85,7 +138,7 @@ export interface Stats {
 }
 export interface Status {
   version: string; ffprobe: boolean; media_dir: string; media_dir_exists: boolean; radarr: boolean; sonarr: boolean; bazarr: boolean;
-  services: number; active: number; target_languages: string[];
+  services: number; active: number; paused: boolean; open_failures: number; target_languages: string[];
 }
 export interface AuthState { auth_enabled: boolean; has_users: boolean; user: string | null; onboarding_done: boolean }
 

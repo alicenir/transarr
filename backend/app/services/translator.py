@@ -616,6 +616,16 @@ class Translator:
         if req is None:
             return
         req.status = "pending"
+        if reason == "service":  # lines nobody translated are not progress
+            mine = TranslationLine.request_id == req.id
+            await session.execute(
+                update(TranslationLine).where(mine, TranslationLine.status == "flagged", TranslationLine.flag_reason == "service_error")
+                .values(status="pending")
+            )
+            req.done_lines = (
+                await session.execute(select(func.count()).where(mine, TranslationLine.status != "pending"))
+            ).scalar() or 0
+            req.progress = int(100 * req.done_lines / req.total_lines) if req.total_lines else 0
         batch = await session.get(Batch, req.batch_id) if req.batch_id else None
         if batch is not None and reason in ("cap", "service") and batch.status == "running":
             batch.status, batch.paused_reason = "paused", reason
@@ -898,6 +908,8 @@ class Translator:
                 {
                     "request_id": req.id,
                     "position": ln.position,
+                    "start_ms": ln.start_ms,
+                    "end_ms": ln.end_ms,
                     "source": ln.source,
                     "target": ln.target,
                     "status": ln.status,

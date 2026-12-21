@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Button, CommitInput, Labeled, Problem, useAction } from "../components/ui";
+import { Button, Choices, CommitInput, Icon, Labeled, LinkButton, Problem, useAction } from "../components/ui";
 import { api, useApi, type Movie, type Page, type Show, type Term } from "../lib/api";
 import { useLangs } from "../lib/langs";
+import { Link } from "../lib/router";
+import { LEVELS } from "../lib/scope";
 import { Card, NumberRow, ScheduleRow, SelectRow, SwitchRow, useSettings } from "./store";
 
 // ---------------------------------------------------------------- languages
@@ -12,11 +14,11 @@ export function LangList({ k, label, hint }: { k: "source_languages" | "target_l
   const swap = (i: number, j: number) => { const n = [...codes]; [n[i], n[j]] = [n[j], n[i]]; void save({ [k]: n }); };
   return (
     <div>
-      <h3 className="font-medium">{label}</h3>
-      <p className="mt-0.5 mb-2 max-w-[60ch] text-sm text-mute">{hint}</p>
+      <h3 className="text-lg font-medium">{label}</h3>
+      <p className="mt-0.5 mb-2 max-w-[60ch] text-[15px] text-mute">{hint}</p>
       <ol className="mb-3 grid max-w-md gap-1.5">
         {codes.map((c, i) => (
-          <li key={c} className="flex min-h-12 items-center rounded-xl bg-s2 pl-4">
+          <li key={c} className="flex min-h-12 items-center rounded-ctl bg-s2 pl-4">
             <span className="flex-1">{codes.length > 1 && <span className="num mr-2 text-mute">{i + 1}</span>}{name(c)}</span>
             {codes.length > 1 && (
               <>
@@ -60,7 +62,12 @@ export function Output() {
         <Labeled label="Extra tag in the file name" hint="Optional. Helps tell these files apart from downloaded ones.">
           {(id) => <CommitInput id={id} className="max-w-60" spellCheck={false} placeholder="None" value={s.subtitle_tag} onCommit={(v) => save({ subtitle_tag: v.trim() })} />}
         </Labeled>
-        {rtl && <SwitchRow k="rtl_marks" label="Right-to-left marks" hint="Keeps punctuation, numbers and English words in the right place on players that lay out Hebrew or Arabic badly." />}
+        {rtl && (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1 basis-64"><div className="font-medium">Right-to-left text</div><div className="mt-0.5 max-w-[60ch] text-[15px] text-mute">How punctuation, numbers and English words stay in place. Test your players and TransArr picks what suits them.</div></div>
+            <LinkButton href="/screens">Test your screens</LinkButton>
+          </div>
+        )}
         <SwitchRow k="write_bom" label="Add a UTF-8 marker (BOM)" hint="Turn on if an older TV or player shows question marks instead of letters." />
         <div className="grid gap-5 sm:grid-cols-2">
           <NumberRow k="max_line_chars" label="Longest line, in characters" min={20} max={80} />
@@ -93,9 +100,7 @@ export function Automation() {
           <NumberRow k="show_delay_hours" label="Hours to wait for episodes" min={0} max={1440} />
         </div>
       </Card>
-      <Card title="Library sync" sub="Reads new and changed titles from Radarr and Sonarr, and looks for subtitle files.">
-        <ScheduleRow k="sync_schedule" label="Sync the library" />
-      </Card>
+      <p className="flex flex-wrap items-center gap-x-2 px-1 text-mute"><Icon name="refresh" size={18} />Library sync has its own place under <Link href="/tasks" className="inline-flex min-h-11 items-center text-text underline">Tasks</Link></p>
     </>
   );
 }
@@ -106,7 +111,10 @@ export function Quality() {
   const [text, setText] = useState(s.custom_instructions);
   return (
     <>
-      <Card title="Instructions for the translator" sub="Added to every request. Good for tone, slang and how to handle swearing.">
+      <Card title="How much to read first" sub="Used for automatic translations, and as the starting point when you translate yourself.">
+        <Choices label="Context" value={s.context_level} onChange={(context_level) => void save({ context_level })} options={LEVELS} className="grid gap-3 sm:grid-cols-3" />
+      </Card>
+      <Card title="Instructions for the translator" sub="Added to every request. For one title only, use its own page in the library.">
         <Labeled label="Your instructions">
           {(id) => <textarea id={id} dir="auto" rows={4} className="field" placeholder="Keep it casual, the way people talk." value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text !== s.custom_instructions) void save({ custom_instructions: text }); }} />}
         </Labeled>
@@ -155,7 +163,7 @@ function Glossary() {
             <li key={t.id} className="flex flex-wrap items-center gap-x-4 rounded-xl py-1 pl-3 hover:bg-s2">
               <span className="min-w-0 flex-1 break-words">{t.source_term}</span>
               <span className="min-w-0 flex-1 break-words" dir={rtl(t.target_lang) ? "rtl" : "ltr"}>{t.target_term}</span>
-              <span className="w-full text-sm text-mute sm:w-48">{t.scope_title ?? "Everywhere"}{t.target_lang && `, ${name(t.target_lang)} only`}</span>
+              <span className="w-full text-[15px] text-mute sm:w-48">{t.scope_title ?? "Everywhere"}{t.target_lang && `, ${name(t.target_lang)} only`}</span>
               <Button variant="ghost" icon="trash" aria-label={`Delete ${t.source_term}`} onClick={() => run("del", async () => { await api.del(`/glossary/${t.id}`); await reload(); })} />
             </li>
           ))}

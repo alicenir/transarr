@@ -1,8 +1,6 @@
 import { useState } from "react";
-import { Button, Chips, Icon, Labeled, Loading, Problem, Spinner, Toggle, useAction, useUi } from "../components/ui";
-import { api, errText, useApi, type AuthState, type LogEntry, type Status, type Task } from "../lib/api";
-import { ago } from "../lib/format";
-import { useDebounced, useLive } from "../lib/live";
+import { Button, Icon, Labeled, LinkButton, Loading, Toggle, useAction, useUi } from "../components/ui";
+import { api, errText, useApi, type AuthState, type Status } from "../lib/api";
 import { CopyRow } from "./Connections";
 import { Card, useSettings } from "./store";
 
@@ -51,7 +49,7 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
           }} />
         ) : (
           <div className="flex items-center gap-3">
-            <div className="flex-1">Ask for a username and password{auth.user && <span className="block text-sm text-mute">Signed in as {auth.user}</span>}</div>
+            <div className="flex-1">Ask for a username and password{auth.user && <span className="block text-[15px] text-mute">Signed in as {auth.user}</span>}</div>
             <Toggle label="Ask for a username and password" checked={s.auth_enabled} onChange={setLogin} />
           </div>
         )}
@@ -69,62 +67,18 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
   );
 }
 
-const LEVEL: Record<string, string> = { WARNING: "text-warn", ERROR: "text-bad", CRITICAL: "text-bad" };
-
 export function System() {
   const { data: status } = useApi<Status>("/status");
-  const { data: tasks, error, reload } = useApi<Task[]>("/tasks");
-  const [level, setLevel] = useState("");
-  const [q, setQ] = useState("");
-  const { data: logs, setData: setLogs } = useApi<LogEntry[]>(`/logs?${new URLSearchParams({ ...(level && { level }), limit: "300" })}`);
-  const soon = useDebounced(reload, 300);
-  const { busy, run } = useAction();
-  const rank = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"];
-  useLive({
-    "task.state": soon,
-    log: (e) => { if (!level || rank.indexOf(e.level) >= rank.indexOf(level)) setLogs((l) => l && [...l, e].slice(-500)); },
-  });
-  const shown = (logs ?? []).filter((l) => !q || `${l.message} ${l.source}`.toLowerCase().includes(q.toLowerCase())).slice().sort((a, b) => b.time.localeCompare(a.time));
+  if (!status) return <Loading />;
+  const rows: [boolean, string][] = [
+    [status.media_dir_exists, status.media_dir_exists ? `Media folder ${status.media_dir}` : `The media folder ${status.media_dir} can't be found. Check the volume in Docker.`],
+    [status.ffprobe, status.ffprobe ? "Subtitles inside video files can be read" : "ffprobe is missing, so subtitles inside video files can't be read"],
+  ];
   return (
-    <>
-      <Card title="Tasks">
-        {error && <Problem message={error} retry={reload} />}
-        <ul className="-mt-1 grid gap-1">
-          {tasks?.map((t) => (
-            <li key={t.name} className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <div className="min-w-0 flex-1 basis-56 py-1">
-                <div className="font-medium">{t.title}</div>
-                <div className={`text-sm break-words ${t.last_status === "error" ? "text-bad" : "text-mute"}`}>{t.last_run_at ? `Ran ${ago(t.last_run_at)}${t.last_message ? `: ${t.last_message}` : ""}` : "Hasn't run yet"}</div>
-              </div>
-              <span className="text-sm text-mute">{t.running ? <span className="flex items-center gap-2 text-accent"><Spinner size={14} />Running</span> : !t.enabled ? "Turned off" : t.next_run_at ? `Next ${ago(t.next_run_at)}` : ""}</span>
-              <Button disabled={t.running} busy={busy === t.name} onClick={() => run(t.name, async () => { await api.post(`/tasks/${t.name}/run`); await reload(); })}>Run now</Button>
-            </li>
-          ))}
-        </ul>
-      </Card>
-      {status && (
-        <Card title="About" sub={`TransArr ${status.version}`}>
-          <ul className="grid gap-2">
-            <li className="flex items-center gap-2"><Icon name={status.media_dir_exists ? "check" : "warn"} size={16} className={status.media_dir_exists ? "text-ok" : "text-bad"} />Media folder {status.media_dir}{!status.media_dir_exists && " can't be found. Check the volume in Docker."}</li>
-            <li className="flex items-center gap-2"><Icon name={status.ffprobe ? "check" : "warn"} size={16} className={status.ffprobe ? "text-ok" : "text-warn"} />{status.ffprobe ? "Subtitles inside video files can be read" : "ffprobe is missing, so subtitles inside video files can't be read"}</li>
-          </ul>
-        </Card>
-      )}
-      <Card title="Log">
-        <div className="flex flex-wrap items-center gap-3">
-          <Chips label="Log level" value={level} onChange={setLevel} options={[{ value: "", label: "Everything" }, { value: "WARNING", label: "Warnings" }, { value: "ERROR", label: "Errors" }]} />
-          <input type="search" aria-label="Search the log" placeholder="Search the log" className="field sm:w-60!" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <ul className="max-h-[60vh] overflow-auto rounded-xl bg-ink p-3 text-sm" tabIndex={0} aria-label="Log entries, newest first">
-          {shown.map((l, i) => (
-            <li key={`${l.time}${i}`} className="flex gap-3 py-0.5">
-              <time className="num shrink-0 text-mute" dateTime={l.time}>{new Date(l.time).toLocaleTimeString("en-GB")}</time>
-              <span className={`min-w-0 break-words whitespace-pre-wrap ${LEVEL[l.level] ?? ""}`}>{l.message}</span>
-            </li>
-          ))}
-          {logs && !shown.length && <li className="text-mute">Nothing logged{q || level ? " that matches" : " yet"}.</li>}
-        </ul>
-      </Card>
-    </>
+    <Card title={`TransArr ${status.version}`} action={<div className="flex gap-2"><LinkButton href="/tasks">Tasks</LinkButton><LinkButton href="/log">Log</LinkButton></div>}>
+      <ul className="grid gap-3">
+        {rows.map(([ok, text]) => <li key={text} className="flex items-center gap-2.5"><Icon name={ok ? "check" : "warn"} size={18} className={`shrink-0 ${ok ? "text-ok" : "text-bad"}`} /><span className="min-w-0 wrap-anywhere">{text}</span></li>)}
+      </ul>
+    </Card>
   );
 }

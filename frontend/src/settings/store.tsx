@@ -20,6 +20,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     try {
       const r = await api.patch<{ settings: Settings }>("/settings", p);
       setData(r.settings);
+      window.dispatchEvent(new Event("transarr:settings"));
       setPill({ state: "saved" });
       timer.current = window.setTimeout(() => setPill({ state: "idle" }), 2500);
       return true;
@@ -48,11 +49,11 @@ export function SavePill() {
 
 export function Card({ title, sub, action, children }: { title: string; sub?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-2xl bg-s1 p-5 sm:p-6">
+    <section className="card">
       <div className="mb-4 flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1 basis-56">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          {sub && <div className="mt-0.5 max-w-[65ch] text-sm text-mute">{sub}</div>}
+          <h2>{title}</h2>
+          {sub && <div className="mt-1.5 max-w-[65ch] text-mute">{sub}</div>}
         </div>
         {action}
       </div>
@@ -69,7 +70,7 @@ export function SwitchRow({ k, label, hint }: { k: KeysOf<boolean>; label: strin
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1 pt-3">
         <div className="font-medium">{label}</div>
-        {hint && <div className="mt-0.5 max-w-[60ch] text-sm text-mute">{hint}</div>}
+        {hint && <div className="mt-0.5 max-w-[60ch] text-[15px] text-mute">{hint}</div>}
       </div>
       <Toggle label={label} checked={s[k] as boolean} onChange={(v) => save({ [k]: v })} />
     </div>
@@ -110,7 +111,7 @@ const PRESETS: [string, string][] = [
   ["*/15 * * * *", "Every 15 minutes"], ["15 * * * *", "Every hour"], ["0 */6 * * *", "Every 6 hours"],
   ["0 */12 * * *", "Every 12 hours"], ["0 4 * * *", "Every night at 04:00"],
 ];
-export function ScheduleRow({ k, label }: { k: "sync_schedule" | "automation_schedule"; label: string }) {
+export function ScheduleRow({ k, label }: { k: "automation_schedule"; label: string }) {
   const { s, save } = useSettings();
   const known = PRESETS.some(([v]) => v === s[k]);
   const [custom, setCustom] = useState(!known);

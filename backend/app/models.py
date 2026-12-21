@@ -249,7 +249,7 @@ class Batch(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(300))
     status: Mapped[str] = mapped_column(String(15), default="running", index=True)  # running|paused|done|cancelled
-    paused_reason: Mapped[str | None] = mapped_column(String(15))  # user|cap|trial
+    paused_reason: Mapped[str | None] = mapped_column(String(15))  # user|cap|trial|service
     context_level: Mapped[str] = mapped_column(String(10), default="scene")
     cap_usd: Mapped[float | None] = mapped_column(Float)  # None = no cap
     pause_after: Mapped[int | None] = mapped_column(Integer)  # "try one title first"

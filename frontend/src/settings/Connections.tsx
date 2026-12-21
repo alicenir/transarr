@@ -56,7 +56,7 @@ export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
     if (await save({ [`${app}_url`]: "", [`${app}_api_key`]: "" })) { setUrl(""); setKey(""); setResult(null); }
   };
   return (
-    <Card title={name} sub={what} action={connected && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />Set up</span>}>
+    <Card title={name} sub={what} action={connected && <span className="flex min-h-8 items-center gap-1.5 text-[15px] text-ok"><Icon name="check" size={16} />Set up</span>}>
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         <div className="grid gap-4 md:grid-cols-2">
           <Labeled label="Address">
@@ -92,7 +92,7 @@ export function PathMappingCard() {
     <Card title="Path mapping" sub="Radarr and Sonarr may see your files under a different folder than TransArr does. Detect compares real files on both sides."
       action={<Button busy={busy === "detect"} onClick={detect}>Detect automatically</Button>}>
       {found && (
-        <div role="status" className="grid gap-3 rounded-xl bg-s2 p-4">
+        <div role="status" className="grid gap-3 rounded-[18px] bg-s2 p-4">
           {found.errors.map((e) => <p key={e} className="break-words text-bad">{e}</p>)}
           {same.map((p) => <p key={p.remote_prefix} className="flex items-center gap-2"><Icon name="check" size={16} className="text-ok" /><span className="wrap-anywhere">{p.remote_prefix} is the same on both sides, no mapping needed.</span></p>)}
           {fresh.map((p) => <p key={p.remote_prefix} className="wrap-anywhere">{p.remote_prefix} → {p.local_prefix} <span className="num text-mute">({plural(p.matched, "file")} matched)</span></p>)}
@@ -106,7 +106,7 @@ export function PathMappingCard() {
               })}>Use {fresh.length === 1 ? "this mapping" : "these mappings"}</Button>
             </div>
           )}
-          {found.unmatched.length > 0 && <p className="text-sm wrap-anywhere text-warn">Couldn't find {plural(found.unmatched.length, "sampled file")}, for example {found.unmatched[0].remote_path}</p>}
+          {found.unmatched.length > 0 && <p className="text-[15px] wrap-anywhere text-warn">Couldn't find {plural(found.unmatched.length, "sampled file")}, for example {found.unmatched[0].remote_path}</p>}
           {!found.errors.length && !found.proposals.length && !found.unmatched.length && <p className="text-mute">No files to compare yet. Connect Radarr or Sonarr first.</p>}
         </div>
       )}

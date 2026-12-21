@@ -247,6 +247,7 @@ class Bulk:
             for n, item in enumerate(items):
                 item.spec.trigger, item.spec.context_level = "bulk", context_level
                 item.spec.batch_id, item.spec.queue_order = batch.id, n
+                item.spec.options["est_lines"] = item.lines  # until the file is read and the real number is known
                 _, created = await create_request(session, self.store, item.spec)
                 added += created
             batch.total, batch.status = added, "running"  # nothing starts before the whole batch is in

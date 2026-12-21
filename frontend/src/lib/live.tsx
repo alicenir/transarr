@@ -1,24 +1,30 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Line, LogEntry, Req } from "./api";
+import { api, type Line, type LogEntry, type Req, type Status } from "./api";
 
 export interface LiveEvents {
-  "request.progress": Req;
+  "request.progress": Req & { phase: string | null };
   "request.created": Req;
   "request.deleted": { id: number | null };
-  "request.line": Pick<Line, "position" | "source" | "target" | "status" | "service_name" | "flag_reason"> & { request_id: number };
+  "request.line": Pick<Line, "position" | "start_ms" | "end_ms" | "source" | "target" | "status" | "service_name" | "flag_reason"> & { request_id: number };
   "active.count": { count: number };
   "task.state": { name: string; status: string; message: string };
   "library.changed": { kind: "movies" | "shows" };
-  log: LogEntry;
+  "batch.changed": { id: number; status: string };
+  "queue.changed": { paused: boolean };
+  "sync.progress": { kind: "movies" | "shows"; done: number; total: number };
+  "leftovers.changed": object;
+  "log.entry": LogEntry & { open_failures: number };
+  "log.resolved": { open_failures: number };
   /** Sent locally after a dropped connection comes back: anything may have changed meanwhile. */
   reconnected: null;
 }
 type Handler = (type: keyof LiveEvents, data: never) => void;
-const Ctx = createContext<{ on: (h: Handler) => () => void; active: number; connected: boolean } | null>(null);
+const Ctx = createContext<{ on: (h: Handler) => () => void; active: number; failures: number; connected: boolean } | null>(null);
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const handlers = useRef(new Set<Handler>());
   const [active, setActive] = useState(0);
+  const [failures, setFailures] = useState(0);
   const [connected, setConnected] = useState(true);
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -28,6 +34,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws`);
       ws.onopen = () => {
         tries = 0;
+        void api.get<Status>("/status").then((s) => { setFailures(s.open_failures); setActive(s.active); }).catch(() => undefined);
         setConnected(true);
         if (opened) emit("reconnected", null);
         opened = true;
@@ -35,6 +42,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       ws.onmessage = (m) => {
         const { type, data } = JSON.parse(m.data);
         if (type === "active.count") setActive(data.count);
+        if (type === "log.entry" || type === "log.resolved") setFailures(data.open_failures);
         emit(type, data);
       };
       ws.onclose = () => {
@@ -46,7 +54,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     connect();
     return () => { closed = true; clearTimeout(timer); ws?.close(); };
   }, []);
-  const value = useMemo(() => ({ on: (h: Handler) => { handlers.current.add(h); return () => void handlers.current.delete(h); }, active, connected }), [active, connected]);
+  const value = useMemo(() => ({ on: (h: Handler) => { handlers.current.add(h); return () => void handlers.current.delete(h); }, active, failures, connected }), [active, failures, connected]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export function useLiveStatus() { return useContext(Ctx)!; }

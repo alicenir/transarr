@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { api, type MediaItem, type Movie, type ReqStatus, type Sub, type TargetState } from "../lib/api";
-import { code, plural } from "../lib/format";
+import { plural } from "../lib/format";
 import { Link } from "../lib/router";
 import { useLangs } from "../lib/langs";
 import { Button, Icon, Labeled, Modal, Spinner, TONE, useAction, useUi, type Tone } from "./ui";
 
+const code = (c: string | null) => (c ? c.toUpperCase() : "?");
 export const STATUS: Record<ReqStatus, { label: string; tone: Tone }> = {
   pending: { label: "Waiting", tone: "mute" }, in_progress: { label: "Translating", tone: "accent" },
-  completed: { label: "Completed", tone: "ok" }, needs_review: { label: "Needs review", tone: "warn" },
-  failed: { label: "Failed", tone: "bad" }, cancelled: { label: "Cancelled", tone: "mute" },
+  completed: { label: "Ready", tone: "ok" }, needs_review: { label: "Lines to check", tone: "warn" },
+  failed: { label: "Failed", tone: "bad" }, cancelled: { label: "Stopped", tone: "mute" },
 };
 export const isActive = (s?: ReqStatus) => s === "pending" || s === "in_progress";
 export const StatusText = ({ status, progress }: { status: ReqStatus; progress?: number }) => (
@@ -18,18 +19,18 @@ export const StatusText = ({ status, progress }: { status: ReqStatus; progress?:
   </span>
 );
 
-const badge = "inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-sm font-medium whitespace-nowrap";
+const badge = "inline-flex min-h-9 items-center gap-1.5 rounded-[10px] px-2.5 text-[15px] font-medium whitespace-nowrap";
 
 function TargetBadge({ lang, t }: { lang: string; t: TargetState }) {
   const { name } = useLangs();
   const r = t.request;
   if (r && isActive(r.status))
-    return <Link href={`/translations/${r.id}`} title={`Translating to ${name(lang)}`} className={`${badge} relative overflow-hidden bg-s2 text-accent`}>
+    return <Link href={`/check/${r.id}`} title={`Translating to ${name(lang)}`} className={`${badge} relative overflow-hidden bg-s2 text-accent`}>
       <span className="absolute inset-y-0 left-0 bg-accent/20 transition-[width]" style={{ width: `${r.progress}%` }} />
       <span className="num relative">{code(lang)} {r.status === "pending" ? "waiting" : `${r.progress}%`}</span>
     </Link>;
   if (r?.status === "needs_review")
-    return <Link href={`/translations/${r.id}?show=flagged`} title={`${plural(r.flagged, "line")} to review`} className={`${badge} bg-s2 text-warn`}><Icon name="warn" size={14} />{code(lang)} <span className="num">{r.flagged}</span> to review</Link>;
+    return <Link href={`/check/${r.id}`} title={`${plural(r.flagged, "line")} to check`} className={`${badge} bg-s2 text-warn`}><Icon name="warn" size={14} />{code(lang)} <span className="num">{r.flagged}</span> to check</Link>;
   if (t.state === "have") return <span title={`${name(lang)} subtitles present`} className={`${badge} bg-s2 text-ok`}>{code(lang)}<Icon name="check" size={14} /></span>;
   if (t.state === "invalid") return <span title={`The file is labelled ${name(lang)} but isn't written in ${name(lang)}`} className={`${badge} bg-s2 text-bad`}><Icon name="warn" size={14} />{code(lang)} wrong language</span>;
   return <span title={t.state === "forced_only" ? "Only a forced track (signs, foreign lines) exists" : undefined} className={`${badge} text-mute`}>{code(lang)} {t.state === "forced_only" ? "forced only" : "missing"}</span>;
@@ -59,9 +60,9 @@ export function Badges({ item, onPick }: { item: MediaItem; onPick: (s: Sub) => 
           ? <button key={s.id} type="button" title={`${about}. Translate from this`} onClick={() => onPick(s)} className={`${badge} bg-s2 hover:bg-s3`}>{label}</button>
           : <span key={s.id} title={about} className={`${badge} text-mute opacity-70`}>{label}</span>;
       })}
-      {all.length > 5 && <span className="text-sm text-mute" title={all.slice(5).map((s) => s.lang_name).join(", ")}>+{all.length - 5}</span>}
-      {!item.subtitles.length && !item.file_missing && <span className="text-sm text-mute">No subtitles found</span>}
-      {item.file_missing && <span className="inline-flex items-center gap-1 text-sm text-bad" title={item.file_path ?? undefined}><Icon name="warn" size={14} />File not found</span>}
+      {all.length > 5 && <span className="text-[15px] text-mute" title={all.slice(5).map((s) => s.lang_name).join(", ")}>+{all.length - 5}</span>}
+      {!item.subtitles.length && !item.file_missing && <span className="text-[15px] text-mute">No subtitles found</span>}
+      {item.file_missing && <span className="inline-flex items-center gap-1 text-[15px] text-bad" title={item.file_path ?? undefined}><Icon name="warn" size={14} />File not found</span>}
     </div>
   );
 }
@@ -79,7 +80,7 @@ export function useTranslate() {
   const { busy, run } = useAction();
   const go = (kind: Kind, id: number, title: string, body: object = { overwrite: false }) => run(`${kind}${id}`, async () => {
     const r = await api.post<{ queued: number; reason: string | null }>(`/${kind}/${id}/translate`, body);
-    if (r.queued) toast(`Queued ${title}`, { href: "/translations", hrefLabel: "View queue" });
+    if (r.queued) toast(`Queued ${title}`, { href: "/queue", hrefLabel: "Open queue" });
     else toast(why[r.reason ?? ""] ?? r.reason ?? "Nothing to translate.", { tone: "bad" });
   });
   return { busy, go };
@@ -119,13 +120,15 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
   );
 }
 
-export function Poster({ url, size = "sm" }: { url: string | null; size?: "sm" | "lg" }) {
+const HUES = ["#7a2f4d", "#123f6e", "#1d5f5b", "#7c2413", "#5b8096", "#3b2a63", "#2a5f75", "#5f7f52", "#3a3a48", "#6e4a12"];
+/** A poster that fills its box; titles without one get a colour of their own and their name. */
+export function Poster({ url, title, size = 342 }: { url: string | null; title: string; size?: 92 | 342 }) {
   const [failed, setFailed] = useState(false);
-  const cls = size === "sm" ? "h-14 w-[38px] rounded-md" : "h-36 w-24 rounded-xl";
-  return url && !failed
-    ? <img src={url.replace("/original/", size === "sm" ? "/w92/" : "/w342/")} alt="" loading="lazy" onError={() => setFailed(true)} className={`${cls} shrink-0 bg-s2 object-cover`} />
-    : <span className={`${cls} shrink-0 bg-s2`} />;
+  if (url && !failed) return <img src={url.replace("/original/", `/w${size}/`)} alt="" loading="lazy" onError={() => setFailed(true)} className="h-full w-full bg-s2 object-cover" />;
+  const hue = HUES[[...title].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
+  return <span aria-hidden className="flex h-full w-full items-end p-[8%] text-left font-semibold text-white/90" style={{ background: `linear-gradient(${hue}, #101014)` }}>{size === 342 && <span className="line-clamp-5 text-lg leading-tight break-words">{title}</span>}</span>;
 }
+export const SmallPoster = ({ url, title }: { url: string | null; title: string }) => <span className="block h-[51px] w-[34px] shrink-0 overflow-hidden rounded-[7px]"><Poster url={url} title={title} size={92} /></span>;
 
 export function DelayEditor({ value, fallback, onSave }: { value: number | null; fallback: number; onSave: (hours: number | null) => Promise<unknown> }) {
   const [v, setV] = useState(value === null ? "" : String(value));

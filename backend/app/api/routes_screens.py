@@ -45,7 +45,7 @@ async def overview(session: AsyncSession = Depends(get_db), services: Services =
         "mode": store["rtl_mode"],
         "players": [{"id": p.id, "name": p.name, "result": p.result} for p in players],
         "advice": _advice(players),
-        "clip": {"line": screens.CLIP_LINE, "name": screens.CLIP_NAME, "folder": str(folder),
+        "clip": {"line": screens.CLIP_LINE, "marked": screens.mark_line(screens.CLIP_LINE, "strong"), "name": screens.CLIP_NAME, "folder": str(folder),
                  "ready": await asyncio.to_thread(video.exists)},
         "tricky": screens.tricky_lines(store["rtl_mode"] if store["rtl_mode"] != "plain" else "strong"),
         "max_line_chars": store["max_line_chars"],

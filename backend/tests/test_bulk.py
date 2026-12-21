@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.main import create_app
 from app.models import Batch, LogEntry, Service, TranslationRequest
 from app.services.bulk import Scope, tokens_for
+from app.services.prices import prices_for
 
 from .conftest import SRT_EN, make_video
 
@@ -96,6 +97,12 @@ async def test_estimate_without_prices_or_services_says_so(services, world, clie
         await s.commit()
     est = (await client.post("/api/bulk/estimate", json={"all_missing": True})).json()
     assert est["levels"]["scene"]["cost_usd"] is None and est["levels"]["scene"]["services"]
+
+
+def test_known_models_have_a_price_without_typing_one():
+    assert prices_for("anthropic", "claude-haiku-5-5", 0, 0) == (0.1, 0.5)
+    assert prices_for("anthropic", "claude-haiku-5-5", 0.2, 0.9) == (0.2, 0.9)  # typed by hand wins
+    assert prices_for("anthropic", "some-new-model", 0, 0) == prices_for("openai_compat", "llama", 0, 0) == (0, 0)
 
 
 def test_a_real_film_costs_what_we_say():

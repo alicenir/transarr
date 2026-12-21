@@ -237,3 +237,10 @@ async def test_old_database_gets_the_new_columns(tmp_path):
         assert old.title == "Old film" and old.context_level == "scene" and old.queue_order == 0 and old.batch_id is None
         assert (await s.execute(text("SELECT count(*) FROM batches"))).scalar() == 0
     await engine.dispose()
+
+
+async def test_library_syncs_once_right_after_an_update(services, world):
+    assert sorted(await services.tasks.run_first()) == ["movies_sync", "shows_sync"]
+    while any(services.tasks.is_running(n) for n in ("movies_sync", "shows_sync")):
+        await asyncio.sleep(0.01)
+    assert await services.tasks.run_first() == []  # from now on the schedule decides

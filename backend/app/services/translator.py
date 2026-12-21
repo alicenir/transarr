@@ -39,6 +39,7 @@ from .events import bus
 from .glossary import GlossaryContext, load_glossary
 from .journal import Journal, Problem, request_problem, service_problem
 from .lang_detect import analyze_cues
+from .prices import prices_for
 from .router import (
     PROMPT_VERSION,
     AdapterRegistry,
@@ -221,10 +222,11 @@ async def load_service_configs(session: AsyncSession) -> list[ProviderConfig]:
             position=s.position,
             max_concurrency=s.max_concurrency,
             rpm_limit=s.rpm_limit,
-            cost_per_1m_in=s.cost_per_1m_in,
-            cost_per_1m_out=s.cost_per_1m_out,
+            cost_per_1m_in=cost_in,
+            cost_per_1m_out=cost_out,
         )
         for s in rows
+        for cost_in, cost_out in [prices_for(s.provider, s.model, s.cost_per_1m_in, s.cost_per_1m_out)]
     ]
 
 

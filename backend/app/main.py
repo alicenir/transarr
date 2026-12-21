@@ -89,9 +89,9 @@ async def build_services(
         return await cleanup(sm)
 
     tasks.register(TaskDef("movies_sync", "Sync movies", lambda: sync("movies"), schedule_key="movies_schedule",
-                           enabled=store.radarr_configured))
+                           enabled=store.radarr_configured, at_first_start=True))
     tasks.register(TaskDef("shows_sync", "Sync TV shows", lambda: sync("shows"), schedule_key="shows_schedule",
-                           enabled=store.sonarr_configured))
+                           enabled=store.sonarr_configured, at_first_start=True))
     tasks.register(TaskDef("automation", "Translate what is missing", automation_run, schedule_key="automation_schedule",
                            enabled=lambda: bool(store["automation_enabled"])))
     tasks.register(TaskDef("cleanup", "Clear old history", cleanup_run, fixed_schedule="30 4 * * *", quiet=True))

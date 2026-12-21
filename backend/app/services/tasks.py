@@ -45,6 +45,7 @@ class TaskDef:
     fixed_schedule: str | None = None
     enabled: Callable[[], bool] = lambda: True
     quiet: bool = False  # don't note every scheduled run in the log
+    at_first_start: bool = False  # don't wait for the schedule when it has never run
 
 
 class TaskRunner:
@@ -80,8 +81,18 @@ class TaskRunner:
             self._compute_next()
             self._wake.set()
 
+    async def run_first(self) -> list[str]:
+        """After an install or an update, run what has never run here instead of waiting hours for its turn."""
+        async with self.sessionmaker() as s:
+            seen = set((await s.execute(select(TaskState.name).where(TaskState.last_run_at.is_not(None)))).scalars())
+        names = [t.name for t in self.tasks.values() if t.at_first_start and t.name not in seen and t.enabled()]
+        for name in names:
+            self.run_now(name, trigger="schedule")
+        return names
+
     async def _loop(self) -> None:
         self._compute_next()
+        await self.run_first()
         while True:
             now = utcnow()
             due = [n for n, at in self._next.items() if at <= now]

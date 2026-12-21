@@ -12,18 +12,21 @@ Why it works this way: `docs/DESIGN.md`. User-facing overview: `README.md`.
 - Language detection: lingua, offline, per file and per line. Embedded tracks: ffprobe/ffmpeg.
 - Frontend: React 19 + Vite + TypeScript + Tailwind 4, no router/state/chart libraries. Built to static
   files and served by FastAPI on **8787**.
-- Theme: true black `#000`, surfaces `#0a0a0a` / `#141414` / `#212121`, one accent `#f5d547`,
-  borderless, 48px+ touch targets, `dir` set from the language of each line.
+- Theme: true black `#000`, cards `#0f0f11`, controls `#1c1c20`, one accent `#8ab4ff`, white for the main
+  action, Rubik, borderless, 48px+ touch targets, `dir` set from the language of each line.
 
 ## Layout
 ```
 backend/app/{main,config,db,models,schemas,settings_store,languages}.py
 backend/app/connectors/  radarr, sonarr, bazarr, probe (ffprobe)
 backend/app/services/    library (sync + path mapping), selection (what's missing, best source),
-                         automation (scheduled runs), tasks (cron), translator (queue + workers),
-                         router (AI services), validator, parser, rtl_formatter, lang_detect,
-                         glossary, auth, events (WebSocket bus + log buffer)
-backend/app/api/         routes_{system,settings,services,library,requests,glossary,webhooks}.py
+                         automation (scheduled runs), bulk (estimate + batches), tasks (cron),
+                         translator (queue + workers), router (AI services), story (context),
+                         validator, parser, rtl_formatter, screens (player test), frames (stills),
+                         files (what we wrote, leftovers), journal (the log people read),
+                         lang_detect, glossary, auth, events (WebSocket bus)
+backend/app/api/         routes_{system,settings,services,library,requests,queue,story,screens,log,
+                         glossary,webhooks}.py
 backend/tests/           pytest, no network (httpx.MockTransport)
 frontend/src/            App.tsx, lib/, components/, pages/, settings/
 ```
@@ -43,18 +46,23 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
 3. **Pipeline**: parse → detect languages → cache lookup → batches with read-only context → validate →
    retry only the failed lines → fallback services → flag what still fails. A line that stays in the
    source language is flagged, never passed off as translated.
-4. **Cache key** = SHA-256 of source text, source language, target language, model, `PROMPT_VERSION` and
-   glossary hash. Bump `PROMPT_VERSION` in `router.py` when the prompt changes.
+4. **Cache key** = SHA-256 of source text, source and target language, model, `PROMPT_VERSION`, glossary
+   hash, story hash and the neighbouring lines. Bump `PROMPT_VERSION` in `router.py` when the prompt changes.
 5. **Restart safety**: on shutdown a running request stays `in_progress` and resumes; finished lines are
    kept. Only a user cancel marks it cancelled (`translator.py`, `_stopping`).
 6. **Automation** is off by default, waits a per-title delay so Bazarr can find a human-made subtitle,
    respects a per-run cap, and rotates through the library with a saved cursor.
 7. **Auth** is optional. When on, every API route and the WebSocket need a session or `X-Api-Key`.
    Webhooks follow the same rule; the URLs shown in Settings carry the key.
-8. Pure logic (parser, validator, formatter, selection) does no I/O, so it stays unit-testable.
+8. **Deleting**: only files TransArr wrote, unchanged, inside the library, whose video is gone
+   (`files.py`). A sync that would drop many titles at once holds them and asks.
+9. **Money**: a batch stops at its spending limit and pauses when a service refuses; choosing a context
+   level for one batch never changes the setting that automation uses.
+10. Pure logic (parser, validator, formatter, selection) does no I/O, so it stays unit-testable.
 
 ## UI conventions
 - Plain wording, sentence case, no jargon in errors; say what to do next.
+- Page titles state the truth ("26 titles on the way"); never "everything is done" when it isn't.
 - Settings save on change. Destructive actions use the in-app dialog (`useUi().ask`), never `confirm()`.
 - Live updates arrive over `/api/ws` (`lib/live.tsx`); don't poll.
 

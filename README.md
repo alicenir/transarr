@@ -1,21 +1,30 @@
 # TransArr
 
 Self-hosted subtitle translation for your Radarr and Sonarr library. It shows which movies and
-episodes lack a subtitle in your language and translates one with the AI service you choose.
+episodes lack a subtitle in your language and translates them with the AI service you choose.
 Any target language works. Hebrew and other right-to-left languages get special care.
 
-![Status: v2](https://img.shields.io/badge/version-2.0.0-f5d547)
+![Version 3](https://img.shields.io/badge/version-3.0.0-8ab4ff)
 
 ## What it does
 
 - **Your library is the app.** Movies and TV shows from Radarr and Sonarr, each with the subtitles it
-  has, including tracks inside the video file. Filter to what's missing and translate with one click.
+  has, including tracks inside the video file.
+- **Translate one or all.** Pick titles or take everything that's missing. You see the cost and time
+  first, can set a spending limit, and can try one title before the rest.
+- **It knows the story.** English hides who speaks to whom. TransArr can read the whole film first, note
+  who everyone is, and use it in every line. You can correct what it learned.
 - **Checked line by line.** Lines that come back empty, in the wrong language or badly out of
   proportion are retried, then sent to a fallback service, then flagged for you. English is never
   left in silently.
-- **Right-to-left done properly.** Punctuation, numbers and English names stay in place, lines are
-  balanced, and older Hebrew encodings (Windows-1255) are read correctly.
-- **Live progress.** Watch lines arrive, fix one in place, resume after a restart without paying twice.
+- **Right-to-left done properly.** Punctuation, numbers and English names stay in place. A one-minute
+  test clip shows how your TV and phone behave, and files are written to suit them. Older Hebrew
+  encodings (Windows-1255) are read correctly.
+- **Quick to check.** Doubtful lines are listed over a still from the scene, with one-tap fixes such as
+  "shorter" or "said to a woman".
+- **Live progress.** Watch lines arrive, and resume after a restart without paying twice.
+- **Tasks and log.** Sync movies and shows, clean up after deleted titles, and see what failed in plain
+  words with a button that fixes it.
 - **Automatic if you want it.** Schedules, webhooks, a waiting period so Bazarr can find a human-made
   subtitle first, and a cap per run. It's off by default.
 - **Services:** OpenAI, Anthropic, Google Gemini, DeepSeek, Mistral, xAI, and anything

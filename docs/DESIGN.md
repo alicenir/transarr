@@ -1,122 +1,94 @@
-# TransArr — redesign (v2)
+# TransArr design (v3)
 
-Status: **approved and built (v2.0)**. Decisions: any target language with Hebrew as the default; the UI is English only. Replaces the v1 "eligibility table + job queue" design.
+Why the app works the way it does. For what it does, see the [README](../README.md); for commands and
+the file layout, see [CLAUDE.md](../CLAUDE.md).
 
-## 1. What went wrong in v1
+## The idea
 
-v1 was built around *machinery* (eligibility decisions, sync runs, jobs, glossaries keyed by
-`tmdb:` IDs). You had to think like the pipeline to use it. Lingarr gets the shape right:
-**your library is the app** — you open Movies or TV Shows, see which subtitles each title has,
-and translate from there; automation and settings wrap around that.
+Your library is the app. Radarr and Sonarr say what you own, TransArr shows which titles lack a
+subtitle in your language, and AI services translate them. Any target language works. Hebrew is the
+default, and it drives the two hardest problems: who is speaking to whom, and text that runs right to
+left.
 
-v2 keeps Lingarr's shape and v1's engine (which is already stronger than Lingarr's), and fixes
-the things Lingarr does badly — above all, Hebrew/RTL.
+## Context
 
-## 2. Product shape
+English hides gender and number; Hebrew can't. "Are you ready?" has at least three translations.
 
-```
-┌ Sidebar ──────────┐
-│ Dashboard          │  totals, "missing Hebrew" counts, activity chart, service usage, cost
-│ Movies             │  library table, synced from Radarr
-│ TV Shows           │  show → season → episode, synced from Sonarr
-│ Translations  (3)  │  live queue; badge = active count
-│ Settings           │  overview page of cards (not a deep tree)
-└────────────────────┘
-```
+| Level | What the AI gets | Extra cost |
+|---|---|---|
+| Quick | the lines just before and after | none |
+| Scene (default) | the whole conversation, plus the characters and words already known for the title | more input |
+| Full story | the whole script is read first: plot, characters with gender, names, scenes | one extra read per film or episode |
 
-### Movies / TV Shows (the main screen)
-- One row per title: poster thumb, title/year, **subtitle badges** (`EN`, `EN·SDH`, `HE ✓`,
-  `HE ⟳ 42%`, `HE ⚠ 3 flagged`), include toggle, delay.
-- **Click a source badge → "Translate to Hebrew"** (plus other targets if configured, and an
-  "Advanced…" sheet: service, output profile, SDH handling). Same gesture as Lingarr.
-- **Filters Lingarr lacks:** `Missing target` · `Has source` · `Translating` · `Needs review` ·
-  `Excluded` · `No subtitles at all`. Sort by title / added / last translated.
-  Possible because v2 **stores subtitles in the DB** (Lingarr rescans disk every view).
-- Bulk select → translate / include / exclude, with a toast when the batch is queued and when it
-  finishes.
-- TV: show row rolls up episode status ("12/24 have HE"); expand → seasons → episodes, all
-  pre-computed (no lazy filename-substring matching).
-- Clear empty state: "Connect Radarr" → onboarding.
+- What was learned is kept per movie or show and can be corrected by hand. Hand edits win over a new
+  reading.
+- The model says who speaks to whom and marks lines it isn't sure about. Those show up as lines to
+  check.
+- If the first reading fails, the title is translated scene by scene instead of failing.
+- The level is a setting. Choosing another one for a batch affects only that batch, so automation never
+  gets more expensive by surprise.
 
-### Translations (queue + history)
-- Columns: title (links back to the movie/episode), source → target, service, status, progress,
-  flagged count, cost, finished.
-- Status filter chips. Statuses: `Pending, InProgress, Completed, NeedsReview, Failed, Cancelled,
-  Interrupted`.
-- Actions: cancel · **resume** (keeps translated lines) · retry (start over) ·
-  re-translate flagged · proofread · delete.
-- **Detail page:** live stream of cues as they're translated — source | Hebrew (true RTL), which
-  service produced each line (fallback visible), flagged lines highlighted with the reason,
-  inline edit, per-line "ask AI again", download.
+## Right to left
 
-### Settings — one overview page of cards, auto-save with a "saved" pill
-| Card | Contents |
-|---|---|
-| **Connections** | Radarr, Sonarr (URL + key + Test), optional Bazarr. **Path mapping with auto-detect**: reads each *arr's root folders and proposes the `/media/...` equivalent, verifying a real file exists. Webhook URLs to copy, with step-by-step instructions. |
-| **Translation services** | Ordered list: Primary, Fallback 1..n. Multiple instances per provider (e.g. two models). Test button shows a real Hebrew sample. Providers: OpenAI, Anthropic, Gemini, DeepSeek, Mistral, xAI, OpenAI-compatible/Ollama, DeepL. |
-| **Languages** | Source priority (drag order), target languages (drag order; Hebrew first by default), "only first target" toggle. |
-| **Subtitle output** | RTL profile (`rtl_marks` default / `clean_utf8` / `ass_rtl`), file naming (`.he.srt`, optional tag like `.he.transarr.srt`), BOM, max chars/line, SDH handling, extract embedded subtitles. Live preview of a sample cue. |
-| **Automation** | Library sync schedule, automatic translation on/off + schedule, max per run, default delay (hours) per movies/shows, include new items by default, exclude unmonitored. |
-| **Quality & prompts** (advanced) | Batch size, context lines, retries, proofread pass, glossary (names/terms, global + per-show), prompt editor with placeholders. |
-| **Security** | Login on/off, users, API key. |
-| **System** | Tasks (sync / automation / cleanup: last run, next run, Run now), live logs, backup/export settings. |
+Players differ. Some follow the Unicode direction rules, some ignore them, and some draw direction
+marks as boxes. No single file suits every player, so there are four ways to write one:
 
-### Onboarding (first run)
-1. Create login (or skip on a trusted LAN). 2. Connect Radarr/Sonarr → path mapping verified
-against a real file. 3. Add a translation service → test. 4. Pick languages (Hebrew preset).
-5. Lands on Movies with the "Missing Hebrew" filter on.
+| Mode | For players that | How |
+|---|---|---|
+| strong (default) | read marks, or ignore line direction | the whole line and each foreign part are marked |
+| standard | behave well | light marks |
+| plain | show boxes and handle direction | no marks |
+| flipped | show boxes or ignore everything | no marks, punctuation placed by hand |
 
-## 3. Engine (keep v1's strengths, adopt Lingarr's model)
+The Hebrew page has a one-minute test clip. You say which of four pictures matches your screen, per
+player, and TransArr picks the mode that suits all of them, or says plainly when none does. 41 tricky
+lines (numbers, prices, English names, brackets, two speakers) are part of the test suite.
 
-**Data model** (SQLite WAL): `movies`, `shows`, `seasons`, `episodes` (arr IDs, path, file
-size/mtime, include flag, delay override) · `subtitles` (media FK, path, lang, caption type
-forced/sdh, source = sidecar|embedded, is_valid_hebrew) · `translation_requests` ·
-`translation_lines` (per cue: source, target, service, status, flag reason, retries) ·
-`services` (ordered instances, Fernet-encrypted keys) · `settings` (key/value) · `path_mappings`
-· `glossary_terms` · `translation_cache` · `stats_daily` · `users`.
+## Quality
 
-**Sync:** Radarr `/movie`, Sonarr `/series` + `/episodefile` (bulk, no N+1). Prefix-anchored path
-mapping. Subtitle scan by filename convention + ffprobe for embedded tracks; stored, refreshed on
-sync and on webhook. Change detection by file size+mtime (not just paths).
+Parse, detect languages, look in the cache, translate in batches, check every line, retry only the
+lines that failed, try the next service, flag what is left. A line that stays in the source language is
+flagged, never passed off as translated.
 
-**Automation:** candidate = included + delay elapsed + has source + target missing + no active
-request. Round-robin cursor **persisted** in DB. Webhooks (`Download`, `Upgrade`, `Rename`,
-`SeriesAdd`) re-sync that item and apply the *same* rules (Lingarr's webhooks skip include/age).
+The cache key covers everything that can change the answer: text, languages, model, prompt version,
+glossary, story and the neighbouring lines.
 
-**Translation (v1 engine, already tested):**
-- Batches of 25 cues with read-only context before/after **across batch boundaries**.
-- JSON output validated per cue: ID parity, Hebrew present, no Latin/Cyrillic leak, length
-  sanity → surgical retry of failed cues only → fallback service → flag (never silently keep
-  English, which Lingarr's batch mode does).
-- Mixed-language source detection per cue; SDH modes; tag masking (`<i>`, `{\an8}` preserved).
-- Cache keyed by text+lang+model+prompt+glossary → re-runs and resumes are free.
-- **RTL output** (Lingarr has none): RLM + LRI/PDI isolation, balanced 2-line wrap without
-  orphans, cp1255 input detection, optional BOM.
-- After writing: tell Bazarr/Sonarr/Radarr to rescan.
+## Bulk translation
 
-**Realtime:** one WebSocket (`/api/ws`) pushes request progress, per-line events, active count,
-task state and log lines. Lingarr's SignalR equivalent.
+- The estimate shows lines, cost and time before anything starts, and uses real costs once there are
+  enough finished titles with the same model and level.
+- A spending limit stops the batch. It is checked before each call, so it can be passed by at most the
+  calls already under way.
+- "Try one title first" stops after one title so it can be looked at.
+- If a service refuses the key or stops answering, the batch pauses instead of failing every title.
+- A batch never replaces a subtitle that is already there, also when one appears while it waits.
+- Something you start yourself goes ahead of a batch.
 
-**Concurrency:** separate pools — library sync never blocks translations (Lingarr shares one
-worker for everything).
+## Deleted movies and shows
 
-## 4. Fixes vs. Lingarr (summary)
-RTL output · cp1255 input · validation + flagging · context across batches · persisted subtitles
-→ real filters · media ↔ request links · status filters · toasts for errors · path mapping UI with
-auto-detect · prefix-anchored mappings · persisted automation cursor · webhooks respect rules ·
-bulk Sonarr sync · settings on one overview page · no native `confirm()` dialogs.
+- A title that disappears from Radarr or Sonarr leaves TransArr on the next sync.
+- If many titles vanish at once, the sync holds them and asks: that is usually an offline NAS or a
+  reinstalled Radarr, not a big cleanup.
+- TransArr remembers each file it wrote with a fingerprint. Only those files, unchanged, inside the
+  library folders, and without their video, are ever offered for deletion.
 
-## 5. What happens to v1 code
-- **Kept:** parser, lang_detect, rtl_formatter, validator, router (adapters, retry, JSON repair),
-  glossary hashing, cache, Fernet config, probe/extraction, PathMapper, Docker setup, tests for
-  these.
-- **Replaced:** eligibility service/table, sync runs, arr instance model, all frontend pages.
-- **New:** media library models + sync, subtitle index, automation job, request/line model with
-  resume, WebSocket hub, settings store, auth, onboarding, dashboard.
+## The log
 
-## 6. Build order (each step tested before the next)
-1. Data model + library sync + subtitle index (against mocked Radarr/Sonarr) + path mapping.
-2. Translation requests on the v1 engine: per-line persistence, resume/retry, WebSocket progress.
-3. Automation + webhooks + tasks.
-4. UI: shell, Movies, TV, Translations + detail, Settings overview, onboarding, dashboard.
-5. Docker build, run against your real library (dry run first), push to GitHub.
+Written for people: what failed, in plain words, and what to do, with a button that does it. Entries
+stay for 30 days and survive a restart. A failure is marked solved when the same thing works again.
+Keys and passwords are removed before anything is written.
+
+## Interface
+
+- True black, cards without borders, one accent, white for the main action. Rubik, because it has real
+  Hebrew letterforms next to the English.
+- The page title always says the state: "37 titles need Hebrew", "11 of 37 done", "1 thing failed".
+- It never claims more than is true: titles in the queue or without a usable subtitle don't count as
+  done.
+- Text direction follows the language of each line, not the page.
+
+## Limits
+
+- AI services only. DeepL and Google Translate can't take story context.
+- Subtitles that are pictures (PGS, VobSub) can't be read; those titles need a text subtitle.
+- Direction marks can be tested on your own screens only by you. The clip exists for that.

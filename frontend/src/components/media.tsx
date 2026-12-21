@@ -21,7 +21,7 @@ export const StatusText = ({ status, progress }: { status: ReqStatus; progress?:
 
 const badge = "inline-flex min-h-9 items-center gap-1.5 rounded-[10px] px-2.5 text-[15px] font-medium whitespace-nowrap";
 
-function TargetBadge({ lang, t }: { lang: string; t: TargetState }) {
+function TargetBadge({ lang, t, own }: { lang: string; t: TargetState; own: boolean }) {
   const { name } = useLangs();
   const r = t.request;
   if (r && isActive(r.status))
@@ -31,8 +31,9 @@ function TargetBadge({ lang, t }: { lang: string; t: TargetState }) {
     </Link>;
   if (r?.status === "needs_review")
     return <Link href={`/check/${r.id}`} title={`${plural(r.flagged, "line")} to check`} className={`${badge} bg-s2 text-warn`}><Icon name="warn" size={14} />{code(lang)} <span className="num">{r.flagged}</span> to check</Link>;
-  if (t.state === "have") return <span title={`${name(lang)} subtitles present`} className={`${badge} bg-s2 text-ok`}>{code(lang)}<Icon name="check" size={14} /></span>;
+  if (t.state === "have") return <span title={`${name(lang)} subtitles present`} className={`${badge} bg-s2 text-ok`}>{code(lang)}<Icon name="check" size={14} />{!own && t.in_video && "in the video"}</span>;
   if (t.state === "invalid") return <span title={`The file is labelled ${name(lang)} but isn't written in ${name(lang)}`} className={`${badge} bg-s2 text-bad`}><Icon name="warn" size={14} />{code(lang)} wrong language</span>;
+  if (t.state === "missing" && t.in_video) return <span title={`The video has a ${name(lang)} track built in, but there is no separate ${name(lang)} file`} className={`${badge} text-mute`}>{code(lang)} only in the video</span>;
   return <span title={t.state === "forced_only" ? "Only a forced track (signs, foreign lines) exists" : undefined} className={`${badge} text-mute`}>{code(lang)} {t.state === "forced_only" ? "forced only" : "missing"}</span>;
 }
 
@@ -51,7 +52,7 @@ export function Badges({ item, onPick }: { item: MediaItem; onPick: (s: Sub) => 
   if (item.source && !shown.some((s) => s.lang === item.source!.lang && s.caption === item.source!.caption)) shown.unshift(item.source);
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      {targets.map(([l, t]) => <TargetBadge key={l} lang={l} t={t} />)}
+      {targets.map(([l, t]) => <TargetBadge key={l} lang={l} t={t} own={item.subtitles.some((s) => s.kind === "sidecar" && s.lang?.split("-")[0] === l.split("-")[0])} />)}
       {shown.map((s) => {
         const label = `${code(s.lang)}${s.caption === "none" ? "" : ` · ${s.caption === "sdh" ? "SDH" : "forced"}`}`;
         const usable = s.kind !== "image" && s.caption !== "forced";

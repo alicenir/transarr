@@ -133,7 +133,9 @@ class Automation:
             if added and utcnow() - added < timedelta(hours=delay_hours):
                 return Decision(reason="waiting for delay")
         all_targets = s["target_languages"]
-        wanted = targets or missing_targets(owner.subtitles, all_targets, s["first_target_only"])
+        wanted = targets or missing_targets(
+            owner.subtitles, all_targets, s["first_target_only"], s["count_embedded_targets"]
+        )
         if not wanted:
             return Decision(reason="already translated")
         if source_path:

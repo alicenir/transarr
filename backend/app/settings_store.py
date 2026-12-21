@@ -61,6 +61,7 @@ SPECS: dict[str, Spec] = {
     "sdh_mode": Spec("translate", "choice", ("translate", "strip_tags", "skip")),
     "prefer_non_sdh_source": Spec(True, "bool"),
     "use_embedded_subtitles": Spec(True, "bool"),
+    "count_embedded_targets": Spec(False, "bool"),  # a target-language track inside the video counts as translated
     # --- automation
     # an empty schedule means "only when I ask"
     "movies_schedule": Spec("0 */6 * * *", "cron"),

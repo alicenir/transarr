@@ -78,6 +78,7 @@ export function Output() {
         <SelectRow k="sdh_mode" label="Sound descriptions" hint="Lines such as [door slams] and speaker names." options={[["translate", "Translate them"], ["strip_tags", "Remove them, keep the dialogue"], ["skip", "Skip lines that have them"]]} />
         <SwitchRow k="prefer_non_sdh_source" label="Prefer subtitles without sound descriptions" />
         <SwitchRow k="use_embedded_subtitles" label="Use subtitles inside the video file" hint="When there's no separate subtitle file, the text track is extracted from the video." />
+        <SwitchRow k="count_embedded_targets" label="Count a translation inside the video as done" hint="Some videos come with your language built in. When this is off, only a separate file such as he.srt counts." />
       </Card>
     </>
   );

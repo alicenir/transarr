@@ -63,9 +63,14 @@ def pick_source(
     return sorted(unknown, key=rank)[0] if unknown else None
 
 
-def target_state(subs: list[SubLike], target: str) -> str:
-    """have | invalid | forced_only | missing for one target language."""
-    mine = [s for s in subs if s.kind in ("sidecar", "embedded") and languages.same_language(s.lang, target)]
+def target_state(subs: list[SubLike], target: str, count_embedded: bool = False) -> str:
+    """have | invalid | forced_only | missing for one target language.
+
+    Only a separate file counts, unless ``count_embedded``: a track inside the video can't be fixed or
+    replaced, and to someone who deleted the file it looks like a translation that isn't there.
+    """
+    kinds = ("sidecar", "embedded") if count_embedded else ("sidecar",)
+    mine = [s for s in subs if s.kind in kinds and languages.same_language(s.lang, target)]
     if any(s.valid and s.caption != "forced" for s in mine):
         return "have"
     if any(not s.valid for s in mine):
@@ -75,13 +80,20 @@ def target_state(subs: list[SubLike], target: str) -> str:
     return "missing"
 
 
-def missing_targets(subs: list[SubLike], targets: list[str], first_only: bool = False) -> list[str]:
+def in_video(subs: list[SubLike], target: str) -> bool:
+    """The video itself carries a full text track in this language."""
+    return any(s.kind == "embedded" and s.caption != "forced" and languages.same_language(s.lang, target) for s in subs)
+
+
+def missing_targets(
+    subs: list[SubLike], targets: list[str], first_only: bool = False, count_embedded: bool = False
+) -> list[str]:
     """Targets that still need a translation.
 
     ``first_only``: any existing target-language subtitle counts as done; otherwise only the first
     target is produced.
     """
-    states = {t: target_state(subs, t) for t in targets}
+    states = {t: target_state(subs, t, count_embedded) for t in targets}
     if first_only:
         return [] if any(v == "have" for v in states.values()) else targets[:1]
     return [t for t in targets if states[t] != "have"]

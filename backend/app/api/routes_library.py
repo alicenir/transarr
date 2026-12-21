@@ -88,7 +88,7 @@ def _wall_state(owner: Movie | Episode, services: Services, reqs: dict[str, Tran
         return "busy"
     if any(r.status == "needs_review" for r in reqs.values()):
         return "check"
-    missing = missing_targets(owner.subtitles, s["target_languages"], s["first_target_only"])
+    missing = missing_targets(owner.subtitles, s["target_languages"], s["first_target_only"], s["count_embedded_targets"])
     if not missing:
         return "ready"
     if not owner.file_path or owner.file_missing:

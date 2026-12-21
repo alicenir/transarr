@@ -10,6 +10,10 @@ subtitle in your language, and AI services translate them. Any target language w
 default, and it drives the two hardest problems: who is speaking to whom, and text that runs right to
 left.
 
+A title is done when it has a separate subtitle file in your language (`he.srt`, `he.hi.srt`). A track
+built into the video doesn't count: it can't be corrected, and a title whose file you deleted would
+still look translated. The page says "HE only in the video" instead. Settings has a switch to count it.
+
 ## Context
 
 English hides gender and number; Hebrew can't. "Are you ready?" has at least three translations.

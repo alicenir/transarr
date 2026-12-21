@@ -4,6 +4,8 @@ from sqlalchemy import select
 from app.connectors.base import PathMappings
 from app.models import Episode, Movie, Season, Show
 from app.services import library as L
+from app.api.routes_library import _wall_state
+from app.api.views import target_states
 from app.services.selection import missing_targets, pick_source, target_state
 
 from .conftest import SRT_EN, make_video
@@ -155,3 +157,28 @@ async def test_embedded_subtitles_indexed(services, world, sessionmaker_, monkey
     assert kinds == [("embedded", "en", "forced"), ("embedded", "en", "none"), ("image", "fr", "none")]
     src = pick_source(m.subtitles, ["en"], ["he"])
     assert src.path.endswith("::stream=2")
+
+
+async def test_hebrew_only_inside_the_video_still_needs_a_file(services, world, sessionmaker_, monkeypatch):
+    """The user deleted he.srt, synced, and the title still said "Hebrew ready" because of a built-in track."""
+    folder = services.media / "movies" / "E"
+    make_video(folder, "E", {"en": SRT_EN, "he": "1\n00:00:01,000 --> 00:00:03,000\nשלום לך, מה שלומך היום\n"})
+    world.add_movie(1, "E", "/movies/E/E.mkv")
+
+    async def fake_probe(path, cache=None):
+        return L.probe_mod.ProbeResult(subtitles=[L.probe_mod.SubStream(2, "subrip", "en"), L.probe_mod.SubStream(17, "subrip", "he")])
+
+    async def look() -> tuple[str, bool, str]:
+        await services.library.sync_movies()
+        async with sessionmaker_() as s:
+            m = (await s.execute(select(Movie))).scalar_one()
+            t = target_states(m.subtitles, services.store)["he"]
+            return t["state"], t["in_video"], _wall_state(m, services, {})
+
+    monkeypatch.setattr(L.probe_mod, "probe", fake_probe)
+    await services.store.update({"use_embedded_subtitles": True})
+    assert await look() == ("have", True, "ready")
+    (folder / "E.he.srt").unlink()
+    assert await look() == ("missing", True, "need")
+    await services.store.update({"count_embedded_targets": True})
+    assert await look() == ("have", True, "ready")

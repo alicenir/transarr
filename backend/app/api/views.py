@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .. import languages
 from ..models import Episode, Movie, Show, Subtitle, TranslationRequest
-from ..services.selection import pick_source, target_state
+from ..services.selection import in_video, pick_source, target_state
 from ..settings_store import SettingsStore
 
 
@@ -33,7 +33,8 @@ def target_states(subs: list[Subtitle], store: SettingsStore, active: dict[str, 
     for t in store["target_languages"]:
         req = (active or {}).get(t)
         out[t] = {
-            "state": target_state(subs, t),
+            "state": target_state(subs, t, store["count_embedded_targets"]),
+            "in_video": in_video(subs, t),
             "request": {"id": req.id, "status": req.status, "progress": req.progress, "flagged": req.flagged_lines}
             if req
             else None,

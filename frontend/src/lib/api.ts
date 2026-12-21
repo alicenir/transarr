@@ -8,6 +8,7 @@ export interface Sub {
 }
 export interface TargetState {
   state: "have" | "invalid" | "forced_only" | "missing";
+  in_video: boolean; // the video has this language built in
   request: { id: number; status: ReqStatus; progress: number; flagged: number } | null;
 }
 export interface MediaItem {
@@ -56,7 +57,7 @@ export interface Settings {
   radarr_default_include: boolean; sonarr_default_include: boolean; skip_unmonitored: boolean;
   source_languages: string[]; target_languages: string[]; first_target_only: boolean;
   output_format: string; rtl_mode: RtlMode; write_bom: boolean; max_line_chars: number; max_lines: number; subtitle_tag: string;
-  sdh_mode: string; prefer_non_sdh_source: boolean; use_embedded_subtitles: boolean;
+  sdh_mode: string; prefer_non_sdh_source: boolean; use_embedded_subtitles: boolean; count_embedded_targets: boolean;
   movies_schedule: string; shows_schedule: string; leftovers_mode: "ask" | "delete"; movies_held: string[]; shows_held: string[];
   context_level: Level; automation_enabled: boolean; automation_schedule: string; max_translations_per_run: number;
   movie_delay_hours: number; show_delay_hours: number;

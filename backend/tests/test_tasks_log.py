@@ -13,6 +13,7 @@ from sqlalchemy import select, text
 from app import db as dbmod
 from app.main import create_app
 from app.models import LogEntry, Movie, TranslationRequest, WrittenFile
+from app.services import library
 from app.services.journal import Problem, request_problem, service_problem
 
 from .conftest import SRT_EN, make_video
@@ -244,3 +245,25 @@ async def test_library_syncs_once_right_after_an_update(services, world):
     while any(services.tasks.is_running(n) for n in ("movies_sync", "shows_sync")):
         await asyncio.sleep(0.01)
     assert await services.tasks.run_first() == []  # from now on the schedule decides
+
+
+@pytest.mark.parametrize("kind", ["movies", "shows"])
+async def test_the_database_stays_free_while_the_disk_is_read(services, world, monkeypatch, kind):
+    """A NAS can take minutes to scan; the other sync and the translations have to be able to save."""
+    make_video(services.media / "movies" / "A", "A", {"en": SRT_EN})
+    world.add_movie(1, "A", "/movies/A/A.mkv")
+    make_video(services.media / "tv" / "S", "S01E01", {"en": SRT_EN})
+    world.add_series(1, "S", "/tv/S", [(1, 1, "/tv/S/S01E01.mkv")])
+    real, wrote = library.scan_video, []
+
+    async def scan(*args):
+        async with services.sessionmaker() as s:
+            await s.execute(text("PRAGMA busy_timeout=50"))
+            s.add(LogEntry(level="INFO", source="tasks", title="written during the scan"))
+            await s.commit()
+        wrote.append(1)
+        return await real(*args)
+
+    monkeypatch.setattr(library, "scan_video", scan)
+    await getattr(services.library, f"sync_{kind}")()
+    assert wrote

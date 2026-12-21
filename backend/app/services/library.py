@@ -301,7 +301,7 @@ class LibraryService:
                         await files.forget_owner(session, movie=m)
                         await session.delete(m)
                         summary.removed += 1
-                await session.flush()
+                await session.commit()  # reading the disk can take minutes: never hold the database meanwhile
                 results = await self._scan_many(session, touched, kind=None if only_radarr_id else "movies")
                 for m, res in zip(touched, results):
                     apply_scan(m, res, session)
@@ -417,7 +417,7 @@ class LibraryService:
                         await files.forget_owner(session, episodes=list(eps_gone))
                         await session.delete(show)
                         summary.removed += 1
-                await session.flush()
+                await session.commit()  # reading the disk can take minutes: never hold the database meanwhile
                 results = await self._scan_many(session, touched_eps, kind=None if only_sonarr_id else "shows")
                 for ep, res in zip(touched_eps, results):
                     apply_scan(ep, res, session)

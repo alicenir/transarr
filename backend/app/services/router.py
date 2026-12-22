@@ -405,6 +405,49 @@ class BaseProviderAdapter:
         if self._own_client:
             await self.client.aclose()
 
+    # -- half-price batch jobs (results within 24 hours). Items: (custom_id, system, user).
+    supports_batch = False
+
+    async def _send(self, method: str, url: str, **kw: Any) -> httpx.Response:
+        last: Exception | None = None
+        for attempt in range(3):
+            try:
+                resp = await self.client.request(method, url, **kw)
+            except httpx.TransportError as e:
+                last = ProviderError(f"{self.cfg.name}: transport error {type(e).__name__}", retryable=True)
+                await asyncio.sleep(self._backoff(attempt, None))
+                continue
+            if resp.status_code == 429 or resp.status_code >= 500:
+                last = ProviderError(f"{self.cfg.name}: HTTP {resp.status_code}", status=resp.status_code, retryable=True)
+                await asyncio.sleep(self._backoff(attempt, resp.headers.get("retry-after")))
+                continue
+            if resp.status_code >= 400:
+                raise ProviderError(f"{self.cfg.name}: HTTP {resp.status_code}: {resp.text[:300]}", status=resp.status_code)
+            return resp
+        raise last or ProviderError(f"{self.cfg.name}: exhausted retries")
+
+    def _answer(self, data: dict) -> Completion | ProviderError:
+        try:
+            return self.parse_response(data)
+        except ProviderError as e:
+            return e
+        except (ValueError, KeyError, IndexError, TypeError) as e:
+            return ProviderError(f"{self.cfg.name}: malformed response ({e})")
+
+    async def batch_submit(self, items: list[tuple[str, str, str]]) -> dict:
+        """Returns the job, as saved with the request: {"id": ..., and what the vendor needs to read it back}."""
+        raise ProviderError(f"{self.cfg.name}: no batch processing")
+
+    async def batch_state(self, job: dict) -> str:
+        """running, done (results can be read, maybe only some) or failed."""
+        raise ProviderError(f"{self.cfg.name}: no batch processing")
+
+    async def batch_results(self, job: dict) -> dict[str, Completion | ProviderError]:
+        raise ProviderError(f"{self.cfg.name}: no batch processing")
+
+    async def batch_cancel(self, job: dict) -> None:
+        return None
+
 
 class OpenAIAdapter(BaseProviderAdapter):
     vendor = "openai"
@@ -434,6 +477,53 @@ class OpenAIAdapter(BaseProviderAdapter):
         cached = min(total, int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0))
         return Completion(message["content"] or "", total - cached, int(usage.get("completion_tokens", 0)), cached)
 
+    supports_batch = True
+
+    def _auth(self) -> dict:
+        return {"Authorization": f"Bearer {self.cfg.api_key}"} if self.cfg.api_key else {}
+
+    async def batch_submit(self, items):
+        lines = []
+        for cid, system, user in items:
+            _, _, body = self.build_request(system, user, True)
+            body = {k: v for k, v in body.items() if k not in self._unsupported}
+            lines.append(json.dumps({"custom_id": cid, "method": "POST", "url": "/v1/chat/completions", "body": body}, ensure_ascii=False))
+        data = ("\n".join(lines) + "\n").encode("utf-8")
+        up = await self._send("POST", f"{self.base_url}/files", headers=self._auth(),
+                              files={"file": ("transarr-batch.jsonl", data, "application/jsonl")}, data={"purpose": "batch"})
+        made = await self._send("POST", f"{self.base_url}/batches", headers=self._auth(), json={
+            "input_file_id": up.json()["id"], "endpoint": "/v1/chat/completions", "completion_window": "24h"})
+        return {"id": made.json()["id"]}
+
+    async def batch_state(self, job):
+        data = (await self._send("GET", f"{self.base_url}/batches/{job['id']}", headers=self._auth())).json()
+        status = data.get("status")
+        if status == "completed" or (status in ("expired", "cancelled") and data.get("output_file_id")):
+            job["output"], job["errors"] = data.get("output_file_id"), data.get("error_file_id")
+            return "done"
+        return "failed" if status in ("failed", "expired", "cancelled") else "running"
+
+    async def batch_results(self, job):
+        out: dict[str, Completion | ProviderError] = {}
+        for key in ("output", "errors"):
+            if not job.get(key):
+                continue
+            text = (await self._send("GET", f"{self.base_url}/files/{job[key]}/content", headers=self._auth())).text
+            for line in text.splitlines():
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                resp = row.get("response") or {}
+                if resp.get("status_code") == 200 and resp.get("body"):
+                    out[row["custom_id"]] = self._answer(resp["body"])
+                else:
+                    err = (row.get("error") or {}).get("message") or f"HTTP {resp.get('status_code')}"
+                    out[row["custom_id"]] = ProviderError(f"{self.cfg.name}: {err}")
+        return out
+
+    async def batch_cancel(self, job):
+        await self._send("POST", f"{self.base_url}/batches/{job['id']}/cancel", headers=self._auth())
+
 
 class OpenAICompatAdapter(OpenAIAdapter):
     """Ollama, LM Studio, vLLM, OpenRouter, DeepSeek... response_format is not universally supported,
@@ -442,6 +532,7 @@ class OpenAICompatAdapter(OpenAIAdapter):
     vendor = "openai_compat"
     default_base_url = "http://localhost:11434/v1"
     supports_json_mode = False
+    supports_batch = False
 
 
 class AnthropicAdapter(BaseProviderAdapter):
@@ -480,6 +571,41 @@ class AnthropicAdapter(BaseProviderAdapter):
             int(usage.get("cache_read_input_tokens") or 0),
         )
 
+    supports_batch = True
+
+    async def batch_submit(self, items):
+        reqs = []
+        for cid, system, user in items:
+            url, headers, body = self.build_request(system, user, True)
+            reqs.append({"custom_id": cid, "params": {k: v for k, v in body.items() if k not in self._unsupported}})
+        made = await self._send("POST", f"{self.base_url}/messages/batches", headers=headers, json={"requests": reqs})
+        return {"id": made.json()["id"]}
+
+    def _headers(self) -> dict:
+        return self.build_request("", "", False)[1]
+
+    async def batch_state(self, job):
+        data = (await self._send("GET", f"{self.base_url}/messages/batches/{job['id']}", headers=self._headers())).json()
+        return "done" if data.get("processing_status") == "ended" else "running"
+
+    async def batch_results(self, job):
+        text = (await self._send("GET", f"{self.base_url}/messages/batches/{job['id']}/results", headers=self._headers())).text
+        out: dict[str, Completion | ProviderError] = {}
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            result = row.get("result") or {}
+            if result.get("type") == "succeeded":
+                out[row["custom_id"]] = self._answer(result.get("message") or {})
+            else:
+                why = ((result.get("error") or {}).get("error") or {}).get("message") or result.get("type", "failed")
+                out[row["custom_id"]] = ProviderError(f"{self.cfg.name}: {why}")
+        return out
+
+    async def batch_cancel(self, job):
+        await self._send("POST", f"{self.base_url}/messages/batches/{job['id']}/cancel", headers=self._headers())
+
 
 class GeminiAdapter(BaseProviderAdapter):
     vendor = "gemini"
@@ -510,19 +636,70 @@ class GeminiAdapter(BaseProviderAdapter):
         out = int(usage.get("candidatesTokenCount") or 0) + int(usage.get("thoughtsTokenCount") or 0)
         return Completion(text, total - cached, out, cached)
 
+    supports_batch = True
+
+    def _headers(self) -> dict:
+        return self.build_request("", "", False)[1]
+
+    async def batch_submit(self, items):
+        reqs, order = [], []
+        for cid, system, user in items:
+            _, headers, body = self.build_request(system, user, True)
+            reqs.append({"request": body, "metadata": {"key": cid}})
+            order.append(cid)
+        body = {"batch": {"display_name": "transarr", "input_config": {"requests": {"requests": reqs}}}}
+        made = await self._send("POST", f"{self.base_url}/models/{self.cfg.model_name}:batchGenerateContent", headers=headers, json=body)
+        return {"id": made.json()["name"], "order": order}
+
+    async def _job(self, job: dict) -> dict:
+        return (await self._send("GET", f"{self.base_url}/{job['id']}", headers=self._headers())).json()
+
+    async def batch_state(self, job):
+        data = await self._job(job)
+        state = str(data.get("state") or (data.get("metadata") or {}).get("state") or "")
+        if state.endswith("SUCCEEDED"):
+            return "done"
+        return "failed" if state.endswith(("FAILED", "CANCELLED", "EXPIRED")) else "running"
+
+    async def batch_results(self, job):
+        data = await self._job(job)
+        found: Any = None
+        for box in (data.get("dest"), data.get("response"), (data.get("metadata") or {}).get("output"), data.get("output")):
+            if isinstance(box, dict) and "inlinedResponses" in box:
+                found = box["inlinedResponses"]
+                break
+        if isinstance(found, dict):  # the list may sit one level further in
+            found = found.get("inlinedResponses", [])
+        out: dict[str, Completion | ProviderError] = {}
+        for i, item in enumerate(found or []):
+            cid = (item.get("metadata") or {}).get("key") or (job["order"][i] if i < len(job.get("order", [])) else None)
+            if not cid:
+                continue
+            if item.get("response"):
+                out[cid] = self._answer(item["response"])
+            else:
+                out[cid] = ProviderError(f"{self.cfg.name}: {(item.get('error') or {}).get('message', 'failed')}")
+        return out
+
+    async def batch_cancel(self, job):
+        await self._send("POST", f"{self.base_url}/{job['id']}:cancel", headers=self._headers())
+
 
 class DeepSeekAdapter(OpenAIAdapter):
     vendor = "deepseek"
+    supports_batch = False
     default_base_url = "https://api.deepseek.com/v1"
 
 
 class MistralAdapter(OpenAIAdapter):
     vendor = "mistral"
+    supports_batch = False
     default_base_url = "https://api.mistral.ai/v1"
 
 
 class XAIAdapter(OpenAIAdapter):
     vendor = "xai"
+    supports_batch = False
     default_base_url = "https://api.x.ai/v1"
 
 
@@ -700,6 +877,36 @@ class ProviderRouter:
                     self.errors[adapter.cfg.id] = e
                 last = e
         raise last
+
+    # -- half-price batches: the same first prompt, sent as a job; the answers are judged the same way
+    def batch_prompt(self, cues: list[BatchCue], lookup: dict[int, BatchCue], order: list[int], source_lang: str | None,
+                     glossary: GlossaryContext | None, ctx_before: int, ctx_after: int) -> str:
+        ids = [c.id for c in cues]
+        pos = {cid: i for i, cid in enumerate(order)}
+        idx = sorted(pos[i] for i in ids if i in pos)
+        before, after = [], []
+        if idx:
+            lo, hi = idx[0], idx[-1]
+            before = [lookup[order[j]] for j in range(max(0, lo - ctx_before), lo) if order[j] not in ids]
+            after = [lookup[order[j]] for j in range(hi + 1, min(len(order), hi + 1 + ctx_after)) if order[j] not in ids]
+        return build_user_prompt(cues, before, after, source_lang, self.target_lang, glossary, self.scene_notes(ids), {})
+
+    def judge(self, name: str, cues: list[BatchCue], text: str, glossary: GlossaryContext | None) -> dict[int, CueOutcome]:
+        """The lines of a batch answer that pass the checks. The rest stay to be translated the usual way."""
+        try:
+            obj = repair_json(text)
+        except JSONRepairError:
+            return {}
+        result, notes = parse_translations(obj), parse_notes(obj)
+        val = validate_batch([SourceCue(c.id, c.text, c.duration_ms) for c in cues], result, self.target_lang,
+                             glossary.entries if glossary else [], self.leak_threshold, self.max_line_chars)
+        out = {}
+        for i, txt in val.ok.items():
+            n = notes.get(i, {})
+            doubt = real_doubt(txt, n)
+            warn = [w for w in (val.warnings.get(i), f"unsure:{doubt}" if doubt else None) if w]
+            out[i] = CueOutcome(i, txt, "ok", 0, None, "|".join(warn) or None, name, n.get("by"), n.get("to"))
+        return out
 
     async def translate_cues(
         self,

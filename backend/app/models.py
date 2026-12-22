@@ -198,6 +198,7 @@ class TranslationRequest(Base):
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    wait_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # a half-price batch job is out
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id", ondelete="SET NULL"), index=True)
     queue_order: Mapped[int] = mapped_column(Integer, default=0)  # inside its batch; single requests go first

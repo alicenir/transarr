@@ -33,6 +33,7 @@ export interface Req {
   source_lang: string | null; target_lang: string; status: ReqStatus; progress: number; done_lines: number;
   total_lines: number; flagged_lines: number; error: string | null; trigger: string; cost_usd: number;
   created_at: string | null; completed_at: string | null; context_level: Level; batch_id: number | null;
+  waiting_until?: string | null; // a half-price batch job is out
 }
 export type Level = "quick" | "scene" | "full";
 export interface Line {
@@ -70,6 +71,7 @@ export interface Settings {
   notify_batch_titles: boolean; notify_failed: boolean; notify_problems: boolean; notify_batches: boolean;
   notify_sample_line: boolean; public_url: string;
   ui_theme: Theme;
+  batch_api: "off" | "automatic" | "everything";
   next_enabled: boolean; next_plex: boolean; next_jellyfin: boolean; next_requests: boolean; next_episodes_ahead: number; next_request_days: number;
   compare_enabled: boolean; learn_enabled: boolean; learn_min_count: number;
   human_arrival: "off" | "ask" | "human"; upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;

@@ -13,6 +13,8 @@ lines reset) are the same code path. Lines are committed after every batch and s
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import dataclasses
 import hashlib
 import json
 import logging
@@ -22,7 +24,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import delete, func, or_, select, update
@@ -45,6 +47,7 @@ from .router import (
     PROMPT_VERSION,
     AdapterRegistry,
     BatchCue,
+    Completion,
     ProviderConfig,
     ProviderError,
     ProviderRouter,
@@ -74,6 +77,18 @@ class UserError(RuntimeError):
 
 class NoServiceError(UserError):
     pass
+
+
+def _aware(t: datetime) -> datetime:
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+class WaitingForBatch(Exception):
+    """The first pass went out as a half-price batch job; look again later."""
+
+
+BATCH_LOOK_AGAIN = timedelta(minutes=5)
+BATCH_GIVE_UP = timedelta(hours=26)  # providers end a job after 24 hours
 
 
 class ServiceDownError(UserError):
@@ -203,6 +218,7 @@ def request_summary(r: TranslationRequest) -> dict:
         "target_lang": r.target_lang,
         "status": r.status,
         "progress": r.progress,
+        "waiting_until": r.wait_until.isoformat() if r.wait_until else None,
         "done_lines": r.done_lines,
         "total_lines": r.total_lines,
         "flagged_lines": r.flagged_lines,
@@ -393,6 +409,7 @@ class Translator:
         self.after_batch: list[Callable[[int], None]] = []  # a batch finished or stopped at its limit
         self._checks: dict[int, asyncio.Task] = {}  # timing checks of finished titles
         self._stopping = False
+        self._sleep: float | None = None
         self.router_factory: Callable[[list[ProviderConfig], str, story.StoryContext], ProviderRouter] = self._default_router
 
     def _default_router(self, configs: list[ProviderConfig], target: str, ctx: story.StoryContext) -> ProviderRouter:
@@ -438,9 +455,14 @@ class Translator:
             return None
         async with self.sessionmaker() as session:
             batches = {b.id: b for b in (await session.execute(select(Batch).where(Batch.status == "running"))).scalars()}
+            now = utcnow()
+            soonest = (await session.execute(select(func.min(TranslationRequest.wait_until)).where(
+                TranslationRequest.status.in_(ACTIVE), TranslationRequest.wait_until > now))).scalar()
+            self._sleep = max(1.0, (_aware(soonest) - now).total_seconds()) if soonest else None
             q = select(TranslationRequest.id, TranslationRequest.batch_id).where(
                 TranslationRequest.status.in_(ACTIVE),
                 TranslationRequest.id.not_in(self._running),
+                or_(TranslationRequest.wait_until.is_(None), TranslationRequest.wait_until <= now),
                 or_(TranslationRequest.batch_id.is_(None), TranslationRequest.batch_id.in_(batches)),
             ).order_by(
                 TranslationRequest.batch_id.is_not(None), TranslationRequest.batch_id, TranslationRequest.queue_order,
@@ -464,7 +486,10 @@ class Translator:
                 if rid is not None:
                     self._running[rid] = asyncio.current_task()  # type: ignore[assignment]
                     return rid
-                await self._wake.wait()
+                try:  # a batch job that is out wakes us when it is time to look at it again
+                    await asyncio.wait_for(self._wake.wait(), timeout=self._sleep)
+                except TimeoutError:
+                    pass
 
     async def cancel(self, request_id: int) -> bool:
         task = self._running.get(request_id)
@@ -476,9 +501,10 @@ class Translator:
             req = await session.get(TranslationRequest, request_id)
             if req is None or req.status not in ACTIVE:
                 return False
-            req.status, req.completed_at = "cancelled", utcnow()
+            req.status, req.completed_at, req.wait_until = "cancelled", utcnow(), None
             await session.commit()
             self._publish(req)
+        await self.cancel_provider_batch(req)
         await self._after_request(request_id)
         return True
 
@@ -623,7 +649,7 @@ class Translator:
                 return req
             title, router, money = req.title, None, None
             try:
-                req.status, req.error = "in_progress", None
+                req.status, req.error, req.wait_until = "in_progress", None, None
                 req.started_at = req.started_at or utcnow()
                 await session.commit()
                 self._publish(req)
@@ -664,6 +690,10 @@ class Translator:
                 raise
             except StopWork as stop:
                 await self._hold(session, request_id, str(stop))
+            except WaitingForBatch:
+                req.status, req.wait_until = "pending", utcnow() + BATCH_LOOK_AGAIN
+                await session.commit()
+                self._publish(req)
             except Exception as e:  # noqa: BLE001
                 await session.rollback()
                 req = await session.get(TranslationRequest, request_id)
@@ -1040,6 +1070,13 @@ class Translator:
 
         batches = story.split_batches(todo, int(s["batch_size"]), by_scene=ctx.level != "quick")
         ctx_before, ctx_after = CONTEXT_LINES.get(ctx.level, (int(s["context_before"]), int(s["context_after"])))
+        opts = json.loads(req.options_json or "{}")
+        if opts.get("provider_batch") or (batches and self._half_price(req, router)):
+            lookup = {p: batch_cue(by_pos[p]) for p in order}
+            await self._provider_batch(session, req, opts, batches, lookup, order, by_pos, router, glossary, source_lang,
+                                       usage, base_cost, keys, model, ctx_before, ctx_after)
+            todo = [ln for ln in todo if ln.status == "pending"]  # what the job did not bring back goes the usual way
+            batches = story.split_batches(todo, int(s["batch_size"]), by_scene=ctx.level != "quick")
         sem = asyncio.Semaphore(max(1, get_settings().batch_parallelism))
         write_lock = asyncio.Lock()
 
@@ -1090,6 +1127,88 @@ class Translator:
                 raise e
         if any(ln.status == "pending" for ln in lines):
             raise errors[0] if errors else StopWork("user" if self.paused else "cap")
+
+    def _half_price(self, req: TranslationRequest, router: ProviderRouter) -> bool:
+        mode = self.store["batch_api"]
+        if mode == "off" or router.primary is None or not router.primary.supports_batch:
+            return False
+        return mode == "everything" or req.trigger in ("automation", "webhook", "schedule") or req.batch_id is not None
+
+    async def _provider_batch(self, session, req, opts, batches, lookup, order, by_pos, router, glossary, source_lang,  # noqa: ANN001
+                              usage, base_cost, keys, model, ctx_before, ctx_after) -> None:
+        """Send the first pass as one half-price job, or read it back when it is done. Raises WaitingForBatch."""
+        pb = opts.get("provider_batch")
+        if pb is None:
+            chunks, items = {}, []
+            for n, batch in enumerate(batches):
+                cid = f"r{req.id}-{n}"
+                cues = [lookup[ln.position] for ln in batch]
+                items.append((cid, router.system, router.batch_prompt(cues, lookup, order, source_lang, glossary, ctx_before, ctx_after)))
+                chunks[cid] = [ln.position for ln in batch]
+            with router.guard():  # the spending limit and a pause still hold
+                pass
+            job = await router.primary.batch_submit(items)
+            opts["provider_batch"] = {"service": router.primary.cfg.id, "job": job, "chunks": chunks, "sent": utcnow().isoformat()}
+            req.options_json = json.dumps(opts)
+            await session.commit()
+            log.info("request %s: %d parts sent as a half-price batch job", req.id, len(items))
+            raise WaitingForBatch()
+        adapter = next((a for a in router.services if a.cfg.id == pb["service"]), None)
+        state = "failed"
+        if adapter is not None:
+            try:
+                state = await adapter.batch_state(pb["job"])
+            except ProviderError as e:
+                log.warning("request %s: batch job could not be checked: %s", req.id, redact(str(e)))
+                state = "running"
+        if state == "running":
+            if utcnow() - _aware(datetime.fromisoformat(pb["sent"])) < BATCH_GIVE_UP:
+                raise WaitingForBatch()
+            if adapter is not None:
+                with contextlib.suppress(ProviderError):
+                    await adapter.batch_cancel(pb["job"])
+            state = "failed"
+        if state == "done" and adapter is not None:
+            results = await adapter.batch_results(pb["job"])
+            half = dataclasses.replace(adapter.cfg, cost_per_1m_in=adapter.cfg.cost_per_1m_in / 2,
+                                       cost_per_1m_out=adapter.cfg.cost_per_1m_out / 2)
+            changed = []
+            for cid, positions in pb["chunks"].items():
+                r = results.get(cid)
+                if not isinstance(r, Completion):
+                    continue
+                usage.add(half, r)
+                for pos, o in router.judge(adapter.cfg.name, [lookup[p] for p in positions if p in lookup], r.text, glossary).items():
+                    ln = by_pos.get(pos)
+                    if ln is None or ln.status != "pending":
+                        continue
+                    ln.target, ln.status, ln.service_name = o.text, "ok", o.service_name
+                    ln.flag_reason, ln.warnings = None, o.warnings[:300] if o.warnings else None
+                    ln.speaker, ln.addressee = o.speaker, o.addressee
+                    changed.append(ln)
+                    if (k := keys.get(pos)) and o.text:
+                        await session.merge(TranslationCache(cache_key=k, target_lang=req.target_lang, model=model, translated_text=o.text,
+                                                             speaker=o.speaker, addressee=o.addressee, warnings=ln.warnings))
+            req.tokens_in, req.tokens_out = usage.tokens_in, usage.tokens_out
+            req.cost_usd = round(base_cost + usage.cost_usd, 6)
+            log.info("request %s: %d lines came back from the half-price batch job", req.id, len(changed))
+        else:
+            changed = []
+            log.warning("request %s: the half-price batch job did not finish; translating the usual way", req.id)
+        opts.pop("provider_batch", None)
+        req.options_json = json.dumps(opts)
+        await self._commit_progress(session, req, changed)
+
+    async def cancel_provider_batch(self, req: TranslationRequest) -> None:
+        """Best effort: a job that is out for a request someone stopped."""
+        pb = json.loads(req.options_json or "{}").get("provider_batch")
+        if not pb:
+            return
+        async with self.sessionmaker() as session:
+            cfg = next((c for c in await load_service_configs(session) if c.id == pb["service"]), None)
+        if cfg is not None:
+            with contextlib.suppress(ProviderError):
+                await self.registry.get(cfg).batch_cancel(pb["job"])
 
     async def _commit_progress(self, session: AsyncSession, req: TranslationRequest, changed: list[TranslationLine]) -> None:
         await session.flush()  # count must include the changes of this batch

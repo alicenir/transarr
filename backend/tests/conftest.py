@@ -63,6 +63,7 @@ class FakeWorld:
         self.sent: list[tuple[str, str, str]] = []  # (host, path, body) of Telegram and Discord calls
         self.chat_answers: list[tuple[int, dict]] = []  # Telegram answers to give first, before "ok"
         self.updates: list[dict] = []
+        self.extra: dict = {}  # host -> handler, for servers a single test needs
 
     def add_movie(self, mid: int, title: str, path: str | None, year: int = 2020, monitored: bool = True, added="2020-01-01T00:00:00Z"):
         m = {"id": mid, "title": title, "sortTitle": title.lower(), "year": year, "monitored": monitored,
@@ -90,6 +91,8 @@ class FakeWorld:
     def handler(self, req: httpx.Request) -> httpx.Response:
         path = req.url.path
         host = req.url.host
+        if host in self.extra:
+            return self.extra[host](req)
         if host == "llm.test":
             return self._llm(req)
         if host == "img":

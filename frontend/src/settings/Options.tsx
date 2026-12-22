@@ -293,6 +293,18 @@ function Glossary({ nonce }: { nonce: number }) {
   );
 }
 
+export function HalfPriceCard() {
+  return (
+    <Card title="Half price, slower" sub="OpenAI, Anthropic and Gemini translate at half the price when the work can wait. Most titles come back within an hour, some take up to a day. Lines that fail the checks are redone right away at the usual price.">
+      <SelectRow k="batch_api" label="Use half price for" hint="Only for the main service, and only when it's OpenAI, Anthropic or Gemini." options={[
+        ["off", "Nothing, always translate right away"],
+        ["automatic", "Automatic translations and Translate many"],
+        ["everything", "Everything, including single titles"],
+      ]} />
+    </Card>
+  );
+}
+
 export function CompareCard() {
   return (
     <Card title="Compare services" sub="On a title's check page, send one scene to two or more services and read the results side by side. It runs only when you press the button, and costs a few cents.">

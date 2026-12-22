@@ -24,9 +24,9 @@ backend/app/services/    library (sync + path mapping), selection (what's missin
                          translator (queue + workers), router (AI services), story (context),
                          validator, parser, rtl_formatter, screens (player test), frames (stills), sync (timing against the sound),
                          files (what we wrote, leftovers), journal (the log people read),
-                         lang_detect, glossary, auth, events (WebSocket bus)
+                         lang_detect, glossary, auth, events (WebSocket bus), notify (Telegram, Discord)
 backend/app/api/         routes_{system,settings,services,library,requests,queue,story,screens,log,
-                         glossary,webhooks}.py
+                         glossary,webhooks,notify}.py
 backend/tests/           pytest, no network (httpx.MockTransport)
 frontend/src/            App.tsx, lib/, components/, pages/, settings/
 ```

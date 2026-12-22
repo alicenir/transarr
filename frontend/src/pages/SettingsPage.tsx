@@ -5,6 +5,7 @@ import { useLangs } from "../lib/langs";
 import { Link } from "../lib/router";
 import { Connections } from "../settings/Connections";
 import { Automation, Languages, Output, Quality } from "../settings/Options";
+import { Notifications } from "../settings/Notifications";
 import { Services } from "../settings/Services";
 import { SavePill, SettingsProvider, useSettings } from "../settings/store";
 import { Security, System } from "../settings/System";
@@ -22,6 +23,10 @@ const SECTIONS: { id: string; title: string; summary: Summary }[] = [
   { id: "languages", title: "Languages", summary: (s, { name }) => ({ text: `${s.source_languages.map(name).join(", ")} to ${s.target_languages.map(name).join(", ")}` }) },
   { id: "output", title: "Subtitle files", summary: (s) => ({ text: `${s.output_format.toUpperCase()}, up to ${plural(s.max_lines, "line")} of ${s.max_line_chars} characters` }) },
   { id: "automation", title: "Automation", summary: (s) => ({ text: s.automation_enabled ? `On, up to ${s.max_translations_per_run} per run` : "Off, you start every translation" }) },
+  { id: "notifications", title: "Notifications", summary: (s) => {
+    const on = [s.notify_telegram_token.set && s.notify_telegram_chat && "Telegram", s.notify_discord_webhook.set && "Discord"].filter(Boolean);
+    return { text: on.length ? on.join(" and ") : "Telegram or Discord, when a title is ready" };
+  } },
   { id: "quality", title: "Quality and glossary", summary: (s) => ({ text: s.proofread_enabled ? "Proofreading on" : "Instructions, names and terms" }) },
   { id: "security", title: "Security", summary: (s) => ({ text: s.auth_enabled ? "Login required" : "No login" }) },
   { id: "system", title: "About", summary: () => ({ text: "Version and health" }) },
@@ -67,6 +72,7 @@ export function SettingsPage({ section, onAuthChange }: { section: string | null
             {section === "languages" && <Languages />}
             {section === "output" && <Output />}
             {section === "automation" && <Automation />}
+            {section === "notifications" && <Notifications />}
             {section === "quality" && <Quality />}
             {section === "security" && <Security onAuthChange={onAuthChange} />}
             {section === "system" && <System />}

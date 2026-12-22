@@ -15,6 +15,7 @@ from .services.automation import Automation
 from .services.bulk import Bulk
 from .services.files import Leftovers
 from .services.library import LibraryService
+from .services.notify import Notifier
 from .services.router import AdapterRegistry
 from .services.tasks import TaskRunner
 from .services.translator import Translator
@@ -33,6 +34,7 @@ class Services:
     bulk: Bulk
     leftovers: Leftovers
     http: httpx.AsyncClient | None = None
+    notifier: Notifier | None = None
 
 
 def get_services(request: Request) -> Services:

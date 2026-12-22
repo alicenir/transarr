@@ -6,6 +6,7 @@ through ``SettingsStore.update`` which validates, persists and notifies listener
 from __future__ import annotations
 
 import json
+import re
 import logging
 import secrets as pysecrets
 from collections.abc import Awaitable, Callable
@@ -92,6 +93,17 @@ SPECS: dict[str, Spec] = {
     # --- security
     "auth_enabled": Spec(False, "bool"),
     "api_key": Spec("", "secret"),
+    # --- notifications
+    "notify_telegram_token": Spec("", "secret"),
+    "notify_telegram_chat": Spec("", "str"),
+    "notify_discord_webhook": Spec("", "secret"),
+    "notify_done": Spec(True, "bool"),
+    "notify_batch_titles": Spec(False, "bool"),  # inside a bulk translation, only the summary unless this is on
+    "notify_failed": Spec(True, "bool"),
+    "notify_problems": Spec(True, "bool"),
+    "notify_batches": Spec(True, "bool"),
+    "notify_sample_line": Spec(True, "bool"),
+    "public_url": Spec("", "url"),  # how people reach TransArr, for links in messages
     # --- internal
     "onboarding_done": Spec(False, "bool"),
 }
@@ -127,6 +139,10 @@ def _validate(key: str, value: Any) -> Any:
             if not value.startswith(("http://", "https://")):
                 raise SettingError(f"{key}: must start with http:// or https://")
             value = value.rstrip("/")
+        if key == "notify_discord_webhook" and value and not re.match(r"https://[\w.-]+/api/webhooks/\d+/[\w-]+", value):
+            raise SettingError("This isn't a Discord webhook. Copy it from the channel's settings, under Integrations, Webhooks.")
+        if key == "notify_telegram_chat" and value and not re.fullmatch(r"-?\d+|@\w{4,}", value):
+            raise SettingError("A chat is a number such as 123456789, or @channelname.")
         if key == "subtitle_tag" and value and not value.replace("-", "").replace("_", "").isalnum():
             raise SettingError("subtitle_tag: letters, digits, - and _ only")
         return value

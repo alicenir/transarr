@@ -25,6 +25,9 @@ Any target language works. Hebrew and other right-to-left languages get special 
 - **Live progress.** Watch lines arrive, and resume after a restart without paying twice.
 - **Timing check.** Compares the subtitle with the sound of the video before anything is paid for, and
   corrects lines that come too early or too late. Uses no AI.
+- **Telegram and Discord.** A message with the poster when a title is ready: lines, lines to check, cost,
+  model, time, timing and a sample line, with a button back to TransArr. Also failures, problems that
+  need you, and one summary per bulk translation.
 - **Credit line, if you want it.** "Translated by TransArr with Claude Haiku 5.5" at the start of each movie
   and episode, in the subtitle's language.
 - **Tasks and log.** Sync movies and shows, clean up after deleted titles, and see what failed in plain

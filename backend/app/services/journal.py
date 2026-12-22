@@ -41,6 +41,13 @@ def entry_view(e: LogEntry) -> dict:
     }
 
 
+_listeners: list = []  # called with (Problem, source) for each new failure, e.g. to send a notification
+
+
+def on_failure(listener) -> None:
+    _listeners[:] = [listener]
+
+
 class Journal:
     def __init__(self, sessionmaker: async_sessionmaker[AsyncSession]):
         self.sessionmaker = sessionmaker
@@ -55,9 +62,16 @@ class Journal:
             title=redact(p.title), hint=redact(p.hint) or None, detail=redact(p.detail)[:4000] or None, source=source,
             level="ERROR", failure=True, action=p.action, action_ref=p.action_ref, dedupe_key=p.key,
         )
-        await self._store(entry)
+        if await self._store(entry):
+            for listener in _listeners:
+                try:
+                    listener(p, source)
+                except Exception:  # noqa: BLE001
+                    log.exception("failure listener broke")
 
-    async def _store(self, entry: LogEntry) -> None:
+    async def _store(self, entry: LogEntry) -> bool:
+        """True when this is news: not the same problem again while it is still open."""
+        new = True
         try:
             async with self._one, self.sessionmaker() as session:
                 if entry.failure and entry.dedupe_key:
@@ -67,6 +81,7 @@ class Journal:
                         )
                     ).scalars().first()
                     if old is not None:
+                        new = False
                         for field in ("title", "hint", "detail", "action", "action_ref"):
                             setattr(old, field, getattr(entry, field))
                         old.time = datetime.now(timezone.utc)
@@ -77,6 +92,7 @@ class Journal:
                 bus.publish("log.entry", {**entry_view(entry), "open_failures": await self.open_failures(session)})
         except Exception:  # noqa: BLE001 - logging must never break the work it describes
             log.exception("could not write to the log")
+        return new
 
     async def resolve(self, *keys: str) -> None:
         """The problem is gone (or someone is on it)."""

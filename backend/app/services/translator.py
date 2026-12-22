@@ -359,6 +359,7 @@ class Translator:
         self._phase: dict[int, str] = {}  # request id -> "extracting" (subtitles out of the video), "timing" or "reading" (the story)
         self._money: dict[int, BatchMoney] = {}
         self._workers: list[asyncio.Task] = []
+        self.after_batch: list[Callable[[int], None]] = []  # a batch finished or stopped at its limit
         self._checks: dict[int, asyncio.Task] = {}  # timing checks of finished titles
         self._stopping = False
         self.router_factory: Callable[[list[ProviderConfig], str, story.StoryContext], ProviderRouter] = self._default_router
@@ -540,6 +541,8 @@ class Translator:
                     ready = sum(1 for st in rows if st in ("completed", "needs_review"))
                     await self.journal.note(f"{batch.title} finished", f"{ready} of {len(rows)} titles are ready", "queue")
                     self._money.pop(batch.id, None)
+                    for hook in self.after_batch:
+                        hook(batch.id)
             if batch is not None:
                 bus.publish("batch.changed", {"id": batch.id, "status": batch.status})
         self._wake.set()
@@ -678,6 +681,8 @@ class Translator:
             if reason == "cap":
                 await self.journal.note(f"{batch.title} paused at your ${batch.cap_usd:g} limit",
                                         "Finished lines are kept. Raise the limit in Queue to go on.", "queue")
+                for hook in self.after_batch:
+                    hook(batch.id)
         await session.commit()
         self._publish(req)
 

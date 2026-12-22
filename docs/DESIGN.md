@@ -83,6 +83,16 @@ the whole video, minutes on a NAS, so it is only done when there is no file.
 - A finished title can be checked, corrected and put back from its check page.
 - Tracks inside the video are not checked first: they were made with it.
 
+## Notifications
+
+- Telegram (your own bot) and Discord (a channel webhook). The token and the webhook are secrets like
+  the other keys. Find my chat reads the bot's recent messages, so nobody looks up a chat number.
+- A finished title brings its poster, the numbers that matter, one sample line with its original, and
+  a button back to its check page. The button needs TransArr's address as the phone sees it.
+- Inside a bulk translation only the summary goes out, so 40 episodes aren't 40 messages.
+- Failures come from the log, so each problem is sent once while it stays open.
+- Sending never holds up translating. A channel that refuses is reported in the log, never to itself.
+
 ## Bulk translation
 
 - The estimate shows lines, cost and time before anything starts, and uses real costs once there are

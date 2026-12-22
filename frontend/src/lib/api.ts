@@ -66,6 +66,9 @@ export interface Settings {
   batch_size: number; context_before: number; context_after: number; primary_retries: number; fallback_retries: number;
   proofread_enabled: boolean; leak_threshold: number; custom_instructions: string;
   auth_enabled: boolean; api_key: Secret; onboarding_done: boolean;
+  notify_telegram_token: Secret; notify_telegram_chat: string; notify_discord_webhook: Secret; notify_done: boolean;
+  notify_batch_titles: boolean; notify_failed: boolean; notify_problems: boolean; notify_batches: boolean;
+  notify_sample_line: boolean; public_url: string;
 }
 export interface Mapping { id: number; remote_prefix: string; local_prefix: string }
 export interface Detected {

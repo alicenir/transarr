@@ -15,6 +15,7 @@ from .api import (
     routes_glossary,
     routes_library,
     routes_log,
+    routes_notify,
     routes_queue,
     routes_requests,
     routes_screens,
@@ -32,8 +33,10 @@ from .services.automation import Automation
 from .services.bulk import Bulk
 from .services.events import log_buffer
 from .services.files import Leftovers
+from .services import journal as journal_mod
 from .services.journal import Problem
 from .services.library import LibraryService, plural
+from .services.notify import Notifier
 from .services.router import AdapterRegistry
 from .services.tasks import TaskDef, TaskFailed, TaskRunner, cleanup
 from .services.translator import Translator
@@ -55,7 +58,14 @@ async def build_services(
         if req.movie_id or req.episode_id:
             await library.notify_written(req.movie_id, req.episode_id)
 
-    translator = Translator(sm, store, registry, post_write=[after_write])
+    notifier = Notifier(sm, store, http)
+
+    async def announce(req: TranslationRequest) -> None:
+        notifier.translated(req)
+
+    translator = Translator(sm, store, registry, post_write=[after_write, announce])
+    translator.after_batch.append(notifier.batch_ended)
+    journal_mod.on_failure(notifier.problem)
     automation = Automation(sm, store, translator)
     tasks = TaskRunner(sm, store)
 
@@ -105,7 +115,7 @@ async def build_services(
     tasks.register(TaskDef("rewrite", "Save finished subtitles again", rewrite_run))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
-    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http)
+    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier)
 
 
 @asynccontextmanager
@@ -127,6 +137,7 @@ async def lifespan(app: FastAPI):
     finally:
         await svc.tasks.stop()
         await svc.translator.stop()
+        await svc.notifier.aclose()
         await svc.registry.aclose()
         await dispose_db()
 
@@ -134,7 +145,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="TransArr", version=__version__, lifespan=lifespan)
     for r in (routes_system, routes_settings, routes_services, routes_library, routes_requests, routes_glossary,
-              routes_queue, routes_story, routes_log, routes_screens, routes_webhooks):
+              routes_queue, routes_story, routes_log, routes_screens, routes_webhooks, routes_notify):
         app.include_router(r.router)
 
     static = get_settings().static_dir

@@ -59,6 +59,9 @@ class FakeWorld:
         self.fix = "שורה קצרה"
         self.tokens = (100, 50)
         self.commands: list[tuple[str, dict]] = []
+        self.sent: list[tuple[str, str, str]] = []  # (host, path, body) of Telegram and Discord calls
+        self.chat_answers: list[tuple[int, dict]] = []  # Telegram answers to give first, before "ok"
+        self.updates: list[dict] = []
 
     def add_movie(self, mid: int, title: str, path: str | None, year: int = 2020, monitored: bool = True, added="2020-01-01T00:00:00Z"):
         m = {"id": mid, "title": title, "sortTitle": title.lower(), "year": year, "monitored": monitored,
@@ -88,6 +91,16 @@ class FakeWorld:
         host = req.url.host
         if host == "llm.test":
             return self._llm(req)
+        if host == "img":
+            return httpx.Response(200, content=b"\xff\xd8poster", headers={"content-type": "image/jpeg"})
+        if host in ("api.telegram.org", "discord.com"):
+            if path.endswith("/getUpdates"):
+                return httpx.Response(200, json={"ok": True, "result": self.updates})
+            self.sent.append((host, path, req.content.decode("utf-8", "replace")))
+            if self.chat_answers:
+                status, body = self.chat_answers.pop(0)
+                return httpx.Response(status, json=body)
+            return httpx.Response(200, json={"ok": True})
         if req.method == "POST" and path.endswith("/command"):
             self.commands.append((host, _json.loads(req.content)))
             return httpx.Response(201, json={})
@@ -184,6 +197,7 @@ async def services(sessionmaker_, world, tmp_path):
     yield svc
     await svc.translator.stop()
     await svc.tasks.stop()
+    await svc.notifier.aclose()
     await svc.registry.aclose()
     await http.aclose()
 

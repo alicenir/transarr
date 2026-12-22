@@ -40,6 +40,9 @@ Any target language works. Hebrew and other right-to-left languages get special 
 
 ## Install
 
+The full guide, from installing to every setting and what to do when something goes wrong, is
+[docs/USER-GUIDE.md](docs/USER-GUIDE.md).
+
 ```yaml
 services:
   transarr:
@@ -70,5 +73,5 @@ setup detects the mapping by comparing real files.
 
 ## Development
 
-See [CLAUDE.md](CLAUDE.md) for the architecture and commands, and [docs/DESIGN.md](docs/DESIGN.md)
+How to use it: [docs/USER-GUIDE.md](docs/USER-GUIDE.md). See [CLAUDE.md](CLAUDE.md) for the architecture and commands, and [docs/DESIGN.md](docs/DESIGN.md)
 for why it works the way it does.

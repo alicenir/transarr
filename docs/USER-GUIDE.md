@@ -1,0 +1,486 @@
+# TransArr user guide
+
+Everything you need to install TransArr, set it up and use it day to day. For why it works the way
+it does, see [DESIGN.md](DESIGN.md).
+
+**Contents**
+
+1. [What you need](#1-what-you-need)
+2. [Install](#2-install)
+3. [First setup](#3-first-setup)
+4. [The library](#4-the-library)
+5. [A movie or show](#5-a-movie-or-show)
+6. [Translating many titles at once](#6-translating-many-titles-at-once)
+7. [The queue](#7-the-queue)
+8. [Checking lines](#8-checking-lines)
+9. [Timing against the sound](#9-timing-against-the-sound)
+10. [Right-to-left screens](#10-right-to-left-screens)
+11. [Tasks and the log](#11-tasks-and-the-log)
+12. [Settings, section by section](#12-settings-section-by-section)
+13. [File names](#13-file-names)
+14. [Costs, and what TransArr never does](#14-costs-and-what-transarr-never-does)
+15. [Updating, backups and moving](#15-updating-backups-and-moving)
+16. [Other apps: API key, webhooks, health](#16-other-apps-api-key-webhooks-health)
+17. [Troubleshooting](#17-troubleshooting)
+
+---
+
+## 1. What you need
+
+- **Docker** on the computer or NAS that will run TransArr (Docker Compose, Portainer or Dockge).
+- **Radarr and/or Sonarr.** TransArr reads your movies and shows from them. You need each one's
+  address (for example `http://192.168.1.10:7878`) and API key (in Radarr or Sonarr: Settings,
+  General).
+- **Your media folder**, mounted into TransArr, so it can read subtitles and write new ones next to
+  the videos.
+- **An AI service** that translates: an API key for OpenAI, Anthropic, Google Gemini, DeepSeek,
+  Mistral or xAI, or a local model through anything OpenAI-compatible (Ollama, LM Studio,
+  OpenRouter).
+- Optional: **Bazarr**, **Plex** or **Jellyfin/Emby**, and **Telegram** or **Discord** for messages.
+
+## 2. Install
+
+### With Docker Compose
+
+1. Get the project: `git clone https://github.com/alicenir/transarr.git` and open the folder.
+2. Copy `.env.example` to `.env` and fill it in (see the table below). At least set `MEDIA_PATH`.
+3. Run `docker compose up -d --build`.
+4. Open `http://your-server:8787`.
+
+### With Portainer (from GitHub)
+
+1. **Stacks**, **Add stack**, choose **Repository**.
+2. Repository URL `https://github.com/alicenir/transarr`, reference `refs/heads/main`, compose path
+   `docker-compose.yml`.
+3. Under **Environment variables** add at least `MEDIA_PATH` and `CONFIG_PATH` (see below).
+4. **Deploy the stack**, then open `http://your-nas:8787`.
+
+### Settings that must exist before it starts
+
+Everything else is set in the web page. These go in `.env` or in Portainer's environment variables:
+
+| Name | What it is | Default |
+|---|---|---|
+| `MEDIA_PATH` | The folder on the host with your movies and shows. It must contain the files Radarr and Sonarr manage. Mounted as `/media`. | `./media` |
+| `CONFIG_PATH` | Where TransArr keeps its database and encryption key. Mounted as `/config`. | `./config` |
+| `TZ` | Your time zone, for schedules, for example `Asia/Jerusalem`. | `Asia/Jerusalem` |
+| `TRANSARR_SECRET_KEY` | The key that encrypts your API keys. Leave empty and one is made in `/config/.secret_key`. | empty |
+| `TRANSARR_WORKER_CONCURRENCY` | How many titles are translated at the same time. | `2` |
+| `TRANSARR_LOG_LEVEL` | How much goes into the container log: `INFO` or `DEBUG`. | `INFO` |
+
+TransArr listens on port **8787**. To reach Ollama or LM Studio on the same machine, use
+`http://host.docker.internal:11434/v1` as the service address.
+
+### From a phone or another computer
+
+Open `http://<the server's address>:8787` from any device on your network. On an iPhone you can add it
+to the Home Screen from Safari's share menu. If anyone else can reach that address, turn on the login
+(section 12, Security). Don't open the port to the internet without a reverse proxy with HTTPS.
+
+## 3. First setup
+
+The first time you open TransArr, four short steps walk you through:
+
+1. **Connect your library.** Enter the address and API key of Radarr and/or Sonarr and press
+   **Connect**. TransArr checks them before saving. If Radarr and Sonarr see your files under other
+   folder names than TransArr does (for example `/data/movies` and `/media/movies`), the path mapping
+   is detected by comparing real files.
+2. **Choose the AI that translates.** Pick a provider, paste the key, choose a model. The list shows
+   prices per million tokens; larger models cost more and usually translate better.
+3. **Pick your languages.** What to translate to (Hebrew by default) and what to translate from
+   (English by default).
+4. **Protect it with a login.** Optional, recommended if others can reach the address.
+
+Then the first library sync starts. It takes a few minutes the first time, because every title is
+checked for subtitles. Posters appear when it's done.
+
+## 4. The library
+
+The home page. The title says where you stand, for example "37 titles need Hebrew".
+
+- **Filters:** Everything, Needs (your language), To check, Ready. Next to them: movies, TV or both,
+  A to Z or newest first, and a search.
+- **Posters or list:** the two buttons next to the search. The list shows one row per title with its
+  status, handy for big libraries. Your choice is remembered.
+- **What's under each poster:**
+
+  | Text | Meaning |
+  |---|---|
+  | Needs Hebrew / 3 episodes need Hebrew | No subtitle in your language yet. |
+  | In the queue / Translating, 40% | Being translated now, or waiting its turn. |
+  | 12 lines to check | Done, but some lines are worth a look (section 8). |
+  | Hebrew ready | Done (named after your language). |
+  | No subtitle to translate | No subtitle in a language you translate from. |
+  | Labelled Hebrew, but isn't | A file is named as Hebrew but written in another language. |
+  | Video not found | Radarr or Sonarr report a file TransArr can't see. Check path mapping. |
+  | Left out | Excluded from automatic translation. |
+
+- **Opening a title:** tap the poster or the name.
+- **Choosing titles to translate:** tap the round circle in the poster's corner (or at the start of a
+  row in the list). A bar appears at the bottom with the number of lines, the estimated cost and time,
+  and **Translate**. **Select all missing** picks everything that needs your language.
+- **Translate all** starts the bulk page for everything that's missing (section 6).
+- Search, filters and order are kept in the address. Going back from a title returns you to the same
+  spot.
+
+## 5. A movie or show
+
+The page of one title.
+
+- **Subtitles:** every subtitle the title has, as badges. A green badge such as `HE ✓` means your
+  language is there. Source badges (`EN`, `EN · SDH`) are buttons: tap one to translate from that
+  subtitle. Picture-based subtitles (PGS, VobSub) are grey: they can't be read.
+- **Translate:** asks which subtitle to start from, which language to translate to, and what to do
+  with sound descriptions such as [door slams]. If a file in that language already exists, you're asked
+  before it's replaced.
+- **Episodes (shows):** grouped by season. Each episode has its badges, a **Translate** button and a
+  switch to include or leave it out. **Translate season** does every missing episode of that season,
+  and each season has its own switch too.
+- **Look again:** reads the title's subtitles again, for example after you added a file by hand.
+- **Automatic translation:** whether this title is translated on its own when automation is on, and
+  how many hours to wait after a file arrives (empty uses the default).
+- **The story** (when a title has been read): what the translator knows. Correct it freely; new
+  translations follow it.
+  - **Who's in it:** each character and whether they're a man or a woman, so "are you ready?" is
+    translated to the right form. Correct a mistake here.
+  - **Names and words:** a place, nickname or term that should always be translated the same way.
+  - **Read it now** (for a show: **Read season 1, episode 1**): the AI reads the subtitles once (about a
+    minute) and fills this in. **Read again** after a correction to the subtitle. The Full story level
+    does this on its own when it translates.
+
+## 6. Translating many titles at once
+
+You get here from **Translate** in the selection bar or **Translate all** in the library.
+
+1. **What to translate:** the titles, grouped, with lines per title. Titles that don't need it are
+   listed with the reason.
+2. **How much should it read first?** The context level for this batch only. It doesn't change the
+   setting that automation uses.
+
+   | Level | What it reads | When to use it |
+   |---|---|---|
+   | Quick | The lines just before and after. | Fast and cheapest. Can get he/she wrong. |
+   | Scene | The whole conversation, plus names from the show. | A good default. |
+   | Full story | Reads the whole film first and notes who everyone is. | Best, costs a little more. |
+
+3. **The estimate:** lines, cost and time, before anything starts. It uses real costs once there are
+   finished translations to learn from.
+4. **Spending limit:** an amount in dollars, or empty for no limit. The batch pauses when it reaches
+   the limit; finished lines are kept.
+5. **Try one title first:** translates one title and stops, so you can look at it. Then **Continue
+   with the rest**.
+
+Something you start yourself always goes ahead of a batch.
+
+## 7. The queue
+
+Every translation while it runs, with lines appearing live.
+
+- **Now:** what is being read, timed or translated, with its progress. Phases you may see: *Reading
+  the video* (getting a subtitle out of the video file), *Checking the timing*, *Reading the story*,
+  then the percentage translated.
+- **Waiting:** what comes next.
+- **Batches:** each bulk translation with its progress and cost. **Stop** stops it; lines already done
+  are kept and **Continue** picks up where it stopped. When it pauses at your spending limit, raise the
+  limit there to go on.
+- **To check:** titles with lines worth a look, and **Mark all as checked**.
+- **Failed:** what went wrong in plain words, with **Continue**.
+- If your AI service refuses its key or runs out of credit, translating pauses instead of failing every
+  title. Fix the service in Settings, then continue.
+
+A restart of the container never loses work: a running translation resumes and keeps its finished
+lines.
+
+## 8. Checking lines
+
+Open a title from **To check** (in the library or the queue). Only lines that could really be wrong
+are marked: empty, still in the original language, far too long or short, too fast to read, or a line
+the AI itself wasn't sure about.
+
+- **The scene:** a still from the video at that moment, with the line drawn on it as a player shows it.
+- **The line:** the original above, who speaks to whom if known, and whether it is comfortable to read
+  (letters per second).
+- **Edit** the text directly, or use a fix: *Shorter*, *More casual*, *Said to a woman*, *Said to a
+  man*, *Try again*, and under *More fixes*: *To several women*, *To a group*, *A woman says it*, *A
+  man says it*, *More formal*. Fixes cost a single small request.
+- **Looks good, next** saves the line (and the subtitle file) and jumps to the next line to check.
+- **Mark all as checked** keeps the text of all remaining lines as it is. Use it when the rest look
+  fine; going line by line through 200 lines isn't needed.
+- **All lines / To check** and the search narrow the list.
+
+**Keys on a computer** (they don't work while you type in the line):
+
+| Key | Does |
+|---|---|
+| J / K | next / previous line |
+| N / P | next / previous line to check |
+| A | looks good, next |
+| E or Enter | edit the line |
+| Esc | stop editing |
+| Ctrl + Enter | looks good, next, while editing |
+| / | search the lines |
+
+**On a phone** a bar at the bottom steps through the lines to check: arrows, and a time for each line.
+The full list is folded away behind **Show all lines**.
+
+**File and details** (at the bottom): where the file was saved, **Download**, **Translate the marked
+lines again**, **Start over** (translates everything again and is paid again), and **Delete the
+subtitle** (only that file; the video and other subtitles stay).
+
+If something else changed the subtitle file after TransArr wrote it, your edits are kept in TransArr
+and the file is left alone until you press **Replace that file**.
+
+## 9. Timing against the sound
+
+A translation keeps the timing of the subtitle it came from. If that subtitle was made for another
+release of the film, every line is early or late, and the money is wasted. So before translating,
+TransArr listens to twelve short moments of the video and compares them with the lines. It uses no AI
+and costs nothing; it takes up to a minute.
+
+- **The lines fit the sound:** it goes ahead.
+- **The lines come about 2 seconds too late** (or early, or drift): it stops before anything is paid
+  and offers **Continue** (with the timing corrected) or **Continue without correcting**.
+- **Made for a different cut:** the first and last parts fit at different places, so a scene is
+  missing or extra. A different subtitle is the fix.
+- **No clear answer:** it never blocks a translation.
+
+For a finished title, the **Timing** box on its check page has **Check the timing**, **Correct the
+timing** and **Put the lines back**. Turn the check off in Settings, Subtitle files, Source subtitles.
+Subtitle tracks inside the video are not checked: they were made with it.
+
+## 10. Right-to-left screens
+
+Shown as a tab named after your language (for example **Hebrew**) when you translate to a right-to-left
+language. TVs and phones disagree about where a question mark or an English name goes in a Hebrew
+line. This page finds out what your players do.
+
+1. **Put the clip in my library** places a one-minute clip next to your movies, so your TV finds it.
+   You can also download the video and subtitle.
+2. **Play it** on your TV, phone or player, and tap the picture that matches what you see.
+3. TransArr picks the direction marks that suit that player: the strongest marks, standard marks, no
+   marks, or no marks with the punctuation placed by hand. Test every player you use; files are written
+   to suit all of them.
+4. **Save them again** rewrites subtitles you already have with the new setting.
+5. **Remove the clip** when you're done.
+
+**Line layout** shows how long lines are split, using your settings for the longest line and lines on
+screen.
+
+## 11. Tasks and the log
+
+**Tasks** shows each job, when it last ran, and **Run now**:
+
+- **Sync movies / Sync TV shows:** read the library from Radarr and Sonarr. Their schedule is set here
+  (a cron expression: minute, hour, day, month, weekday).
+- **Translate what is missing:** the automation run, when automation is on.
+- **Save finished subtitles again:** rewrites every finished subtitle, for example after changing the
+  direction marks.
+- **Clear old history:** runs at night on its own.
+
+**When a title is deleted** from Radarr or Sonarr, it leaves TransArr on the next sync. Choose whether
+its translated files are deleted too or listed under *Leftovers* for your OK. Only files TransArr wrote,
+unchanged, inside your library, whose video is gone, are ever deleted. If many titles vanish at once
+(for example your NAS was offline), cleanup stops and asks first.
+
+**Log** lists what went wrong in plain words, each with what to do and, where possible, a button that
+does it (for example *Open AI services*). The same problem repeating updates one entry instead of
+adding many. Entries are kept for 30 days. Keys and passwords are never written to the log.
+
+## 12. Settings, section by section
+
+Settings save as you change them. On a wide screen the sections stay listed on the left.
+
+### Connections
+
+- **Radarr, Sonarr:** address and API key; **Test and save** checks them first.
+- **Path mapping:** when Radarr and Sonarr see your files under another folder than TransArr does.
+  **Detect automatically** compares real files on both sides and proposes the mapping; you can also add
+  one by hand ("Folder in Radarr or Sonarr" and "Same folder in TransArr").
+- **Bazarr** (optional): told to rescan after TransArr writes a subtitle, so it doesn't download one
+  too.
+- **Plex** (optional): told to look at that title's folder again, so the new subtitle shows up right
+  away. Needs your Plex token: in Plex, open any movie, choose **Get Info**, then **View XML**; the
+  token is at the end of the address after `X-Plex-Token=`.
+- **Jellyfin** (optional, also for Emby): the same, with an API key from Dashboard, API Keys.
+  Test shows the libraries it found. No folder mapping is needed for Plex or Jellyfin.
+- **React to new downloads:** webhook addresses to paste in Radarr and Sonarr (Settings, Connect, add a
+  Webhook, turn on *On File Import* and *On File Upgrade*). New files are then checked right away
+  instead of at the next sync.
+- **New titles:** whether new movies and shows are included in automatic translation.
+
+### AI services
+
+Add one or more. The first one translates; the next ones are fallbacks used when a line still fails.
+Move them up or down to change the order.
+
+- **Provider, key and model.** The key is stored encrypted and never shown again.
+- **Local models:** choose OpenAI-compatible and set the address, for example
+  `http://host.docker.internal:11434/v1` for Ollama.
+- **Requests at once / per minute:** limits for providers with rate limits (0 means no limit).
+- **Prices per million tokens:** filled in for known models; only used for estimates.
+
+### Languages
+
+- **Translate to:** one or more languages. Titles without a subtitle in them are shown as missing.
+- **Only need one of these:** automation stops once a title has the first language in the list.
+- **Translate from:** in order of preference. The first one a title has is used. Lines in other
+  languages inside it are still translated.
+
+### Subtitle files
+
+- **Format:** SRT (plays everywhere) or ASS (with alignment and styling).
+- **Extra tag in the file name:** optional, for example `transarr` gives `Movie.he.transarr.srt`.
+- **Right-to-left text:** the direction marks, set by the screen test (section 10).
+- **Say who translated it:** shows "Translated by TransArr" and the model for a few seconds at the start
+  of every movie and episode, in the subtitle's language. It never covers dialogue.
+- **Add a UTF-8 marker (BOM):** turn on if an older TV shows question marks instead of letters.
+- **Longest line** and **lines on screen:** how lines are split.
+
+**Source subtitles:**
+
+- **Sound descriptions** (lines like [door slams] and speaker names): translate them, remove them and
+  keep the dialogue, or skip lines that have them.
+- **Check the timing first:** see section 9.
+- **Prefer subtitles without sound descriptions:** when a title has both `en.srt` and `en.hi.srt`.
+- **Use subtitles inside the video file:** when there is no separate file, the text track is
+  extracted.
+- **Count a translation inside the video as done:** when off, only a separate file such as `he.srt`
+  counts.
+
+### Automation
+
+Off by default. When on, TransArr finds included titles that are missing your language and translates
+them on its own.
+
+- **Check for missing subtitles:** how often (a schedule).
+- **Translations per run, at most:** start small; each translation uses your paid service.
+- **Skip titles that aren't monitored** in Radarr or Sonarr.
+- **Wait for downloaded subtitles first:** hours to wait after a movie or episode arrives, so Bazarr
+  can find a human-made subtitle first. Each title can override this on its own page.
+- Automation never replaces a file that is already there, and rotates through the library so every
+  title gets its turn.
+
+### Notifications
+
+- **Telegram:** in Telegram, open **@BotFather**, send `/newbot` and copy the token. Send your new bot
+  any message (for a group or channel, add the bot and post something). Paste the token, press **Find
+  my chat**, pick the chat, then **Turn on and send a test**.
+- **Discord:** in the channel's settings choose Integrations, Webhooks, New Webhook, Copy Webhook URL.
+  Paste it and press **Turn on and send a test**.
+- **What to send:** a title is ready (with the poster, lines, lines to check, cost, model, time,
+  timing and which subtitle it came from), a sample line, failures, problems that need you, and one
+  summary per bulk translation (plus each title in it, if you want).
+- **Link in the messages:** TransArr's address as your phone reaches it, for the button that opens the
+  title. **Use** fills in the address you're on.
+
+The test message uses your latest real translation, so you see exactly what will arrive.
+
+### Quality and glossary
+
+- **How much to read first:** the context level for automation, and the starting point when you
+  translate yourself (see the table in section 6).
+- **Instructions for the translator:** added to every request, for example a tone or how to handle
+  swearing. For one title only, use its story on the title page.
+- **Proofread after translating:** a second pass that improves the wording; roughly doubles the cost.
+- **Fine tuning:** lines per request (smaller is more accurate, larger is cheaper), retries for a
+  failed line, lines given as context before and after, tries with a fallback service, and how many
+  foreign letters a line may contain before it is translated again. The defaults suit most services.
+- **Names and terms:** an original and its translation, for all titles, only shows, only movies, or one
+  language.
+
+### Security
+
+- **Login:** ask for a username and password. Recommended if anyone else can reach the address.
+- **API key:** for other apps that talk to TransArr (section 16).
+
+### About
+
+The version, and whether the database, the media folder and your services are healthy.
+
+## 13. File names
+
+New subtitles are saved next to the video, named after it:
+
+| Source | Sound descriptions | Saved as |
+|---|---|---|
+| `Movie.en.srt` | any | `Movie.he.srt` |
+| `Movie.en.hi.srt` (or a hearing-impaired track) | translated | `Movie.he.hi.srt` |
+| `Movie.en.hi.srt` | removed or skipped | `Movie.he.srt` |
+
+With an extra tag the tag comes last: `Movie.he.hi.transarr.srt`. A title that already has
+`Movie.he.srt` or `Movie.he.hi.srt` counts as having Hebrew and is never translated again on its own.
+Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files are UTF-8.
+
+## 14. Costs, and what TransArr never does
+
+- **You see the cost first.** Every bulk translation shows an estimate; a spending limit stops it.
+- **Nothing is paid twice.** Finished lines are cached. A restart resumes where it stopped. The
+  timing check runs before any paid request.
+- **It never overwrites silently.** Automation skips existing files; replacing one takes your action.
+- **It never passes off English as translated.** A line that stays in the original language is
+  retried, sent to a fallback service, and otherwise marked for you.
+- **It only deletes its own files,** unchanged, inside your library, whose video is gone.
+- **Keys stay secret.** They are encrypted in the database, never sent back to the browser, and removed
+  from logs.
+
+## 15. Updating, backups and moving
+
+- **Update with Portainer:** open the stack and press **Pull and redeploy**. If the page still looks
+  the same, Portainer reused its old image: stop the stack, remove the image `transarr:latest` under
+  **Images**, and deploy again.
+- **Update with Compose:** `git pull`, then `docker compose up -d --build`.
+- **Back up** the whole config folder (`CONFIG_PATH`): `transarr.db` and `.secret_key` belong
+  together. Without the key, the saved API keys can't be read and have to be entered again.
+- **Moving to another machine:** copy the config folder, point `MEDIA_PATH` at the same media, and
+  start it. Each install has its own config, so a new install starts empty and asks for setup again.
+
+## 16. Other apps: API key, webhooks, health
+
+- **API:** every route under `/api`. When the login is on, send the API key from Settings, Security as
+  the `X-Api-Key` header.
+- **Webhooks:** `POST /api/webhooks/radarr` and `/api/webhooks/sonarr`. When the login is on, the
+  addresses shown in Settings already carry the key.
+- **Health:** `GET /api/health` answers 200 when TransArr is up. Docker uses it for the container's
+  health status.
+
+## 17. Troubleshooting
+
+**The library is empty after setup.** The first sync takes a few minutes. Check Tasks: if *Sync
+movies* failed, the log says why (usually the address or API key).
+
+**"Video not found" on many titles.** Radarr or Sonarr see the files under another folder than
+TransArr. Settings, Connections, Path mapping, **Detect automatically**. Also check that `MEDIA_PATH`
+is the folder that holds the files.
+
+**"No subtitle to translate".** The title has no subtitle in a language you translate from, or only a
+picture-based one (PGS, VobSub). Let Bazarr find a text subtitle, or turn on *Use subtitles inside the
+video file*.
+
+**A title I deleted the Hebrew file from still says it has Hebrew.** Run *Sync* in Tasks, or **Look
+again** on the title's page.
+
+**Translating paused, "Your AI service stopped working".** The key was refused or the credit ran out.
+Fix it in Settings, AI services, then **Continue** in the queue. Finished lines are kept.
+
+**Question marks or boxes instead of Hebrew letters on an old TV.** Turn on *Add a UTF-8 marker
+(BOM)* and run *Save finished subtitles again* in Tasks.
+
+**Punctuation on the wrong side, or boxes around words.** Run the screen test (section 10) for that
+player.
+
+**The lines are a few seconds early or late.** Open the title's check page, **Check the timing**, then
+**Correct the timing**.
+
+**Plex doesn't show the new subtitle.** In Settings, Connections, test Plex: it should list your
+libraries. Plex may need a minute after the scan. In Plex, *Scan my library automatically* doesn't
+work on network folders, which is why TransArr asks it to scan.
+
+**Telegram says it can't find the chat.** Send your bot a message first, then **Find my chat** again.
+For a group or channel, the bot has to be a member.
+
+**Portainer installed an old version.** Portainer builds the `main` branch. Remove the image
+`transarr:latest` and deploy again.
+
+**Something else.** Open the log (Tasks, Log). Every failure there says what happened and what to do.
+The container log (`docker logs transarr`) has the technical detail; set `TRANSARR_LOG_LEVEL=DEBUG` for
+more.

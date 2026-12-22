@@ -952,6 +952,11 @@ class Translator:
             task = self._checks[req.id] = asyncio.create_task(self._check_finished(req.id))
             task.add_done_callback(lambda t: t.cancelled() or t.exception() and log.warning("timing check failed: %s", t.exception()))
 
+    async def check_timing_now(self, request_id: int) -> None:
+        """The same check, waited for (after a video upgrade)."""
+        self._phase[request_id] = "timing"
+        await self._check_finished(request_id)
+
     async def _check_finished(self, request_id: int) -> None:
         try:
             async with self.sessionmaker() as session:

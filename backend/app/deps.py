@@ -20,6 +20,7 @@ from .services.notify import Notifier
 from .services.router import AdapterRegistry
 from .services.tasks import TaskRunner
 from .services.translator import Translator
+from .services.upgrade import UpgradeWatch
 from .settings_store import SettingsStore
 
 
@@ -37,6 +38,7 @@ class Services:
     http: httpx.AsyncClient | None = None
     notifier: Notifier | None = None
     budget: BudgetWatch | None = None
+    upgrades: UpgradeWatch | None = None
 
 
 def get_services(request: Request) -> Services:

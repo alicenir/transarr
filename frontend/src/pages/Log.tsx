@@ -7,7 +7,7 @@ import { navigate, setQuery, useLocation } from "../lib/router";
 import { copyText } from "../settings/Connections";
 import { TasksTabs } from "./Tasks";
 
-const ACT = { retry: "Try again", services: "Open AI services", connections: "Open connections", task: "Run it again", rescan: "Look again" } as const;
+const ACT = { retry: "Try again", services: "Open AI services", connections: "Open connections", task: "Run it again", rescan: "Look again", check: "Open it" } as const;
 
 function Entry({ e, onDone }: { e: LogEntry; onDone: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
@@ -17,6 +17,7 @@ function Entry({ e, onDone }: { e: LogEntry; onDone: () => Promise<unknown> }) {
   const act = () => {
     if (e.action === "services") return navigate("/settings/services");
     if (e.action === "connections") return navigate("/settings/connections");
+    if (e.action === "check") return navigate(`/check/${e.action_ref}`);
     void run("act", async () => {
       if (e.action === "retry") { await api.post(`/requests/${e.action_ref}/resume`); toast("Trying again", { href: "/queue", hrefLabel: "Open queue" }); }
       if (e.action === "task") { await api.post(`/tasks/${e.action_ref}/run`); toast("Started", { href: "/tasks", hrefLabel: "Open tasks" }); }

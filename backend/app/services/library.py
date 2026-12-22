@@ -127,6 +127,11 @@ async def scan_video(
     return res
 
 
+def replaced(owner: Movie | Episode, res: ScanResult) -> bool:
+    """The video is another copy than the one scanned before (an upgrade): a different size on disk."""
+    return res.exists and owner.file_size is not None and not owner.file_missing and owner.file_size != res.size
+
+
 def apply_scan(owner: Movie | Episode, res: ScanResult, session: AsyncSession) -> None:
     """Replace the owner's subtitle rows with what the scan found."""
     owner.file_missing = not res.exists
@@ -204,6 +209,7 @@ class LibraryService:
         self.scan_parallelism = 4
         self.journal = Journal(sessionmaker)
         self._locks = {"movies": asyncio.Lock(), "shows": asyncio.Lock()}
+        self.on_upgrade: list = []  # called with (media_type, id) when a video was replaced by another copy
 
     # ------------------------------------------------------------------ clients
     def radarr(self) -> RadarrClient | None:
@@ -304,12 +310,14 @@ class LibraryService:
                         summary.removed += 1
                 await session.commit()  # reading the disk can take minutes: never hold the database meanwhile
                 results = await self._scan_many(session, touched, kind=None if only_radarr_id else "movies")
+                upgraded = [m.id for m, res in zip(touched, results) if replaced(m, res)]
                 for m, res in zip(touched, results):
                     apply_scan(m, res, session)
                     await files.check_owner(session, m)
                 summary.missing_files = sum(1 for m in touched if m.file_missing)
                 summary.total = len(touched) if only_radarr_id else len(seen)
                 await session.commit()
+        self._upgraded("movie", upgraded)
         bus.publish("library.changed", {"kind": "movies"})
         return summary
 
@@ -420,14 +428,21 @@ class LibraryService:
                         summary.removed += 1
                 await session.commit()  # reading the disk can take minutes: never hold the database meanwhile
                 results = await self._scan_many(session, touched_eps, kind=None if only_sonarr_id else "shows")
+                upgraded = [ep.id for ep, res in zip(touched_eps, results) if replaced(ep, res)]
                 for ep, res in zip(touched_eps, results):
                     apply_scan(ep, res, session)
                     await files.check_owner(session, ep)
                 summary.missing_files = sum(1 for e in touched_eps if e.file_missing)
                 summary.total = len(seen_series)
                 await session.commit()
+        self._upgraded("episode", upgraded)
         bus.publish("library.changed", {"kind": "shows"})
         return summary
+
+    def _upgraded(self, media_type: str, ids: list[int]) -> None:
+        for i in ids:
+            for hook in self.on_upgrade:
+                hook(media_type, i)
 
     # ------------------------------------------------------------------ rescans
     async def rescan(self, movie_id: int | None = None, episode_id: int | None = None, force: bool = False) -> None:

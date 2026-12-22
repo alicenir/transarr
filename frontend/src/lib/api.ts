@@ -70,7 +70,7 @@ export interface Settings {
   notify_batch_titles: boolean; notify_failed: boolean; notify_problems: boolean; notify_batches: boolean;
   notify_sample_line: boolean; public_url: string;
   ui_theme: Theme;
-  forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
+  upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
   backup_enabled: boolean; backup_schedule: string; backup_keep: number;
   budget_enabled: boolean; budget_usd: number; budget_warn_pct: number; budget_stops: "automatic" | "everything"; notify_budget: boolean;
 }
@@ -91,7 +91,7 @@ export interface Term {
 }
 export interface LogEntry {
   id: number; time: string; level: string; source: string; title: string; hint: string | null; detail: string | null;
-  failure: boolean; resolved: boolean; action: "retry" | "services" | "connections" | "task" | "rescan" | null; action_ref: string | null;
+  failure: boolean; resolved: boolean; action: "retry" | "services" | "connections" | "task" | "rescan" | "check" | null; action_ref: string | null;
 }
 export interface Leftover { key: string; title: string; kind: string; reason: "deleted" | "replaced"; removed_at: string | null; files: string[] }
 export type RtlMode = "strong" | "standard" | "plain" | "flipped";

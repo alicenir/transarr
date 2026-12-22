@@ -131,6 +131,13 @@ export function Automation() {
           <NumberRow k="show_delay_hours" label="Hours to wait for episodes" min={0} max={1440} />
         </div>
       </Card>
+      <Card title="When a video is replaced" sub="Radarr and Sonarr swap in better copies. A different copy can start a few seconds earlier or later, so the subtitle may no longer fit.">
+        <SelectRow k="upgrade_check" label="Check the subtitle against the new copy" hint="Listens to the sound, up to a minute per title. Uses no AI and costs nothing." options={[
+          ["off", "Don't check"],
+          ["check", "Check, and tell me in the Log when it's off"],
+          ["fix", "Check, and correct the timing when it's off"],
+        ]} />
+      </Card>
       <Card title="Monthly budget" sub="What every translation costs this month, counted together. Off: no limit.">
         <SwitchRow k="budget_enabled" label="Keep to a monthly budget" />
         {s.budget_enabled && <>

@@ -40,9 +40,6 @@ Any target language works. Hebrew and other right-to-left languages get special 
 
 ## Install
 
-The full guide, from installing to every setting and what to do when something goes wrong, is
-[docs/USER-GUIDE.md](docs/USER-GUIDE.md).
-
 ```yaml
 services:
   transarr:
@@ -60,8 +57,61 @@ services:
 Run `docker compose up -d`, open `http://your-server:8787` and follow the setup. You need the
 address and API key of Radarr and/or Sonarr, and a key for a translation service (or a local model).
 
+**With Portainer:** Stacks, Add stack, Repository. URL `https://github.com/alicenir/transarr`, reference
+`refs/heads/main`, compose path `docker-compose.yml`. Under Environment variables set `MEDIA_PATH` (your
+media folder on the NAS) and `CONFIG_PATH` (where TransArr keeps its database), then Deploy.
+
 `/media` has to contain the files that Radarr and Sonarr manage. If they use different folder names,
 setup detects the mapping by comparing real files.
+
+## How to use it
+
+1. **Connect your library.** On first start, enter the address and API key of Radarr and/or Sonarr
+   (Settings, General in each). TransArr reads your movies and shows and finds their subtitles.
+2. **Add an AI service.** Pick OpenAI, Anthropic, Gemini, DeepSeek, Mistral, xAI or a local model,
+   paste the key and choose a model. Prices are shown next to each model.
+3. **Pick your languages.** What to translate to (Hebrew by default) and from (English by default).
+4. **Translate.** In the library, tap the circle on a poster to select it, or **Translate all** for
+   everything that's missing. You see the cost and time first, can set a spending limit, and can try
+   one title before the rest.
+5. **Check.** Titles with lines worth a look show "12 lines to check". Open one, fix a line with a tap
+   (*Shorter*, *Said to a woman* …) or **Mark all as checked**. On a computer, J/K and N/P move between
+   lines and A approves.
+6. **Right-to-left screens.** On the language tab (for example **Hebrew**), play the one-minute test
+   clip on each TV or phone and tap what you see. Files are then written to suit every player.
+7. **Optional:**
+   - **Automation** (Settings): translates new titles on its own, after waiting for Bazarr.
+   - **Plex or Jellyfin** (Settings, Connections): shows a new subtitle right away.
+   - **Telegram or Discord** (Settings, Notifications): a message with the poster when a title is ready.
+
+Files are saved next to the video as `Movie.he.srt`, or `Movie.he.hi.srt` when translated from a subtitle
+for the hard of hearing with the sound descriptions kept. A title with either one is never translated
+again on its own, and an existing file is never replaced without your OK.
+
+**Updating:** in Portainer, open the stack and press **Pull and redeploy**. If the page still looks the
+same, remove the image `transarr:latest` and deploy again. Back up the config folder: `transarr.db` and
+`.secret_key` belong together.
+
+### Full guide
+
+[docs/USER-GUIDE.md](docs/USER-GUIDE.md) covers everything in detail:
+[what you need](docs/USER-GUIDE.md#1-what-you-need) ·
+[install](docs/USER-GUIDE.md#2-install) ·
+[first setup](docs/USER-GUIDE.md#3-first-setup) ·
+[the library](docs/USER-GUIDE.md#4-the-library) ·
+[a movie or show](docs/USER-GUIDE.md#5-a-movie-or-show) ·
+[translating many titles](docs/USER-GUIDE.md#6-translating-many-titles-at-once) ·
+[the queue](docs/USER-GUIDE.md#7-the-queue) ·
+[checking lines](docs/USER-GUIDE.md#8-checking-lines) ·
+[timing](docs/USER-GUIDE.md#9-timing-against-the-sound) ·
+[right-to-left screens](docs/USER-GUIDE.md#10-right-to-left-screens) ·
+[tasks and the log](docs/USER-GUIDE.md#11-tasks-and-the-log) ·
+[every setting](docs/USER-GUIDE.md#12-settings-section-by-section) ·
+[file names](docs/USER-GUIDE.md#13-file-names) ·
+[costs](docs/USER-GUIDE.md#14-costs-and-what-transarr-never-does) ·
+[updating and backups](docs/USER-GUIDE.md#15-updating-backups-and-moving) ·
+[API and webhooks](docs/USER-GUIDE.md#16-other-apps-api-key-webhooks-health) ·
+[troubleshooting](docs/USER-GUIDE.md#17-troubleshooting)
 
 ## Security
 
@@ -73,5 +123,5 @@ setup detects the mapping by comparing real files.
 
 ## Development
 
-How to use it: [docs/USER-GUIDE.md](docs/USER-GUIDE.md). See [CLAUDE.md](CLAUDE.md) for the architecture and commands, and [docs/DESIGN.md](docs/DESIGN.md)
+See [CLAUDE.md](CLAUDE.md) for the architecture and commands, and [docs/DESIGN.md](docs/DESIGN.md)
 for why it works the way it does.

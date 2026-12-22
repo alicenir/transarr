@@ -255,21 +255,22 @@ export function ReviewPage({ id }: { id: number }) {
         </div>
       )}
       {!lines.length ? (active ? <Loading /> : null) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
+        // while translating, the lines go under the picture; when checking, they sit beside the editor
+        <div className={`grid items-start gap-6 ${active ? "max-w-[60rem]" : "lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]"}`}>
           <div className="flex min-w-0 flex-col gap-5">
             {line && (active
-              ? <Frame requestId={null} at={null}>{line.target && <SubText text={[...lines].reverse().find((l) => l.target)?.target ?? ""} lang={req.target_lang} rtl={rtl} />}</Frame>
+              ? <Frame requestId={null} at={null} className="rounded-card lg:aspect-[2.4]">{line.target && <SubText text={[...lines].reverse().find((l) => l.target)?.target ?? ""} lang={req.target_lang} rtl={rtl} />}</Frame>
               : <Editor key={`${line.id}${line.target}`} line={line} req={req} rtl={rtl} onSaved={onSaved} onNext={next} />)}
             {!active && line && <Strip open={open} lines={lines} cur={line.id} onPick={pick} />}
             {!active && line && settings?.compare_enabled && <Button variant="ghost" className="self-start" onClick={() => setComparing(true)}>Compare services on this scene</Button>}
             {!active && <Button className="lg:hidden" aria-expanded={allLines} onClick={() => setAllLines((v) => !v)}>{allLines ? "Hide the list of lines" : `Show all ${count(lines.length)} lines`}</Button>}
           </div>
-          <section className={`card flex flex-col gap-3 p-3.5! lg:sticky lg:top-24 lg:max-h-[calc(100dvh-120px)] ${active || allLines ? "" : "max-lg:hidden"}`}>
+          <section className={`card flex flex-col gap-3 p-3.5! ${active ? "" : "lg:sticky lg:top-24 lg:max-h-[calc(100dvh-120px)]"} ${active || allLines ? "" : "max-lg:hidden"}`}>
             <div className="flex flex-col gap-2.5">
               {open.length > 0 && <Chips label="Lines" value={only} onChange={setOnly} options={[{ value: "all", label: "All lines" }, { value: "check", label: "To check", count: open.length }]} />}
               <div className="[&>label]:w-full!"><SearchField label="Search the lines" placeholder="Search the lines" value={q} onChange={setQ} /></div>
             </div>
-            <div ref={list} className="max-h-[55vh] min-h-0 overflow-y-auto lg:max-h-none lg:flex-1">
+            <div ref={list} className={`max-h-[55vh] min-h-0 overflow-y-auto ${active ? "" : "lg:max-h-none lg:flex-1"}`}>
               {shown.map((l) => <Row key={l.id} l={l} on={l.id === line?.id && !active} rtl={rtl} lang={req.target_lang} onPick={pick} />)}
               {!shown.length && <p className="p-4 text-mute">No line matches.</p>}
             </div>

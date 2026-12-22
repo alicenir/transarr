@@ -186,6 +186,9 @@ Every translation while it runs, with lines appearing live.
   limit there to go on.
 - **To check:** titles with lines worth a look, and **Mark all as checked**.
 - **Failed:** what went wrong in plain words, with **Continue**.
+- **Clear history:** removes finished, stopped and failed translations from the list. Subtitle files stay
+  where they are, Stats keep their numbers, TransArr still knows which files it wrote, and titles with
+  lines to check are kept. It asks first.
 - If your AI service refuses its key or runs out of credit, translating pauses instead of failing every
   title. Fix the service in Settings, then continue.
 

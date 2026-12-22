@@ -137,6 +137,15 @@ export function QueuePage() {
         toast(r.left ? `${plural(r.left, "line")} without a translation still need a look` : "All lines are marked as checked");
       });
   };
+  const clearable = data.finished.filter((r) => r.status !== "needs_review").length;
+  const clearHistory = async () => {
+    if (await ask({ title: "Clear the history?", body: "Finished, stopped and failed translations leave this list. Subtitle files stay where they are, and Stats keep their numbers. Titles with lines to check are kept.", confirm: "Clear history", danger: true }))
+      await run("clear", async () => {
+        const r = await api.post<{ removed: number }>("/requests/clear", { statuses: ["completed", "cancelled", "failed"] });
+        await reload();
+        toast(r.removed ? `${plural(r.removed, "translation")} cleared from the history` : "There was nothing to clear");
+      });
+  };
   const it = live.item;
   const more = data.waiting_total - data.waiting.length;
   return (
@@ -167,7 +176,10 @@ export function QueuePage() {
             </section>
           )}
           <section className="card">
-            <h2 className="mb-2">{open.length ? "This batch" : active ? "Up next" : "Just finished"}</h2>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+              <h2>{open.length ? "This batch" : active ? "Up next" : "Just finished"}</h2>
+              {clearable > 0 && <Button variant="ghost" icon="trash" busy={busy === "clear"} disabled={!!busy} onClick={clearHistory}>Clear history</Button>}
+            </div>
             <ul className={it ? "" : "lg:grid lg:grid-cols-2 lg:gap-x-10"}>
               {[...data.running, ...(it ? data.finished.filter((r) => r.status === "needs_review" || r.status === "failed").slice(0, 6) : data.finished), ...data.waiting].map((r) => <Row key={r.id} r={r} paused={data.paused} onAct={act} />)}
             </ul>

@@ -1,7 +1,8 @@
 @import "tailwindcss";
 @import "@fontsource-variable/rubik";
 
-/* True black for AMOLED. One accent, white for the main action; status hues never double as accent. */
+/* Three themes share these names. The values here are Black (true black for OLED); Dim, the default, and
+   Dark are set on <html data-theme> below. One accent, white for the main action; status hues never double as accent. */
 @theme {
   --color-ink: #000000;
   --color-s1: #0f0f11;
@@ -9,6 +10,7 @@
   --color-s3: #26262c;
   --color-s4: #3a3a42;
   --color-line: #232328;
+  --color-side: #08080a; /* the side menu, a step off the page */
   /* text: three clear levels, plus the placeholder */
   --color-text: #f7f7f8;
   --color-soft: #cdcdd4;
@@ -42,9 +44,17 @@
   --radius-card: 24px;
 }
 
-html { background: #000; color-scheme: dark; }
-body { background: #000; color: var(--color-text); font-family: var(--font-sans); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-* { scrollbar-width: thin; scrollbar-color: #3a3a42 transparent; }
+/* Dim lifts everything off black, with a touch of blue; Dark sits between Dim and Black. */
+:root[data-theme="dim"] {
+  --color-ink: #16181d; --color-side: #1b1e24; --color-s1: #21252d; --color-s2: #2b303a; --color-s3: #353b47; --color-s4: #4a5060; --color-line: #313744;
+  --color-text: #eef0f4; --color-soft: #c9ced8; --color-mute: #a3a9b6;
+}
+:root[data-theme="dark"] {
+  --color-ink: #0c0d10; --color-side: #111216; --color-s1: #17191e; --color-s2: #22252c; --color-s3: #2c3038; --color-s4: #42464f; --color-line: #26292f;
+}
+html { background: var(--color-ink); color-scheme: dark; }
+body { background: var(--color-ink); color: var(--color-text); font-family: var(--font-sans); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--color-s4) transparent; }
 :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
 button, a, summary, [role="switch"] { cursor: pointer; }
 button:disabled { cursor: not-allowed; }

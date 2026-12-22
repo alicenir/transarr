@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Choices, CommitInput, Icon, Labeled, LinkButton, Problem, useAction } from "../components/ui";
-import { api, useApi, type Movie, type Page, type Show, type Term } from "../lib/api";
+import { api, useApi, type Movie, type Page, type Show, type Term, type Theme } from "../lib/api";
 import { useLangs } from "../lib/langs";
 import { Link } from "../lib/router";
 import { LEVELS } from "../lib/scope";
@@ -45,6 +45,28 @@ export function Languages() {
       <LangList k="target_languages" label="Translate to" hint="Titles that lack a subtitle in these languages are shown as missing." />
       {s.target_languages.length > 1 && <SwitchRow k="first_target_only" label="Only need one of these" hint="Automatic translation stops once a title has the first language in the list." />}
       <LangList k="source_languages" label="Translate from" hint="The first language that a title has a subtitle in is used. Lines in other languages are still translated." />
+    </Card>
+  );
+}
+
+export function Look() {
+  const { s, save } = useSettings();
+  const options: { value: Theme; title: string; text: string; swatch: string }[] = [
+    { value: "dim", title: "Dim", text: "Soft grey with a touch of blue. Easiest on the eyes.", swatch: "#21252d" },
+    { value: "dark", title: "Dark", text: "Darker grey, still lifted off black.", swatch: "#17191e" },
+    { value: "black", title: "Black", text: "True black. Best on OLED screens at night.", swatch: "#000000" },
+  ];
+  return (
+    <Card title="Look" sub="For everyone who opens TransArr.">
+      <div role="group" aria-label="Theme" className="grid gap-2.5 sm:grid-cols-3">
+        {options.map((o) => (
+          <button key={o.value} type="button" aria-pressed={s.ui_theme === o.value} onClick={() => save({ ui_theme: o.value })}
+            className={`press flex flex-col gap-3 rounded-ctl p-4 text-left ${s.ui_theme === o.value ? "bg-white text-black" : "bg-s2 text-soft hover:bg-s3"}`}>
+            <span aria-hidden className="h-14 rounded-chip shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]" style={{ background: o.swatch }} />
+            <span><strong className="block text-lg font-semibold">{o.title}</strong>{o.text}</span>
+          </button>
+        ))}
+      </div>
     </Card>
   );
 }

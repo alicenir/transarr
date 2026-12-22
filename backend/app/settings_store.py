@@ -108,6 +108,8 @@ SPECS: dict[str, Spec] = {
     "notify_batches": Spec(True, "bool"),
     "notify_sample_line": Spec(True, "bool"),
     "public_url": Spec("", "url"),  # how people reach TransArr, for links in messages
+    # --- look
+    "ui_theme": Spec("dim", "choice", ("dim", "dark", "black")),
     # --- internal
     "onboarding_done": Spec(False, "bool"),
 }

@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from "react";
-import { Button, Empty, Icon, LinkButton, Loading, PageHead, Problem, UiProvider } from "./components/ui";
-import { api, useApi, type AuthState } from "./lib/api";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Empty, Icon, LinkButton, Loading, PageHead, Problem, UiProvider, type IconName } from "./components/ui";
+import { api, useApi, type AuthState, type Settings } from "./lib/api";
+import { applyTheme } from "./lib/theme";
 import { LangProvider, TargetProvider, useTarget } from "./lib/langs";
 import { LiveProvider, useLiveStatus } from "./lib/live";
 import { Link, useLocation } from "./lib/router";
@@ -16,54 +17,128 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { TasksPage } from "./pages/Tasks";
 import { TitlePage } from "./pages/Title";
 
+type NavItem = { href: string; label: string; icon: IconName; on: string[]; badge?: number; tone?: string; hint?: string; group: "main" | "system" };
+
 function useNav() {
   const { path } = useLocation();
   const { rtl, rtlName } = useTarget();
   const { active, failures } = useLiveStatus();
-  const items = [
-    { href: "/", label: "Library", on: ["", "movie", "show", "translate"] },
-    { href: "/queue", label: "Queue", on: ["queue", "check"], badge: active || null, tone: "bg-accent text-deep", hint: `${active} in the queue` },
-    { href: "/stats", label: "Stats", on: ["stats"], wide: true }, // phones reach it from Tasks
-    { href: "/tasks", label: "Tasks", on: ["tasks", "log"], badge: failures || null, tone: "bg-bad text-on-bad", hint: `${failures} failed` },
-    ...(rtl ? [{ href: "/screens", label: rtlName, on: ["screens"] }] : []),
-    { href: "/settings", label: "Settings", on: ["settings"] },
+  const items: NavItem[] = [
+    { href: "/", label: "Library", icon: "grid", on: ["", "movie", "show", "translate"], group: "main" },
+    { href: "/queue", label: "Queue", icon: "list", on: ["queue", "check"], badge: active, tone: "bg-accent text-deep", hint: `${active} in the queue`, group: "main" },
+    { href: "/stats", label: "Stats", icon: "chart", on: ["stats"], group: "main" },
+    ...(rtl ? [{ href: "/screens", label: rtlName, icon: "tv", on: ["screens"], group: "main" } as NavItem] : []),
+    { href: "/tasks", label: "Tasks", icon: "clock", on: ["tasks"], group: "system" },
+    { href: "/log", label: "Log", icon: "doc", on: ["log"], badge: failures, tone: "bg-bad text-on-bad", hint: `${failures} failed`, group: "system" },
+    { href: "/settings", label: "Settings", icon: "gear", on: ["settings"], group: "system" },
   ];
   const root = path.split("/")[1] ?? "";
-  return items.map((i) => ({ badge: null, tone: "", hint: "", wide: false, ...i, current: i.on.includes(root), phoneCurrent: i.on.includes(root) || (i.href === "/tasks" && root === "stats") }));
+  return { root, items: items.map((i) => ({ ...i, current: i.on.includes(root) })) };
 }
-const Badge = ({ n, tone, hint }: { n: number; tone: string; hint: string }) => <span aria-label={hint} className={`num rounded-full px-2 text-sm leading-6 font-semibold ${tone}`}>{n > 999 ? "999+" : n}</span>;
+const Badge = ({ n, tone, hint }: { n: number; tone: string; hint: string }) => <span aria-label={hint} className={`num rounded-chip px-2 text-sm leading-6 font-semibold ${tone}`}>{n > 999 ? "999+" : n}</span>;
+
+function SideMenu({ user, onSignOut }: { user: string | null; onSignOut: () => void }) {
+  const { items } = useNav();
+  const { connected } = useLiveStatus();
+  const link = (n: (typeof items)[number]) => (
+    <Link key={n.href} href={n.href} aria-current={n.current ? "page" : undefined} className={`press flex min-h-12 items-center gap-3 rounded-ctl px-3.5 font-medium ${n.current ? "bg-s2 text-text" : "text-soft hover:bg-s1 hover:text-text"}`}>
+      <Icon name={n.icon} /><span className="min-w-0 flex-1 truncate">{n.label}</span>{!!n.badge && <Badge n={n.badge} tone={n.tone ?? ""} hint={n.hint ?? ""} />}
+    </Link>
+  );
+  return (
+    <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col gap-6 overflow-y-auto bg-side px-3.5 py-5 shadow-[inset_-1px_0_0_rgb(255_255_255/0.06)] md:flex">
+      <Link href="/" aria-label="TransArr, your library" className="inline-flex min-h-12 items-center px-2"><Logo /></Link>
+      <nav aria-label="Main" className="flex flex-col gap-0.5">
+        {items.filter((n) => n.group === "main").map(link)}
+        <p className="mt-5 mb-1.5 px-3.5 text-sm font-medium text-mute">System</p>
+        {items.filter((n) => n.group === "system").map(link)}
+      </nav>
+      <div className="mt-auto flex flex-col gap-2 rounded-ctl bg-s1 p-3.5 text-sm">
+        <p className={`flex items-center gap-2 ${connected ? "text-soft" : "text-warn"}`}><span aria-hidden className={`h-2 w-2 rounded-full ${connected ? "bg-ok" : "bg-warn"}`} />{connected ? "Live updates on" : "Reconnecting"}</p>
+        {user && <button type="button" onClick={onSignOut} className="press -mx-1 min-h-11 rounded-chip px-1 text-left text-mute hover:text-text">Sign out {user}</button>}
+      </div>
+    </aside>
+  );
+}
+
+/** Phones: four places in the bar; everything else opens from More. */
+function PhoneMenu({ user, onSignOut }: { user: string | null; onSignOut: () => void }) {
+  const { items } = useNav();
+  const ref = useRef<HTMLDialogElement>(null);
+  const { path } = useLocation();
+  useEffect(() => { ref.current?.close(); }, [path]);
+  const inBar = ["/", "/queue", "/tasks"];
+  const bar = items.filter((n) => inBar.includes(n.href));
+  const rest = items.filter((n) => !inBar.includes(n.href));
+  const moreCurrent = rest.some((n) => n.current);
+  const moreBadge = rest.reduce((a, n) => a + (n.badge ?? 0), 0);
+  const tab = "relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[13px]";
+  return (
+    <>
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 bg-side/95 px-2 pt-1 pb-[max(8px,env(safe-area-inset-bottom))] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl md:hidden">
+        {bar.map((n) => (
+          <Link key={n.href} href={n.href} aria-current={n.current ? "page" : undefined} className={`${tab} ${n.current ? "font-semibold text-text" : "text-mute"}`}>
+            <Icon name={n.icon} size={22} />{n.label}
+            {!!n.badge && <span aria-label={n.hint} className={`absolute top-1.5 left-[calc(50%+8px)] h-2.5 w-2.5 rounded-full ${n.tone}`} />}
+          </Link>
+        ))}
+        <button type="button" aria-haspopup="dialog" aria-current={moreCurrent ? "page" : undefined} onClick={() => ref.current?.showModal()} className={`${tab} ${moreCurrent ? "font-semibold text-text" : "text-mute"}`}>
+          <Icon name="menu" size={22} />More
+          {moreBadge > 0 && <span aria-label={`${moreBadge} need you`} className="absolute top-1.5 left-[calc(50%+8px)] h-2.5 w-2.5 rounded-full bg-bad" />}
+        </button>
+      </nav>
+      <dialog ref={ref} aria-label="More" onClick={(e) => e.target === ref.current && ref.current?.close()}
+        className="mx-0! mt-auto! mb-0! w-full! max-w-none! rounded-b-none! bg-s1! px-4! pt-3! pb-[max(20px,env(safe-area-inset-bottom))]! md:hidden">
+        <div aria-hidden className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-s4" />
+        <div className="grid grid-cols-3 gap-2.5">
+          {rest.map((n) => (
+            <Link key={n.href} href={n.href} aria-current={n.current ? "page" : undefined} className={`press relative flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-ctl text-center ${n.current ? "bg-s3" : "bg-s2"}`}>
+              <Icon name={n.icon} size={22} /><span className="px-1 text-sm">{n.label}</span>
+              {!!n.badge && <span className="absolute top-2 right-2.5"><Badge n={n.badge} tone={n.tone ?? ""} hint={n.hint ?? ""} /></span>}
+            </Link>
+          ))}
+        </div>
+        <p className="mt-5 mb-1 px-1 text-sm font-medium text-mute">Settings</p>
+        {([["services", "AI services"], ["automation", "Automation"], ["notifications", "Notifications"]] as const).map(([id, label]) => (
+          <Link key={id} href={`/settings/${id}`} className="flex min-h-13 items-center justify-between border-t border-line px-1">{label}<Icon name="next" size={18} className="text-mute" /></Link>
+        ))}
+        {user && <button type="button" onClick={onSignOut} className="mt-2 min-h-12 w-full rounded-ctl bg-s2 font-medium">Sign out</button>}
+      </dialog>
+    </>
+  );
+}
+
+/** Puts the chosen theme on the page, and again whenever settings change. */
+function ThemeSync() {
+  const { data, reload } = useApi<Settings>("/settings");
+  useEffect(() => { if (data) applyTheme(data.ui_theme); }, [data]);
+  useEffect(() => {
+    const f = () => void reload();
+    window.addEventListener("transarr:settings", f);
+    return () => window.removeEventListener("transarr:settings", f);
+  }, [reload]);
+  return null;
+}
 
 function Shell({ children, user, onSignOut }: { children: ReactNode; user: string | null; onSignOut: () => void }) {
-  const nav = useNav();
   const { connected } = useLiveStatus();
   return (
     <>
+      <ThemeSync />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-ctl focus:bg-s3 focus:p-3">Skip to content</a>
-      <div className="md:sticky md:top-0 md:z-30 md:bg-ink/80 md:shadow-[inset_0_-1px_0_rgb(255_255_255/0.06)] md:backdrop-blur-xl">
-      <header className="mx-auto flex max-w-[1440px] items-center gap-7 px-4 pt-4 pb-1 sm:px-10 sm:py-4">
-        <Link href="/" aria-label="TransArr, your library" className="inline-flex min-h-12 items-center"><Logo /></Link>
-        <nav aria-label="Main" className="hidden flex-1 gap-1 md:flex">
-          {nav.map((n) => (
-            <Link key={n.href} href={n.href} aria-current={n.current ? "page" : undefined} className={`inline-flex min-h-12 items-center gap-2 rounded-ctl px-[18px] font-medium ${n.current ? "bg-s2 text-white" : "text-mute hover:text-text"}`}>
-              {n.label}{n.badge !== null && <Badge n={n.badge} tone={n.tone} hint={n.hint} />}
-            </Link>
-          ))}
-        </nav>
-        {user && <Button variant="ghost" className="ml-auto" onClick={onSignOut}>Sign out</Button>}
-      </header>
+      <div className="md:flex">
+        <SideMenu user={user} onSignOut={onSignOut} />
+        <div className="min-w-0 flex-1">
+          <header className="flex items-center px-4 pt-4 pb-1 md:hidden">
+            <Link href="/" aria-label="TransArr, your library" className="inline-flex min-h-12 items-center"><Logo /></Link>
+          </header>
+          <main id="main" className="mx-auto flex max-w-[1360px] flex-col gap-6 px-4 pt-3 pb-32 sm:px-8 md:pt-8 md:pb-12 lg:px-10">
+            {!connected && <p role="status" className="flex items-center gap-2 rounded-ctl bg-s1 px-4 py-3 text-warn"><Icon name="warn" size={18} />Live updates are paused. Reconnecting.</p>}
+            {children}
+          </main>
+        </div>
       </div>
-      <main id="main" className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 pt-3 pb-32 sm:px-10 md:pt-6 md:pb-12">
-        {!connected && <p role="status" className="flex items-center gap-2 rounded-ctl bg-s1 px-4 py-3 text-warn"><Icon name="warn" size={18} />Live updates are paused. Reconnecting.</p>}
-        {children}
-      </main>
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col bg-ink/90 px-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl pt-1 pb-[max(8px,env(safe-area-inset-bottom))] md:hidden">
-        {nav.filter((n) => !n.wide).map((n) => (
-          <Link key={n.href} href={n.href} aria-current={n.phoneCurrent ? "page" : undefined} className={`relative flex min-h-13 items-center justify-center text-sm ${n.phoneCurrent ? "font-semibold text-white" : "text-mute"}`}>
-            {n.label}
-            {n.badge !== null && <span aria-label={n.hint} className={`absolute top-2 left-[calc(50%+24px)] h-2.5 w-2.5 rounded-full ${n.tone}`} />}
-          </Link>
-        ))}
-      </nav>
+      <PhoneMenu user={user} onSignOut={onSignOut} />
     </>
   );
 }

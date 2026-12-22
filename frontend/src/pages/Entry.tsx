@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button, Icon, useAction } from "../components/ui";
 import { api, useApi, type AuthState, type Service } from "../lib/api";
 import { navigate } from "../lib/router";
@@ -9,11 +9,12 @@ import { Card, SavePill, SettingsProvider, useSettings } from "../settings/store
 import { CredentialsForm } from "../settings/System";
 
 export function Logo() {
+  const grad = `logo-${useId().replace(/:/g, "")}`;
   return (
     <span className="flex items-center gap-2.5 text-xl font-semibold">
       <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden>
-        <defs><linearGradient id="logo-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--color-accent-soft)" /><stop offset="0.55" stopColor="var(--color-accent)" /><stop offset="1" stopColor="#5b8cff" /></linearGradient></defs>
-        <rect width="34" height="34" rx="10" fill="url(#logo-tile)" />
+        <defs><linearGradient id={grad} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--color-accent-soft)" /><stop offset="0.55" stopColor="var(--color-accent)" /><stop offset="1" stopColor="#5b8cff" /></linearGradient></defs>
+        <rect width="34" height="34" rx="10" fill={`url(#${grad})`} />
         <rect x="7" y="13" width="20" height="4" rx="2" className="fill-deep" />
         <rect x="14" y="20" width="13" height="4" rx="2" className="fill-deep" />
       </svg>

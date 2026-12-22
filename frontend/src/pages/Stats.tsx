@@ -6,7 +6,6 @@ import { useDebounced, useLive } from "../lib/live";
 import { Link, setQuery, useLocation } from "../lib/router";
 import { Chips, Empty, LinkButton, Loading, PageHead, Problem } from "../components/ui";
 import { Poster } from "../components/media";
-import { TasksTabs } from "./Tasks";
 
 const PERIODS = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["365", "Year"], ["0", "All time"]] as const;
 type Period = (typeof PERIODS)[number][0];
@@ -55,7 +54,6 @@ export function StatsPage() {
         sub={total ? <>{count(ours)} written by TransArr, {count(have - ours)} downloaded or made by someone else.{" "}
           {movies.missing + episodes.missing ? `${count(movies.missing + episodes.missing)} still ${movies.missing + episodes.missing === 1 ? "needs" : "need"} ${wanted}.` : ""}</> : "Sync your library to see how much of it has a subtitle."}
       />
-      <div className="mt-6 md:hidden"><TasksTabs here="stats" /></div>
       <div className="mt-7 flex flex-wrap items-center gap-3">
         <Chips<Period> label="Period" value={days} onChange={(v) => setQuery({ days: v === "30" ? null : v })} options={PERIODS.map(([value, label]) => ({ value, label }))} />
       </div>

@@ -1,77 +1,80 @@
-import { Icon, PageHead } from "../components/ui";
+import { useState } from "react";
+import { Icon, PageHead, SearchField, type IconName } from "../components/ui";
 import { useApi, type Service, type Settings } from "../lib/api";
 import { plural } from "../lib/format";
 import { useLangs } from "../lib/langs";
 import { Link } from "../lib/router";
 import { Connections } from "../settings/Connections";
-import { Automation, Languages, Output, Quality } from "../settings/Options";
+import { Automation, Languages, Look, Output, Quality } from "../settings/Options";
 import { Notifications } from "../settings/Notifications";
+import { searchSettings } from "../settings/search";
 import { Services } from "../settings/Services";
 import { SavePill, SettingsProvider, useSettings } from "../settings/store";
 import { Security, System } from "../settings/System";
 
 type Summary = (s: Settings, x: { name: (c: string) => string; services: Service[] | null }) => { text: string; todo?: boolean };
-const SECTIONS: { id: string; title: string; summary: Summary }[] = [
-  { id: "connections", title: "Connections", summary: (s) => {
+const THEMES = { dim: "Dim", dark: "Dark", black: "Black" } as const;
+const SECTIONS: { id: string; title: string; icon: IconName; summary: Summary }[] = [
+  { id: "general", title: "General", icon: "globe", summary: (s, { name }) => ({ text: `${s.source_languages.map(name).join(", ")} to ${s.target_languages.map(name).join(", ")} · ${THEMES[s.ui_theme]}` }) },
+  { id: "connections", title: "Connections", icon: "link", summary: (s) => {
     const on = (["radarr", "sonarr", "bazarr", "plex", "jellyfin"] as const).filter((k) => s[`${k}_url`] && s[`${k}_api_key`].set).map((k) => k[0].toUpperCase() + k.slice(1));
     return on.length ? { text: on.join(", ") } : { text: "Connect Radarr or Sonarr", todo: true };
   } },
-  { id: "services", title: "AI services", summary: (_, { services }) => {
+  { id: "services", title: "AI services", icon: "spark", summary: (_, { services }) => {
     const on = services?.filter((x) => x.enabled) ?? [];
     return !services ? { text: "" } : on.length ? { text: on.map((x) => x.name).join(", then ") } : { text: "Add one to start translating", todo: true };
   } },
-  { id: "languages", title: "Languages", summary: (s, { name }) => ({ text: `${s.source_languages.map(name).join(", ")} to ${s.target_languages.map(name).join(", ")}` }) },
-  { id: "output", title: "Subtitle files", summary: (s) => ({ text: `${s.output_format.toUpperCase()}, up to ${plural(s.max_lines, "line")} of ${s.max_line_chars} characters` }) },
-  { id: "automation", title: "Automation", summary: (s) => ({ text: s.automation_enabled ? `On, up to ${s.max_translations_per_run} per run` : "Off, you start every translation" }) },
-  { id: "notifications", title: "Notifications", summary: (s) => {
+  { id: "output", title: "Subtitle files", icon: "lines", summary: (s) => ({ text: `${s.output_format.toUpperCase()}, up to ${plural(s.max_lines, "line")} of ${s.max_line_chars} characters` }) },
+  { id: "automation", title: "Automation", icon: "bolt", summary: (s) => ({ text: s.automation_enabled ? `On, up to ${s.max_translations_per_run} per run` : "Off, you start every translation" }) },
+  { id: "notifications", title: "Notifications", icon: "bell", summary: (s) => {
     const on = [s.notify_telegram_token.set && s.notify_telegram_chat && "Telegram", s.notify_discord_webhook.set && "Discord"].filter(Boolean);
     return { text: on.length ? on.join(" and ") : "Telegram or Discord, when a title is ready" };
   } },
-  { id: "quality", title: "Quality and glossary", summary: (s) => ({ text: s.proofread_enabled ? "Proofreading on" : "Instructions, names and terms" }) },
-  { id: "security", title: "Security", summary: (s) => ({ text: s.auth_enabled ? "Login required" : "No login" }) },
-  { id: "system", title: "About", summary: () => ({ text: "Version and health" }) },
+  { id: "quality", title: "Quality and glossary", icon: "book", summary: (s) => ({ text: s.proofread_enabled ? "Proofreading on" : "Instructions, names and terms" }) },
+  { id: "security", title: "Sign-in and access", icon: "lock", summary: (s) => ({ text: s.auth_enabled ? "Login required" : "No login" }) },
+  { id: "system", title: "About", icon: "info", summary: () => ({ text: "Version and health" }) },
 ];
+const ALIASES: Record<string, string> = { languages: "general" };
 
 function Overview() {
   const { s } = useSettings();
   const { name } = useLangs();
   const { data: services } = useApi<Service[]>("/services");
   return (
-    <>
-      <PageHead title="Settings" />
-      <ul className="card p-2.5! sm:p-3!">
-        {SECTIONS.map((x) => {
-          const { text, todo } = x.summary(s, { name, services });
-          return (
-            <li key={x.id}>
-              <Link href={`/settings/${x.id}`} className="flex min-h-[72px] items-center gap-4 rounded-ctl px-4 py-2 hover:bg-s2">
-                <span className="min-w-0 flex-1 sm:flex sm:items-center">
-                  <span className="block text-lg font-medium sm:w-64 sm:shrink-0">{x.title}</span>
-                  <span className={`flex min-w-0 items-center gap-1.5 break-words ${todo ? "text-warn" : "text-mute"}`}>{todo && <Icon name="warn" size={16} />}{text}</span>
-                </span>
-                <Icon name="next" size={18} className="text-mute" />
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </>
+    <ul className="card p-2.5! sm:p-3!">
+      {SECTIONS.map((x) => {
+        const { text, todo } = x.summary(s, { name, services });
+        return (
+          <li key={x.id}>
+            <Link href={`/settings/${x.id}`} className="flex min-h-[72px] items-center gap-4 rounded-ctl px-4 py-2 hover:bg-s2">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-ctl bg-s2 text-accent"><Icon name={x.icon} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-lg font-medium">{x.title}</span>
+                <span className={`flex min-w-0 items-center gap-1.5 break-words text-sm ${todo ? "text-warn" : "text-mute"}`}>{todo && <Icon name="warn" size={16} />}{text}</span>
+              </span>
+              <Icon name="next" size={18} className="text-mute" />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
 /** On a wide screen the sections stay in view beside the one that is open. */
-function SideMenu({ current }: { current: string }) {
+function SideMenu({ current }: { current: string | null }) {
   const { s } = useSettings();
   const { name } = useLangs();
   return (
-    <nav aria-label="Settings sections" className="sticky top-28 hidden self-start lg:block">
+    <nav aria-label="Settings sections">
       <ul className="grid gap-0.5">
         {SECTIONS.map((x) => {
           const todo = x.summary(s, { name, services: null }).todo;
           return (
             <li key={x.id}>
               <Link href={`/settings/${x.id}`} aria-current={x.id === current ? "page" : undefined}
-                className={`press flex min-h-12 items-center gap-2 rounded-ctl px-4 font-medium ${x.id === current ? "bg-s2 text-white" : "text-mute hover:bg-s1 hover:text-text"}`}>
+                className={`press flex min-h-12 items-center gap-3 rounded-ctl px-3.5 font-medium ${x.id === current ? "bg-s1 text-text shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]" : "text-soft hover:bg-s1 hover:text-text"}`}>
+                <Icon name={x.icon} className={x.id === current ? "text-accent" : ""} />
                 <span className="min-w-0 flex-1">{x.title}</span>{todo && <Icon name="warn" size={16} className="text-warn" />}
               </Link>
             </li>
@@ -82,29 +85,63 @@ function SideMenu({ current }: { current: string }) {
   );
 }
 
+function Results({ query }: { query: string }) {
+  const hits = searchSettings(query);
+  if (!hits.length) return <div className="card text-mute">Nothing matches “{query.trim()}”. Try another word, like Plex, timing or Telegram.</div>;
+  const bySection = SECTIONS.map((x) => ({ x, rows: hits.filter(([id]) => id === x.id) })).filter((g) => g.rows.length);
+  return (
+    <div className="grid gap-4">
+      {bySection.map(({ x, rows }) => (
+        <section key={x.id} className="card p-2.5! sm:p-3!">
+          <h2 className="flex items-center gap-2 px-3 pt-2 pb-1 text-sm! font-medium text-mute"><Icon name={x.icon} size={16} />{x.title}</h2>
+          <ul>
+            {rows.map(([, label]) => (
+              <li key={label}><Link href={`/settings/${x.id}`} className="flex min-h-12 items-center justify-between gap-3 rounded-ctl px-3 hover:bg-s2">{label}<Icon name="next" size={18} className="text-mute" /></Link></li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export function SettingsPage({ section, onAuthChange }: { section: string | null; onAuthChange: () => void }) {
-  const def = SECTIONS.find((x) => x.id === section);
+  const id = section ? (ALIASES[section] ?? section) : null;
+  const def = SECTIONS.find((x) => x.id === id) ?? null;
+  const [query, setQuery] = useState("");
+  const searching = query.trim().length > 0;
   return (
     <SettingsProvider>
-      {!def ? <Overview /> : (
-        <div className="grid gap-10 lg:grid-cols-[220px_minmax(0,56rem)]">
-        <SideMenu current={def.id} />
+      <div className="grid gap-8 lg:grid-cols-[250px_minmax(0,56rem)]">
+        <div className="hidden flex-col gap-4 self-start lg:sticky lg:top-8 lg:flex">
+          <SearchField value={query} onChange={setQuery} label="Search settings" placeholder="Search settings" wide />
+          <SideMenu current={searching ? null : (def?.id ?? null)} />
+        </div>
         <div className="flex min-w-0 flex-col gap-6">
-          <div className="lg:[&_header_a:first-child]:hidden"><PageHead title={def.title} back={{ href: "/settings", label: "Settings" }}><SavePill /></PageHead></div>
-          <div className="grid gap-5">
-            {section === "connections" && <Connections />}
-            {section === "services" && <Services />}
-            {section === "languages" && <Languages />}
-            {section === "output" && <Output />}
-            {section === "automation" && <Automation />}
-            {section === "notifications" && <Notifications />}
-            {section === "quality" && <Quality />}
-            {section === "security" && <Security onAuthChange={onAuthChange} />}
-            {section === "system" && <System />}
-          </div>
+          {searching || !def ? (
+            <>
+              <PageHead title={searching ? "Search" : "Settings"} sub={searching ? undefined : "Changes save as you make them."}><SavePill /></PageHead>
+              <div className="lg:hidden"><SearchField value={query} onChange={setQuery} label="Search settings" placeholder="Search settings, like Plex or timing" wide /></div>
+              {searching ? <Results query={query} /> : <Overview />}
+            </>
+          ) : (
+            <>
+              <div className="lg:[&_header_a:first-child]:hidden"><PageHead title={def.title} back={{ href: "/settings", label: "Settings" }}><SavePill /></PageHead></div>
+              <div className="grid gap-5">
+                {def.id === "general" && <><Languages /><Look /></>}
+                {def.id === "connections" && <Connections />}
+                {def.id === "services" && <Services />}
+                {def.id === "output" && <Output />}
+                {def.id === "automation" && <Automation />}
+                {def.id === "notifications" && <Notifications />}
+                {def.id === "quality" && <Quality />}
+                {def.id === "security" && <Security onAuthChange={onAuthChange} />}
+                {def.id === "system" && <System />}
+              </div>
+            </>
+          )}
         </div>
-        </div>
-      )}
+      </div>
     </SettingsProvider>
   );
 }

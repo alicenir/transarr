@@ -69,7 +69,9 @@ export interface Settings {
   notify_telegram_token: Secret; notify_telegram_chat: string; notify_discord_webhook: Secret; notify_done: boolean;
   notify_batch_titles: boolean; notify_failed: boolean; notify_problems: boolean; notify_batches: boolean;
   notify_sample_line: boolean; public_url: string;
+  ui_theme: Theme;
 }
+export type Theme = "dim" | "dark" | "black";
 export interface Mapping { id: number; remote_prefix: string; local_prefix: string }
 export interface Detected {
   proposals: { remote_prefix: string; local_prefix: string; matched: number; sources: string[]; identity: boolean }[];

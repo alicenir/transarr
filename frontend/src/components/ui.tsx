@@ -15,6 +15,14 @@ const PATHS = {
   download: "M12 4v11M7 11l5 5 5-5M5 20h14", copy: "M9 9h11v11H9zM5 15H4V4h11v1",
   grid: "M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z", list: "M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1",
   keys: "M3 7h18v11H3zM7 11h.1M11 11h.1M15 11h.1M8 14.5h8",
+  chart: "M5 20V11M12 20V4M19 20v-6", clock: "M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+  doc: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6", menu: "M4 7h16M4 12h16M4 17h16",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
+  link: "M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.5 1.5M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.5-1.5",
+  spark: "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z", bolt: "M13 3 4 14h7l-1 7 9-11h-7z", bell: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  book: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11", lock: "M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4",
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.1", money: "M12 3v18M16.5 6.5H10a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H7",
+  box: "M21 8v13H3V8M1 3h22v5H1zM10 12h4", mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM19 11a7 7 0 0 1-14 0M12 18v3",
 } as const;
 export type IconName = keyof typeof PATHS;
 export function Icon({ name, size = 20, className = "" }: { name: IconName; size?: number; className?: string }) {
@@ -144,9 +152,9 @@ export function Choices<T extends string>({ value, options, onChange, label, cla
     </div>
   );
 }
-export function SearchField({ value, onChange, label, placeholder }: { value: string; onChange: (v: string) => void; label: string; placeholder: string }) {
+export function SearchField({ value, onChange, label, placeholder, wide }: { value: string; onChange: (v: string) => void; label: string; placeholder: string; wide?: boolean }) {
   return (
-    <label className="flex min-h-12 w-full items-center gap-2.5 rounded-ctl bg-s2 px-4 has-focus-visible:outline-3 has-focus-visible:outline-accent sm:w-[340px]">
+    <label className={`flex min-h-12 w-full items-center gap-2.5 rounded-ctl bg-s2 px-4 has-focus-visible:outline-3 has-focus-visible:outline-accent ${wide ? "" : "sm:w-[340px]"}`}>
       <Icon name="search" className="text-mute" />
       <input type="search" aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[#8e8e97]" />
     </label>

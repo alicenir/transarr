@@ -22,6 +22,7 @@ it does, see [DESIGN.md](DESIGN.md).
 15. [Updating, backups and moving](#15-updating-backups-and-moving)
 16. [Other apps: API key, webhooks, health](#16-other-apps-api-key-webhooks-health)
 17. [Troubleshooting](#17-troubleshooting)
+18. [Extras you can switch on](#18-extras-you-can-switch-on)
 
 ---
 
@@ -307,7 +308,11 @@ The numbers are kept even after old history is cleared.
 
 ## 12. Settings, section by section
 
-Settings save as you change them. On a wide screen the sections stay listed on the left.
+Settings save as you change them. On a wide screen the sections stay listed on the left, and the search
+box above them finds any setting by name. The sections are **General** (languages and the look),
+**Connections**, **AI services**, **Subtitle files**, **Automation**, **Notifications**, **Quality and
+glossary**, **Sign-in and access**, and **About and backups**. The extras in section 18 live in these
+sections too.
 
 ### Connections
 
@@ -338,7 +343,7 @@ Move them up or down to change the order.
 - **Requests at once / per minute:** limits for providers with rate limits (0 means no limit).
 - **Prices per million tokens:** filled in for known models; only used for estimates.
 
-### Languages
+### General: languages and look
 
 - **Translate to:** one or more languages. Titles without a subtitle in them are shown as missing.
 - **Only need one of these:** automation stops once a title has the first language in the list.
@@ -407,14 +412,15 @@ The test message uses your latest real translation, so you see exactly what will
 - **Names and terms:** an original and its translation, for all titles, only shows, only movies, or one
   language.
 
-### Security
+### Sign-in and access
 
 - **Login:** ask for a username and password. Recommended if anyone else can reach the address.
 - **API key:** for other apps that talk to TransArr (section 16).
 
-### About
+### About and backups
 
-The version, and whether the database, the media folder and your services are healthy.
+The version, and whether the database, the media folder and your services are healthy. Backups are
+described in section 18.
 
 ## 13. File names
 
@@ -503,3 +509,87 @@ For a group or channel, the bot has to be a member.
 **Something else.** Open the log (Tasks, Log). Every failure there says what happened and what to do.
 The container log (`docker logs transarr`) has the technical detail; set `TRANSARR_LOG_LEVEL=DEBUG` for
 more.
+
+## 18. Extras you can switch on
+
+Each of these has its own switch or setting, and each is off unless it says otherwise. Turning one off
+stops it at once; nothing it already did is undone.
+
+### Monthly budget
+
+*Settings, Automation, Monthly budget.* Adds up what every translation costs this month. You choose the
+budget, when to be warned (80% by default, also by Telegram or Discord) and what stops when it is spent:
+only automatic translations, or everything. The Stats page shows how much is left.
+
+### Backups
+
+*Settings, About and backups.* On by default: one file a week with your settings, AI services, history,
+and names and terms, keeping the last four. **Back up now** makes one at any time, **Download** saves it,
+and **Restore** puts one back (it asks first). Keys stay encrypted with this install's secret key, so keep
+`.secret_key` with the backups.
+
+### A two-language file
+
+*Settings, Subtitle files, Also save a two-language file.* Next to `Movie.he.srt` TransArr also writes
+`Movie.he.dual.srt`, with the original line and the translation on screen together. Useful for
+learning a language, or for watching with someone who doesn't read Hebrew. **Original on top** chooses
+the order.
+
+### Lines in a third language
+
+*Settings, Subtitle files, Also translate lines spoken in a third language.* Some movies come with a
+small "forced" subtitle for the scenes in another language (`Movie.en.forced.srt`). TransArr translates
+it into its own `Movie.he.forced.srt`, so players show those lines even when subtitles are off.
+
+### When a video is replaced
+
+*Settings, Automation, When a video is replaced.* Radarr and Sonarr swap in better copies, and a new copy
+can start a few seconds earlier or later. TransArr can check its subtitle against the sound of the new
+copy and tell you, or also correct the timing on its own.
+
+### When a person's subtitle turns up later
+
+*Settings, Automation, When a person's subtitle turns up later.* Bazarr may find a human-made subtitle
+after TransArr translated the title. TransArr notices it, whether it was saved next to its own file or
+over it, and either asks you on the title's page (keep theirs, ours, or both) or keeps the person's
+subtitle on its own. A file that is set aside is moved to the config folder, never deleted.
+
+### Learn from your edits
+
+*Settings, Quality and glossary, Learned from your edits.* On by default. When you correct the same word
+the same way more than once on the check page, it is offered as a names-and-terms entry, with the likely
+original word picked from the source lines. Nothing changes until you press **Add**.
+
+### Compare services
+
+*Settings, AI services, Compare services.* On by default. On a check page, **Compare** sends one scene
+with the same names and context to two or more of your services, and shows the results side by side
+with the cost, time and checks of each. Nothing is written to your files; the few cents count toward the
+month. **Make it the main service** moves the one you liked to the top.
+
+### Watching next first
+
+*Settings, Automation, Watching next first.* Each automatic run starts with what people are about to
+watch: Plex On Deck, Jellyfin Next Up and Continue Watching, and the next episodes after those, plus
+recent Overseerr or Jellyseerr requests (add Overseerr under Connections). The usual rules still apply:
+the wait for a human subtitle, the cap per run, and files that already exist.
+
+### Half price, slower
+
+*Settings, AI services, Half price, slower.* OpenAI, Anthropic and Gemini translate at half the price
+when the answer may take a while. TransArr sends the whole title as one job and does other work while
+it waits; most titles come back within an hour, some take up to a day. The queue shows "At half price,
+back within a day". Lines that fail the checks are redone right away at the usual price. Choose
+whether this is used for automatic translations and Translate many only, or for everything. It only
+applies when your first service is one of those three.
+
+### Subtitles from the sound
+
+*Settings, AI services, Subtitles from the sound.* For a title with no subtitle at all, TransArr can
+listen to the video, write down what is said, and translate that. It uses your first OpenAI service
+(about 36 cents an hour of video), or any address that answers the same way, such as a Whisper server
+on your NAS (set its price to 0). Choose **When I press the button on a title** to get a **Make
+subtitles from the sound** button on those titles, or also let automation and Translate many use it.
+The written-down text is kept in the config folder, so a second language never pays for it again.
+Machine listening can get names and quiet lines wrong, so these titles are worth a look on the check
+page.

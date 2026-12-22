@@ -37,6 +37,11 @@ Any target language works. Hebrew and other right-to-left languages get special 
   words with a button that fixes it.
 - **Automatic if you want it.** Schedules, webhooks, a waiting period so Bazarr can find a human-made
   subtitle first, and a cap per run. It's off by default.
+- **Extras, each behind its own switch:** a monthly budget, scheduled backups, a two-language file,
+  lines spoken in a third language, a timing check when a video is replaced, noticing a person's
+  subtitle that turns up later, names and terms learned from your corrections, comparing services on
+  one scene, translating what's watched next first (Plex, Jellyfin, Overseerr), half-price batch jobs,
+  and subtitles made from the sound for titles that have none.
 - **Services:** OpenAI, Anthropic, Google Gemini, DeepSeek, Mistral, xAI, and anything
   OpenAI-compatible such as Ollama, LM Studio or OpenRouter.
 
@@ -113,14 +118,15 @@ same, remove the image `transarr:latest` and deploy again. Back up the config fo
 [costs](docs/USER-GUIDE.md#14-costs-and-what-transarr-never-does) ·
 [updating and backups](docs/USER-GUIDE.md#15-updating-backups-and-moving) ·
 [API and webhooks](docs/USER-GUIDE.md#16-other-apps-api-key-webhooks-health) ·
-[troubleshooting](docs/USER-GUIDE.md#17-troubleshooting)
+[troubleshooting](docs/USER-GUIDE.md#17-troubleshooting) ·
+[extras you can switch on](docs/USER-GUIDE.md#18-extras-you-can-switch-on)
 
 ## Security
 
 - API keys are encrypted in the database, never sent back to the browser, and removed from logs.
 - The encryption key is `TRANSARR_SECRET_KEY`, or a generated file at `/config/.secret_key`. Back it
   up together with the database.
-- Login is optional. Turn it on in Settings, Security if others can reach the address, and don't
+- Login is optional. Turn it on in Settings, Sign-in and access if others can reach the address, and don't
   expose the port to the internet without a reverse proxy with HTTPS.
 
 ## Development

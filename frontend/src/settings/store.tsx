@@ -109,9 +109,9 @@ export function SelectRow({ k, label, hint, options }: { k: KeysOf<string>; labe
 
 const PRESETS: [string, string][] = [
   ["*/15 * * * *", "Every 15 minutes"], ["15 * * * *", "Every hour"], ["0 */6 * * *", "Every 6 hours"],
-  ["0 */12 * * *", "Every 12 hours"], ["0 4 * * *", "Every night at 04:00"],
+  ["0 */12 * * *", "Every 12 hours"], ["0 4 * * *", "Every night at 04:00"], ["0 4 * * 0", "Every Sunday at 04:00"],
 ];
-export function ScheduleRow({ k, label }: { k: "automation_schedule"; label: string }) {
+export function ScheduleRow({ k, label }: { k: "automation_schedule" | "backup_schedule"; label: string }) {
   const { s, save } = useSettings();
   const known = PRESETS.some(([v]) => v === s[k]);
   const [custom, setCustom] = useState(!known);

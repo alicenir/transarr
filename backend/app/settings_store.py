@@ -114,6 +114,10 @@ SPECS: dict[str, Spec] = {
     "budget_usd": Spec(10.0, "float", min=0.5, max=100000),
     "budget_warn_pct": Spec(80, "int", min=10, max=100),
     "budget_stops": Spec("automatic", "choice", ("automatic", "everything")),
+    # --- backups
+    "backup_enabled": Spec(True, "bool"),
+    "backup_schedule": Spec("0 4 * * 0", "cron"),
+    "backup_keep": Spec(4, "int", min=1, max=60),
     # --- look
     "ui_theme": Spec("dim", "choice", ("dim", "dark", "black")),
     # --- internal

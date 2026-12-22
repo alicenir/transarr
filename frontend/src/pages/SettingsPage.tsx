@@ -10,7 +10,7 @@ import { Notifications } from "../settings/Notifications";
 import { searchSettings } from "../settings/search";
 import { Services } from "../settings/Services";
 import { SavePill, SettingsProvider, useSettings } from "../settings/store";
-import { Security, System } from "../settings/System";
+import { Backups, Security, System } from "../settings/System";
 
 type Summary = (s: Settings, x: { name: (c: string) => string; services: Service[] | null }) => { text: string; todo?: boolean };
 const THEMES = { dim: "Dim", dark: "Dark", black: "Black" } as const;
@@ -32,7 +32,7 @@ const SECTIONS: { id: string; title: string; icon: IconName; summary: Summary }[
   } },
   { id: "quality", title: "Quality and glossary", icon: "book", summary: (s) => ({ text: s.proofread_enabled ? "Proofreading on" : "Instructions, names and terms" }) },
   { id: "security", title: "Sign-in and access", icon: "lock", summary: (s) => ({ text: s.auth_enabled ? "Login required" : "No login" }) },
-  { id: "system", title: "About", icon: "info", summary: () => ({ text: "Version and health" }) },
+  { id: "system", title: "About and backups", icon: "info", summary: (s) => ({ text: s.backup_enabled ? "Version, health, backups on a schedule" : "Version, health and backups" }) },
 ];
 const ALIASES: Record<string, string> = { languages: "general" };
 
@@ -136,7 +136,7 @@ export function SettingsPage({ section, onAuthChange }: { section: string | null
                 {def.id === "notifications" && <Notifications />}
                 {def.id === "quality" && <Quality />}
                 {def.id === "security" && <Security onAuthChange={onAuthChange} />}
-                {def.id === "system" && <System />}
+                {def.id === "system" && <><System /><Backups /></>}
               </div>
             </>
           )}

@@ -16,6 +16,7 @@ from .api import (
     routes_library,
     routes_log,
     routes_notify,
+    routes_backup,
     routes_queue,
     routes_requests,
     routes_screens,
@@ -26,7 +27,7 @@ from .api import (
     routes_webhooks,
 )
 from .config import get_fernet, get_settings, setup_logging
-from .db import dispose_db, init_db, session_factory
+from .db import dispose_db, get_engine, init_db, session_factory
 from .deps import Services
 from .models import TranslationRequest
 from .services.automation import Automation
@@ -37,6 +38,7 @@ from .services.files import Leftovers
 from .services import journal as journal_mod
 from .services.journal import Problem
 from .services.library import LibraryService, plural
+from .services import backup
 from .services.budget import BudgetWatch
 from .services.notify import Notifier
 from .services.router import AdapterRegistry
@@ -126,6 +128,14 @@ async def build_services(
         return f"{plural(written, 'subtitle')} saved with the current layout{left}"
 
     tasks.register(TaskDef("rewrite", "Save finished subtitles again", rewrite_run))
+
+    async def backup_run() -> str:
+        info = await backup.make(get_engine(), get_settings(), "scheduled")
+        gone = backup.prune(get_settings(), int(store["backup_keep"]))
+        return f"saved {info.name} ({info.size / 1_048_576:.1f} MB)" + (f", removed {plural(gone, 'older one')}" if gone else "")
+
+    tasks.register(TaskDef("backup", "Back up settings and history", backup_run, schedule_key="backup_schedule",
+                           enabled=lambda: bool(store["backup_enabled"]), quiet=True))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
     return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget)
@@ -138,6 +148,8 @@ async def lifespan(app: FastAPI):
     logging.getLogger().addHandler(log_buffer)
     s.config_dir.mkdir(parents=True, exist_ok=True)
     get_fernet()  # create /config/.secret_key on first boot
+    if backup.apply_staged(s):
+        log.info("Started from the restored backup")
     await init_db()
     svc = await build_services()
     async with svc.sessionmaker() as session:
@@ -160,7 +172,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="TransArr", version=__version__, lifespan=lifespan)
     for r in (routes_system, routes_settings, routes_services, routes_library, routes_requests, routes_glossary,
-              routes_queue, routes_story, routes_log, routes_screens, routes_webhooks, routes_notify):
+              routes_queue, routes_story, routes_log, routes_screens, routes_webhooks, routes_notify, routes_backup):
         app.include_router(r.router)
 
     static = get_settings().static_dir

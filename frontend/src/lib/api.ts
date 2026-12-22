@@ -70,7 +70,7 @@ export interface Settings {
   notify_batch_titles: boolean; notify_failed: boolean; notify_problems: boolean; notify_batches: boolean;
   notify_sample_line: boolean; public_url: string;
   ui_theme: Theme;
-  upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
+  human_arrival: "off" | "ask" | "human"; upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
   backup_enabled: boolean; backup_schedule: string; backup_keep: number;
   budget_enabled: boolean; budget_usd: number; budget_warn_pct: number; budget_stops: "automatic" | "everything"; notify_budget: boolean;
 }
@@ -91,7 +91,7 @@ export interface Term {
 }
 export interface LogEntry {
   id: number; time: string; level: string; source: string; title: string; hint: string | null; detail: string | null;
-  failure: boolean; resolved: boolean; action: "retry" | "services" | "connections" | "task" | "rescan" | "check" | null; action_ref: string | null;
+  failure: boolean; resolved: boolean; action: "retry" | "services" | "connections" | "task" | "rescan" | "check" | "title" | null; action_ref: string | null;
 }
 export interface Leftover { key: string; title: string; kind: string; reason: "deleted" | "replaced"; removed_at: string | null; files: string[] }
 export type RtlMode = "strong" | "standard" | "plain" | "flipped";
@@ -170,6 +170,7 @@ export interface Status {
 export interface BackupInfo { name: string; size: number; created: string; kind: "scheduled" | "manual" | "before-restore" | "uploaded" }
 export interface BackupList { backups: BackupInfo[]; can_restart: boolean }
 export interface RestoreResult { keys_ok: boolean; translations: number; restarting: boolean }
+export interface Arrival { id: number; title: string; lang: string; ours: string; theirs: string; overwritten: boolean; found_at: string }
 export interface BudgetView { limit: number; spent: number; pct: number; warn_pct: number; stops: "automatic" | "everything"; near: boolean; over: boolean; month: string }
 export interface AuthState { auth_enabled: boolean; has_users: boolean; user: string | null; onboarding_done: boolean }
 

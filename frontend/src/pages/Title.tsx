@@ -1,3 +1,4 @@
+import { Arrivals } from "../components/Arrivals";
 import { useState } from "react";
 import { Badges, DelayEditor, movieTitle, patchItem, Poster, StatusText, TranslateDialog, wants } from "../components/media";
 import { StoryPanel } from "../components/StoryPanel";
@@ -58,6 +59,7 @@ function MoviePage({ id }: { id: number }) {
         {check && <Link href={`/check/${check.id}`} className="inline-flex min-h-[60px] items-center rounded-ctl bg-s2 px-5 font-semibold text-warn">Check {plural(check.flagged, "line")}</Link>}
         {src && <Button variant="primary" className="min-h-[60px] text-lg" onClick={() => (need && Object.values(m.targets).every((t) => t.state === "missing" || t.state === "have") ? translate({ movies: [id] }) : setDialog({ s: null }))}>{need ? `Translate to ${name}` : "Translate again"}</Button>}
       </Head>
+      <Arrivals movieId={id} />
       <StoryPanel kind="movie" id={id} nonce={nonce} readFrom={src ? { id, label: "Read it now" } : null} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
         <section className="card">
@@ -150,6 +152,7 @@ function ShowPage({ id }: { id: number }) {
         ))}
         {!show.seasons.length && <p className="text-mute">No episodes yet. They show up after the next sync.</p>}
       </section>
+      <Arrivals showId={id} />
       <StoryPanel kind="show" id={id} nonce={nonce} readFrom={reader ? { id: reader.id, label: `Read season ${reader.season_number}, episode ${reader.episode_number}` } : null} />
       <div className="max-w-2xl">
         <Auto include={show.include} delay={show.delay_hours} fallback={settings?.show_delay_hours ?? 6}

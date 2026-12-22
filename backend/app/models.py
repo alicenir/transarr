@@ -303,6 +303,27 @@ class TranslationCache(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class HumanArrival(Base):
+    """A subtitle made by a person turned up for a title TransArr already translated. Ours can always be written
+    again from its lines, so whichever one is kept, nothing is lost."""
+
+    __tablename__ = "human_arrivals"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    movie_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    episode_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    show_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    title: Mapped[str] = mapped_column(String(600))
+    target_lang: Mapped[str] = mapped_column(String(15))
+    our_path: Mapped[str] = mapped_column(String(1000))
+    their_path: Mapped[str] = mapped_column(String(1000))
+    their_sha: Mapped[str] = mapped_column(String(64))
+    overwritten: Mapped[bool] = mapped_column(Boolean, default=False)  # it was saved over our file
+    found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    handled: Mapped[bool] = mapped_column(Boolean, default=False)  # reported or settled by the setting
+    choice: Mapped[str | None] = mapped_column(String(10))  # human|ours|both; None = still open
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # ============================================================================ system
 class WrittenFile(Base):
     """A subtitle file TransArr wrote. Kept apart from the history, so ownership is never forgotten."""

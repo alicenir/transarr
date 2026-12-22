@@ -131,6 +131,13 @@ export function Automation() {
           <NumberRow k="show_delay_hours" label="Hours to wait for episodes" min={0} max={1440} />
         </div>
       </Card>
+      <Card title="When a person's subtitle turns up later" sub="Bazarr may find a human-made subtitle after TransArr translated the title. It can sit next to TransArr's, or be saved over it.">
+        <SelectRow k="human_arrival" label="What to do" hint="TransArr's own can always be saved again from its lines, and someone else's file is never deleted." options={[
+          ["off", "Nothing, leave the files as they are"],
+          ["ask", "Ask me on the title's page"],
+          ["human", "Keep the one made by a person"],
+        ]} />
+      </Card>
       <Card title="When a video is replaced" sub="Radarr and Sonarr swap in better copies. A different copy can start a few seconds earlier or later, so the subtitle may no longer fit.">
         <SelectRow k="upgrade_check" label="Check the subtitle against the new copy" hint="Listens to the sound, up to a minute per title. Uses no AI and costs nothing." options={[
           ["off", "Don't check"],

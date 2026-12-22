@@ -518,3 +518,30 @@ async def list_leftovers(services: Services = Depends(get_services)):
 async def delete_leftovers(body: RemoveLeftovers, services: Services = Depends(get_services)):
     """Delete subtitles TransArr made for titles that are gone. Videos and other subtitles are never touched."""
     return await services.leftovers.remove(body.keys)
+
+
+# ---------------------------------------------------------------- a subtitle made by a person turned up
+class KeepBody(BaseModel):
+    keep: Literal["human", "ours", "both"]
+
+
+@router.get("/arrivals")
+async def arrivals(
+    movie_id: int | None = None, show_id: int | None = None,
+    session: AsyncSession = Depends(get_db), services: Services = Depends(get_services),
+):
+    if not movie_id and not show_id:
+        raise HTTPException(400, "Say which movie or show.")
+    return await services.arrivals.open_for(session, movie_id=movie_id, show_id=show_id)
+
+
+@router.post("/arrivals/{arrival_id}")
+async def decide_arrival(arrival_id: int, body: KeepBody, services: Services = Depends(get_services)):
+    try:
+        r = await services.arrivals.decide(arrival_id, body.keep)
+    except LookupError as e:
+        raise HTTPException(404, "This was already settled.") from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    await services.library.rescan(movie_id=r.movie_id, episode_id=r.episode_id)
+    return {"ok": True, "keep": r.choice}

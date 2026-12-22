@@ -45,6 +45,7 @@ from .services.router import AdapterRegistry
 from .services.tasks import TaskDef, TaskFailed, TaskRunner, cleanup
 from .services.translator import Translator
 from .services.upgrade import UpgradeWatch
+from .services.arrivals import ArrivalWatch
 from .settings_store import SettingsStore
 
 log = logging.getLogger("transarr")
@@ -82,6 +83,9 @@ async def build_services(
     automation = Automation(sm, store, translator)
     upgrades = UpgradeWatch(sm, store, translator)
     library.on_upgrade.append(upgrades.upgraded)
+    arrivals = ArrivalWatch(sm, store, translator)
+    library.on_scanned.append(arrivals.detect)
+    library.after_sync.append(arrivals.handle_new)
     automation.allowed = budget.allows
     tasks = TaskRunner(sm, store)
 
@@ -141,7 +145,7 @@ async def build_services(
                            enabled=lambda: bool(store["backup_enabled"]), quiet=True))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
-    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades)
+    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals)
 
 
 @asynccontextmanager

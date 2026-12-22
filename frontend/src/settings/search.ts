@@ -30,6 +30,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["automation", "Translate automatically", "automatic schedule"],
   ["automation", "Translations per run, at most", "cap limit"],
   ["automation", "Wait for downloaded subtitles first", "delay hours bazarr"],
+  ["automation", "When a person's subtitle turns up later", "human bazarr downloaded replace keep both"],
   ["automation", "When a video is replaced", "upgrade timing sync new copy release"],
   ["automation", "Monthly budget", "money cost spend limit dollars warning"],
   ["automation", "Check for missing subtitles", "schedule cron"],

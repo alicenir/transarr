@@ -114,6 +114,8 @@ SPECS: dict[str, Spec] = {
     "budget_usd": Spec(10.0, "float", min=0.5, max=100000),
     "budget_warn_pct": Spec(80, "int", min=10, max=100),
     "budget_stops": Spec("automatic", "choice", ("automatic", "everything")),
+    # --- a subtitle made by a person turns up after ours: off|ask|human
+    "human_arrival": Spec("off", "choice", ("off", "ask", "human")),
     # --- a better copy of the video arrived: does our subtitle still fit? off|check|fix
     "upgrade_check": Spec("off", "choice", ("off", "check", "fix")),
     # --- he.forced.srt from en.forced.srt: lines spoken in a third language (off by default)

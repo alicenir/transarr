@@ -210,6 +210,8 @@ class LibraryService:
         self.journal = Journal(sessionmaker)
         self._locks = {"movies": asyncio.Lock(), "shows": asyncio.Lock()}
         self.on_upgrade: list = []  # called with (media_type, id) when a video was replaced by another copy
+        self.on_scanned: list = []  # awaited with (session, owner) after each title's subtitles were scanned
+        self.after_sync: list = []  # awaited after a sync or rescan was saved
 
     # ------------------------------------------------------------------ clients
     def radarr(self) -> RadarrClient | None:
@@ -314,10 +316,13 @@ class LibraryService:
                 for m, res in zip(touched, results):
                     apply_scan(m, res, session)
                     await files.check_owner(session, m)
+                    for hook in self.on_scanned:
+                        await hook(session, m)
                 summary.missing_files = sum(1 for m in touched if m.file_missing)
                 summary.total = len(touched) if only_radarr_id else len(seen)
                 await session.commit()
         self._upgraded("movie", upgraded)
+        await self._after_sync()
         bus.publish("library.changed", {"kind": "movies"})
         return summary
 
@@ -432,12 +437,22 @@ class LibraryService:
                 for ep, res in zip(touched_eps, results):
                     apply_scan(ep, res, session)
                     await files.check_owner(session, ep)
+                    for hook in self.on_scanned:
+                        await hook(session, ep)
                 summary.missing_files = sum(1 for e in touched_eps if e.file_missing)
                 summary.total = len(seen_series)
                 await session.commit()
         self._upgraded("episode", upgraded)
+        await self._after_sync()
         bus.publish("library.changed", {"kind": "shows"})
         return summary
+
+    async def _after_sync(self) -> None:
+        for hook in self.after_sync:
+            try:
+                await hook()
+            except Exception:  # noqa: BLE001 - a follow-up never breaks the sync
+                log.exception("after-sync step failed")
 
     def _upgraded(self, media_type: str, ids: list[int]) -> None:
         for i in ids:
@@ -455,7 +470,10 @@ class LibraryService:
             (res,) = await self._scan_many(session, [owner], force=force)
             apply_scan(owner, res, session)
             await files.check_owner(session, owner)
+            for hook in self.on_scanned:
+                await hook(session, owner)
             await session.commit()
+        await self._after_sync()
         bus.publish("library.changed", {"kind": "movies" if movie_id else "shows"})
 
     # ------------------------------------------------------------------ post-write notifications

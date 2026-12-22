@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from .config import get_settings
 from .services import auth
+from .services.arrivals import ArrivalWatch
 from .services.automation import Automation
 from .services.budget import BudgetWatch
 from .services.bulk import Bulk
@@ -39,6 +40,7 @@ class Services:
     notifier: Notifier | None = None
     budget: BudgetWatch | None = None
     upgrades: UpgradeWatch | None = None
+    arrivals: ArrivalWatch | None = None
 
 
 def get_services(request: Request) -> Services:

@@ -13,6 +13,7 @@ export interface LiveEvents {
   "queue.changed": { paused: boolean };
   "sync.progress": { kind: "movies" | "shows"; done: number; total: number };
   "leftovers.changed": object;
+  "arrivals.changed": object;
   "log.entry": LogEntry & { open_failures: number };
   "log.resolved": { open_failures: number };
   /** Sent locally after a dropped connection comes back: anything may have changed meanwhile. */

@@ -368,6 +368,22 @@ class StatDaily(Base):
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
 
 
+class StatTally(Base):
+    """Finished translations per day, model and how they started. Kept when old history is cleared."""
+
+    __tablename__ = "stats_tally"
+    date: Mapped[str] = mapped_column(String(10), primary_key=True)  # YYYY-MM-DD local
+    model: Mapped[str] = mapped_column(String(200), primary_key=True, default="")
+    trigger: Mapped[str] = mapped_column(String(15), primary_key=True, default="manual")
+    files: Mapped[int] = mapped_column(Integer, default=0)
+    lines: Mapped[int] = mapped_column(Integer, default=0)
+    flagged: Mapped[int] = mapped_column(Integer, default=0)  # lines left to check when it finished
+    reused: Mapped[int] = mapped_column(Integer, default=0)  # lines that came from the cache, free
+    timed: Mapped[int] = mapped_column(Integer, default=0)  # titles whose timing was corrected
+    seconds: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)

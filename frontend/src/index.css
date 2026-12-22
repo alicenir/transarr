@@ -15,6 +15,9 @@
   --color-mute: #9c9ca5;
   --color-accent: #7aa9ff;
   --color-accent-soft: #b2cdff;
+  /* chart marks: the accent and an aqua stepped for black (checked for colour blindness) */
+  --color-viz-1: #5b8ff5;
+  --color-viz-2: #16a886;
   --color-deep: #04122e;
   --color-ok: #7fe0a8;
   --color-warn: #ffbe6b;

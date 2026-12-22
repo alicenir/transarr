@@ -33,7 +33,7 @@ from ..config import decrypt_secret, get_settings, redact
 from ..connectors import probe as probe_mod
 from ..models import Batch, Episode, Movie, Service, StatDaily, TranslationCache, TranslationLine, TranslationRequest
 from ..settings_store import SettingsStore
-from . import files, story, sync
+from . import files, stats, story, sync
 from . import parser as P
 from .credit import credit_text, free_slot
 from .events import bus
@@ -1115,6 +1115,7 @@ class Translator:
         req.completed_at = utcnow()
         req.progress = 100
         await self._add_stats(session, len(good), sum(len(ln.source) for ln in good), usage.cost_usd)
+        await stats.tally(session, req, len(good), to_check, sum(1 for ln in good if ln.cache_hit), usage.cost_usd)
         await session.commit()
         self._publish(req)
         await self.journal.resolve(f"request:{req.id}", "services")

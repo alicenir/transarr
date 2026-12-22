@@ -31,6 +31,8 @@ Any target language works. Hebrew and other right-to-left languages get special 
   need you, and one summary per bulk translation.
 - **Credit line, if you want it.** "Translated by TransArr with Claude Haiku 5.5" at the start of each movie
   and episode, in the subtitle's language.
+- **Stats.** How much of your library has your language, who made each subtitle, what each model
+  translated and cost, lines that needed a look, and activity per day, week or month.
 - **Tasks and log.** Sync movies and shows, clean up after deleted titles, and see what failed in plain
   words with a button that fixes it.
 - **Automatic if you want it.** Schedules, webhooks, a waiting period so Bazarr can find a human-made

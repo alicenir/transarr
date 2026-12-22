@@ -144,6 +144,17 @@ Keys and passwords are removed before anything is written.
 - The check page has keys on a computer (J K lines, N P lines to check, A approve, E edit, / search). On
   a phone a strip at the bottom steps through the lines to check; the full list folds away.
 
+## Stats
+
+The Stats page answers two questions: how much of the library has a subtitle in your language now, and
+what translating took over a period (7, 30 or 90 days, a year, all time). Coverage splits each title into
+written by TransArr, downloaded, still needed and nothing to translate from. Finished translations are
+cleared after `history_days`, so daily totals (`StatDaily`) and a tally per day, model and how it was
+started (`StatTally`) are kept for good; the tally is filled once from the history that exists when it
+first appears. The chart is drawn in plain SVG with the accent and an aqua stepped for black that were
+checked for colour blindness; every value is also in its table view. On phones the bottom bar has no
+room for a sixth item, so Stats sits beside Tasks and Log there.
+
 ## Limits
 
 - AI services only. DeepL and Google Translate can't take story context.

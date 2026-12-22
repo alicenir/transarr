@@ -8,6 +8,7 @@ import { BulkPage } from "./pages/Bulk";
 import { Login, Logo, Onboarding } from "./pages/Entry";
 import { LibraryPage } from "./pages/Library";
 import { LogPage } from "./pages/Log";
+import { StatsPage } from "./pages/Stats";
 import { QueuePage } from "./pages/Queue";
 import { ReviewPage } from "./pages/Review";
 import { ScreensPage } from "./pages/Screens";
@@ -22,12 +23,13 @@ function useNav() {
   const items = [
     { href: "/", label: "Library", on: ["", "movie", "show", "translate"] },
     { href: "/queue", label: "Queue", on: ["queue", "check"], badge: active || null, tone: "bg-accent text-deep", hint: `${active} in the queue` },
+    { href: "/stats", label: "Stats", on: ["stats"], wide: true }, // phones reach it from Tasks
     { href: "/tasks", label: "Tasks", on: ["tasks", "log"], badge: failures || null, tone: "bg-bad text-on-bad", hint: `${failures} failed` },
     ...(rtl ? [{ href: "/screens", label: rtlName, on: ["screens"] }] : []),
     { href: "/settings", label: "Settings", on: ["settings"] },
   ];
   const root = path.split("/")[1] ?? "";
-  return items.map((i) => ({ badge: null, tone: "", hint: "", ...i, current: i.on.includes(root) }));
+  return items.map((i) => ({ badge: null, tone: "", hint: "", wide: false, ...i, current: i.on.includes(root), phoneCurrent: i.on.includes(root) || (i.href === "/tasks" && root === "stats") }));
 }
 const Badge = ({ n, tone, hint }: { n: number; tone: string; hint: string }) => <span aria-label={hint} className={`num rounded-full px-2 text-sm leading-6 font-semibold ${tone}`}>{n > 999 ? "999+" : n}</span>;
 
@@ -55,8 +57,8 @@ function Shell({ children, user, onSignOut }: { children: ReactNode; user: strin
         {children}
       </main>
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col bg-ink/90 px-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl pt-1 pb-[max(8px,env(safe-area-inset-bottom))] md:hidden">
-        {nav.map((n) => (
-          <Link key={n.href} href={n.href} aria-current={n.current ? "page" : undefined} className={`relative flex min-h-13 items-center justify-center text-sm ${n.current ? "font-semibold text-white" : "text-mute"}`}>
+        {nav.filter((n) => !n.wide).map((n) => (
+          <Link key={n.href} href={n.href} aria-current={n.phoneCurrent ? "page" : undefined} className={`relative flex min-h-13 items-center justify-center text-sm ${n.phoneCurrent ? "font-semibold text-white" : "text-mute"}`}>
             {n.label}
             {n.badge !== null && <span aria-label={n.hint} className={`absolute top-2 left-[calc(50%+24px)] h-2.5 w-2.5 rounded-full ${n.tone}`} />}
           </Link>
@@ -76,6 +78,7 @@ function Routes({ onAuthChange }: { onAuthChange: () => void }) {
   if (root === "queue") return <QueuePage />;
   if (root === "check" && id) return <ReviewPage key={id} id={id} />;
   if (root === "tasks") return <TasksPage />;
+  if (root === "stats") return <StatsPage />;
   if (root === "log") return <LogPage />;
   if (root === "screens") return <ScreensPage />;
   if (root === "settings") return <SettingsPage key={sub} section={sub} onAuthChange={onAuthChange} />;

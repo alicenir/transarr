@@ -16,6 +16,7 @@ from ..config import get_settings
 from ..deps import Authed, Services, get_db, get_services, ws_authorised
 from ..models import Episode, Movie, Service, Show, StatDaily, TranslationRequest
 from ..services import auth
+from ..services import stats as stats_mod
 from ..services.events import bus
 from ..services.journal import Journal
 from ..services.translator import ACTIVE, active_count
@@ -150,6 +151,12 @@ async def stats(days: int = 30, session: AsyncSession = Depends(get_db), service
         "library": counts,
         "recent": [request_summary(r) for r in recent],
     }
+
+
+@router.get("/dashboard", dependencies=[Authed])
+async def dashboard(days: int = 30, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    """The Stats page: library coverage now, and translation activity over the last ``days`` (0 = all time)."""
+    return await stats_mod.dashboard(session, services.store, days)
 
 
 @router.get("/languages")

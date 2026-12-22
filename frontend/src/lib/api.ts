@@ -142,6 +142,21 @@ export interface Stats {
   library: { movies: number; shows: number; episodes: number; movies_missing: number; episodes_missing: number; files_not_found: number };
   recent: Req[];
 }
+export interface Coverage { total: number; ours: number; theirs: number; missing: number; cant: number }
+export interface Dashboard {
+  days: number; start: string; unit: "day" | "week" | "month"; target_languages: string[];
+  coverage: { movies: Coverage; episodes: Coverage };
+  totals: { titles: number; lines: number; characters: number; cost_usd: number };
+  previous: { titles: number; lines: number; characters: number; cost_usd: number } | null;
+  series: { date: string; titles: number; lines: number; cost_usd: number }[];
+  models: { model: string; titles: number; lines: number; flagged: number; seconds: number; cost_usd: number }[];
+  triggers: Record<string, number>;
+  quality: { titles: number; lines: number; flagged: number; reused: number; timed: number; seconds: number; edited: number };
+  to_check: { titles: number; lines: number };
+  languages: { lang: string; files: number; ours: number }[];
+  recent: { id: number; title: string; kind: string; status: ReqStatus; lines: number; flagged: number; cost_usd: number; model: string | null;
+    completed_at: string | null; poster_url: string | null; show_id: number | null; movie_id: number | null }[];
+}
 export interface Status {
   version: string; ffprobe: boolean; media_dir: string; media_dir_exists: boolean; radarr: boolean; sonarr: boolean; bazarr: boolean;
   services: number; active: number; paused: boolean; open_failures: number; target_languages: string[];

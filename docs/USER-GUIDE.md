@@ -286,6 +286,25 @@ unchanged, inside your library, whose video is gone, are ever deleted. If many t
 does it (for example *Open AI services*). The same problem repeating updates one entry instead of
 adding many. Entries are kept for 30 days. Keys and passwords are never written to the log.
 
+### Stats
+
+**Stats** (on a phone: Tasks, then **Stats**) shows how your library and your translations are doing.
+Pick a period at the top: 7, 30 or 90 days, a year, or all time.
+
+- **Your library now:** the share of movies and episodes that have your language, split into written by
+  TransArr, downloaded, still needed, and nothing to translate from.
+- **Titles, lines, spent and cost per title** for the period, next to the period before it.
+- **Translated per day** (per week for a year, per month for all time): titles, lines or cost. Hover a
+  bar for its numbers, or press **Table** for every value.
+- **Models:** titles, lines and cost per model, the share of lines that needed a look, and the time per
+  title.
+- **How it went:** lines waiting to be checked, lines you edited, lines reused free from the cache, and
+  titles whose timing was corrected.
+- **Who started them:** you, a bulk translation, automatic translation or a new download.
+- **Subtitles in your library** by language, and the titles translated most recently.
+
+The numbers are kept even after old history is cleared.
+
 ## 12. Settings, section by section
 
 Settings save as you change them. On a wide screen the sections stay listed on the left.

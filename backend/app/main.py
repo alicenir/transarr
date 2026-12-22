@@ -30,6 +30,7 @@ from .db import dispose_db, init_db, session_factory
 from .deps import Services
 from .models import TranslationRequest
 from .services.automation import Automation
+from .services import stats as stats_mod
 from .services.bulk import Bulk
 from .services.events import log_buffer
 from .services.files import Leftovers
@@ -127,6 +128,8 @@ async def lifespan(app: FastAPI):
     get_fernet()  # create /config/.secret_key on first boot
     await init_db()
     svc = await build_services()
+    async with svc.sessionmaker() as session:
+        await stats_mod.backfill(session)
     app.state.services = svc
     recovered = await svc.translator.recover()
     svc.translator.start()

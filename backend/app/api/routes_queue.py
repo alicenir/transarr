@@ -10,7 +10,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import Authed, Services, get_db, get_services
-from ..models import Batch, Episode, Movie, Show, TranslationRequest
+from ..models import Batch, TranslationRequest
+from ..services.stats import _posters
 from ..services.bulk import TYPICAL_LINES, Scope
 from ..services.events import bus
 from ..services.translator import ACTIVE, request_summary
@@ -71,22 +72,7 @@ async def _batch_view(session: AsyncSession, b: Batch, services: Services) -> di
     }
 
 
-async def _posters(session: AsyncSession, reqs: list[TranslationRequest]) -> dict[int, dict]:
-    movies = {r.movie_id for r in reqs if r.movie_id}
-    episodes = {r.episode_id for r in reqs if r.episode_id}
-    mp = dict((await session.execute(select(Movie.id, Movie.poster_url).where(Movie.id.in_(movies)))).all())
-    ep = {
-        eid: (sid, url) for eid, sid, url in await session.execute(
-            select(Episode.id, Show.id, Show.poster_url).join(Show, Show.id == Episode.show_id).where(Episode.id.in_(episodes))
-        )
-    }
-    return {
-        r.id: {
-            "poster_url": mp.get(r.movie_id) if r.movie_id else ep.get(r.episode_id, (None, None))[1],
-            "show_id": ep.get(r.episode_id, (None, None))[0] if r.episode_id else None,
-        }
-        for r in reqs
-    }
+
 
 
 def _guess(r: TranslationRequest) -> int:

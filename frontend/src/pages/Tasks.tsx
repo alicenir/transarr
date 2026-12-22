@@ -9,10 +9,16 @@ import { Link } from "../lib/router";
 type Kind = "movies" | "shows";
 const RUNS: [string, string][] = [["15 * * * *", "every hour"], ["0 */6 * * *", "every 6 hours"], ["0 4 * * *", "once a day"], ["", "only when I ask"]];
 
-export function TasksTabs({ here }: { here: "tasks" | "log" }) {
+/** Tasks and Log; on phones also Stats, which has no room in the bottom bar. */
+export function TasksTabs({ here }: { here: "tasks" | "log" | "stats" }) {
   const { failures } = useLiveStatus();
   const tab = (id: "tasks" | "log", label: string) => <Link href={`/${id}`} aria-current={here === id ? "page" : undefined} className={btnClass(here === id ? "primary" : "soft")}>{label}{id === "log" && failures > 0 && <span className={here === "log" ? "" : "text-bad"}>{count(failures)} failed</span>}</Link>;
-  return <nav aria-label="Tasks and log" className="flex gap-2">{tab("tasks", "Tasks")}{tab("log", "Log")}</nav>;
+  return (
+    <nav aria-label="Tasks and log" className="flex gap-2">
+      {tab("tasks", "Tasks")}{tab("log", "Log")}
+      <Link href="/stats" aria-current={here === "stats" ? "page" : undefined} className={`md:hidden ${btnClass(here === "stats" ? "primary" : "soft")}`}>Stats</Link>
+    </nav>
+  );
 }
 
 function LibraryCard({ kind, task, total, step, schedule, held, onSchedule, onDone }: { kind: Kind; task: Task; total: string; step?: [number, number]; schedule: string; held: string[]; onSchedule: (v: string) => void; onDone: () => Promise<unknown> }) {

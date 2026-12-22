@@ -254,6 +254,16 @@ class Notifier:
         if self.store["notify_batches"]:
             self.later(lambda: self.batch_message(batch_id))
 
+    def budget_near(self, b) -> None:  # noqa: ANN001 - a budget.Budget
+        if self.store["notify_budget"]:
+            self.later(lambda: self.budget_message(b))
+
+    async def budget_message(self, b) -> Message:  # noqa: ANN001
+        stops = "the queue pauses" if b.stops == "everything" else "automatic translation waits for next month"
+        return Message("💰", "Monthly budget", f"{round(b.pct)}% of your ${b.limit:,.2f} budget is spent. At 100%, {stops}.",
+                       [("Spent", f"${b.spent:,.2f}"), ("Budget", f"${b.limit:,.2f}")], None, "",
+                       self._link("/settings/automation"), "Open the budget", None, AMBER)
+
     def problem(self, p: Problem, source: str) -> None:
         if source == "notifications":
             return

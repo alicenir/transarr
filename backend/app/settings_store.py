@@ -107,7 +107,13 @@ SPECS: dict[str, Spec] = {
     "notify_problems": Spec(True, "bool"),
     "notify_batches": Spec(True, "bool"),
     "notify_sample_line": Spec(True, "bool"),
+    "notify_budget": Spec(True, "bool"),
     "public_url": Spec("", "url"),  # how people reach TransArr, for links in messages
+    # --- budget (off by default)
+    "budget_enabled": Spec(False, "bool"),
+    "budget_usd": Spec(10.0, "float", min=0.5, max=100000),
+    "budget_warn_pct": Spec(80, "int", min=10, max=100),
+    "budget_stops": Spec("automatic", "choice", ("automatic", "everything")),
     # --- look
     "ui_theme": Spec("dim", "choice", ("dim", "dark", "black")),
     # --- internal

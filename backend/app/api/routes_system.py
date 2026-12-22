@@ -101,6 +101,7 @@ async def status(session: AsyncSession = Depends(get_db), services: Services = D
         "open_failures": await Journal.open_failures(session),
         "target_languages": services.store["target_languages"],
         "onboarding_done": services.store["onboarding_done"],
+        "budget": (await services.budget.current(session)).view() if services.budget and services.store["budget_enabled"] else None,
     }
 
 

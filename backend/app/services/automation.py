@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -80,6 +81,11 @@ class Automation:
         self.sessionmaker = sessionmaker
         self.store = store
         self.translator = translator
+        # the monthly budget: whether a translation started this way may begin now (set by main)
+        self.allowed: Callable[[str], Awaitable[bool]] | None = None
+
+    async def _allowed(self, trigger: str) -> bool:
+        return self.allowed is None or await self.allowed(trigger)
 
     # ------------------------------------------------------------------ rules
     async def _blocked_outputs(self, session: AsyncSession) -> set[str]:
@@ -206,6 +212,8 @@ class Automation:
             )
             for spec in d.specs:
                 spec.context_level = context_level
+            if d.specs and not await self._allowed(trigger):
+                return Decision(reason="monthly budget reached")
             await self._queue(session, d.specs, trigger)
             return d
 
@@ -237,6 +245,8 @@ class Automation:
             )
             for spec in d.specs:
                 spec.context_level = context_level
+            if d.specs and not await self._allowed(trigger):
+                return Decision(reason="monthly budget reached")
             await self._queue(session, d.specs, trigger)
             return d
 
@@ -244,6 +254,9 @@ class Automation:
     async def run(self, budget: int | None = None) -> RunSummary:
         budget = budget or int(self.store["max_translations_per_run"])
         summary = RunSummary()
+        if not await self._allowed("automation"):
+            summary.skip("monthly budget reached")
+            return summary
         async with self.sessionmaker() as session:
             state = await session.get(TaskState, "automation") or TaskState(name="automation")
             session.add(state)

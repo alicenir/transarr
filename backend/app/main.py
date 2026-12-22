@@ -37,6 +37,7 @@ from .services.files import Leftovers
 from .services import journal as journal_mod
 from .services.journal import Problem
 from .services.library import LibraryService, plural
+from .services.budget import BudgetWatch
 from .services.notify import Notifier
 from .services.router import AdapterRegistry
 from .services.tasks import TaskDef, TaskFailed, TaskRunner, cleanup
@@ -64,10 +65,19 @@ async def build_services(
     async def announce(req: TranslationRequest) -> None:
         notifier.translated(req)
 
-    translator = Translator(sm, store, registry, post_write=[after_write, announce])
+    budget = BudgetWatch(sm, store)
+
+    async def spend_check(req: TranslationRequest) -> None:
+        await budget.after_spend(req)
+
+    translator = Translator(sm, store, registry, post_write=[after_write, announce, spend_check])
+    budget.pause, budget.resume = translator.pause, translator.resume
+    budget.is_paused = lambda: translator.paused
+    budget.warn = notifier.budget_near
     translator.after_batch.append(notifier.batch_ended)
     journal_mod.on_failure(notifier.problem)
     automation = Automation(sm, store, translator)
+    automation.allowed = budget.allows
     tasks = TaskRunner(sm, store)
 
     leftovers = Leftovers(sm)
@@ -97,7 +107,9 @@ async def build_services(
         return (await automation.run()).message()
 
     async def cleanup_run() -> str:
-        return await cleanup(sm)
+        resumed = await budget.new_month()
+        done = await cleanup(sm)
+        return f"{done}; {resumed}" if resumed else done
 
     tasks.register(TaskDef("movies_sync", "Sync movies", lambda: sync("movies"), schedule_key="movies_schedule",
                            enabled=store.radarr_configured, at_first_start=True))
@@ -116,7 +128,7 @@ async def build_services(
     tasks.register(TaskDef("rewrite", "Save finished subtitles again", rewrite_run))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
-    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier)
+    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget)
 
 
 @asynccontextmanager

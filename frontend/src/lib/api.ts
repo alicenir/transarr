@@ -70,6 +70,7 @@ export interface Settings {
   notify_batch_titles: boolean; notify_failed: boolean; notify_problems: boolean; notify_batches: boolean;
   notify_sample_line: boolean; public_url: string;
   ui_theme: Theme;
+  budget_enabled: boolean; budget_usd: number; budget_warn_pct: number; budget_stops: "automatic" | "everything"; notify_budget: boolean;
 }
 export type Theme = "dim" | "dark" | "black";
 export interface Mapping { id: number; remote_prefix: string; local_prefix: string }
@@ -162,7 +163,9 @@ export interface Dashboard {
 export interface Status {
   version: string; ffprobe: boolean; media_dir: string; media_dir_exists: boolean; radarr: boolean; sonarr: boolean; bazarr: boolean;
   services: number; active: number; paused: boolean; open_failures: number; target_languages: string[];
+  budget: BudgetView | null;
 }
+export interface BudgetView { limit: number; spent: number; pct: number; warn_pct: number; stops: "automatic" | "everything"; near: boolean; over: boolean; month: string }
 export interface AuthState { auth_enabled: boolean; has_users: boolean; user: string | null; onboarding_done: boolean }
 
 // ---------------------------------------------------------------- fetch

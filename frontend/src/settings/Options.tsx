@@ -126,6 +126,20 @@ export function Automation() {
           <NumberRow k="show_delay_hours" label="Hours to wait for episodes" min={0} max={1440} />
         </div>
       </Card>
+      <Card title="Monthly budget" sub="What every translation costs this month, counted together. Off: no limit.">
+        <SwitchRow k="budget_enabled" label="Keep to a monthly budget" />
+        {s.budget_enabled && <>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <NumberRow k="budget_usd" label="Budget per month, in dollars" min={0.5} max={100000} step={0.5} />
+            <NumberRow k="budget_warn_pct" label="Warn me at, in percent" min={10} max={100} />
+          </div>
+          <SelectRow k="budget_stops" label="When the budget is spent" options={[
+            ["automatic", "Stop automatic translation, keep mine"],
+            ["everything", "Pause the queue until next month"],
+          ]} />
+          <SwitchRow k="notify_budget" label="Send the warning to Telegram or Discord" hint="Only if you set them up under Notifications." />
+        </>}
+      </Card>
       <p className="flex flex-wrap items-center gap-x-2 px-1 text-mute"><Icon name="refresh" size={18} />Library sync has its own place under <Link href="/tasks" className="inline-flex min-h-11 items-center text-text underline">Tasks</Link></p>
     </>
   );

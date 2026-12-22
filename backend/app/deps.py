@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from .config import get_settings
 from .services import auth
 from .services.automation import Automation
+from .services.budget import BudgetWatch
 from .services.bulk import Bulk
 from .services.files import Leftovers
 from .services.library import LibraryService
@@ -35,6 +36,7 @@ class Services:
     leftovers: Leftovers
     http: httpx.AsyncClient | None = None
     notifier: Notifier | None = None
+    budget: BudgetWatch | None = None
 
 
 def get_services(request: Request) -> Services:

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Empty, Icon, LinkButton, Loading, PageHead, Problem, UiProvider, type IconName } from "./components/ui";
-import { api, useApi, type AuthState, type Settings } from "./lib/api";
+import { Bar, Empty, Icon, LinkButton, Loading, PageHead, Problem, UiProvider, type IconName } from "./components/ui";
+import { api, useApi, type AuthState, type Settings, type Status } from "./lib/api";
 import { applyTheme } from "./lib/theme";
 import { LangProvider, TargetProvider, useTarget } from "./lib/langs";
 import { LiveProvider, useLiveStatus } from "./lib/live";
@@ -37,6 +37,28 @@ function useNav() {
 }
 const Badge = ({ n, tone, hint }: { n: number; tone: string; hint: string }) => <span aria-label={hint} className={`num rounded-chip px-2 text-sm leading-6 font-semibold ${tone}`}>{n > 999 ? "999+" : n}</span>;
 
+/** This month's spending against the budget; shown only when a budget is set. */
+function BudgetMeter() {
+  const { active } = useLiveStatus();
+  const { data, reload } = useApi<Status>("/status");
+  useEffect(() => { void reload(); }, [active, reload]);
+  useEffect(() => {
+    const f = () => void reload();
+    window.addEventListener("transarr:settings", f);
+    return () => window.removeEventListener("transarr:settings", f);
+  }, [reload]);
+  const b = data?.budget;
+  if (!b) return null;
+  const tone = b.over ? "bg-bad" : b.near ? "bg-warn" : "bg-accent";
+  return (
+    <Link href="/settings/automation" className="press flex flex-col gap-2 rounded-ctl bg-s1 p-3.5 text-sm hover:bg-s2">
+      <span className="flex items-baseline justify-between gap-2"><span className="text-soft">This month</span><span className="num font-medium">${b.spent.toFixed(2)} <span className="text-mute">of ${b.limit.toFixed(0)}</span></span></span>
+      <Bar value={b.pct} tone={tone} label="Monthly budget used" />
+      {(b.near || b.over) && <span className={b.over ? "text-bad" : "text-warn"}>{b.over ? (b.stops === "everything" ? "Budget spent. The queue is paused." : "Budget spent. Automatic translation waits.") : `${Math.round(b.pct)}% used`}</span>}
+    </Link>
+  );
+}
+
 function SideMenu({ user, onSignOut }: { user: string | null; onSignOut: () => void }) {
   const { items } = useNav();
   const { connected } = useLiveStatus();
@@ -53,9 +75,12 @@ function SideMenu({ user, onSignOut }: { user: string | null; onSignOut: () => v
         <p className="mt-5 mb-1.5 px-3.5 text-sm font-medium text-mute">System</p>
         {items.filter((n) => n.group === "system").map(link)}
       </nav>
-      <div className="mt-auto flex flex-col gap-2 rounded-ctl bg-s1 p-3.5 text-sm">
+      <div className="mt-auto flex flex-col gap-2.5">
+      <BudgetMeter />
+      <div className="flex flex-col gap-2 rounded-ctl bg-s1 p-3.5 text-sm">
         <p className={`flex items-center gap-2 ${connected ? "text-soft" : "text-warn"}`}><span aria-hidden className={`h-2 w-2 rounded-full ${connected ? "bg-ok" : "bg-warn"}`} />{connected ? "Live updates on" : "Reconnecting"}</p>
         {user && <button type="button" onClick={onSignOut} className="press -mx-1 min-h-11 rounded-chip px-1 text-left text-mute hover:text-text">Sign out {user}</button>}
+      </div>
       </div>
     </aside>
   );

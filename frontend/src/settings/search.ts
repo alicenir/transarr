@@ -28,6 +28,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["automation", "Translate automatically", "automatic schedule"],
   ["automation", "Translations per run, at most", "cap limit"],
   ["automation", "Wait for downloaded subtitles first", "delay hours bazarr"],
+  ["automation", "Monthly budget", "money cost spend limit dollars warning"],
   ["automation", "Check for missing subtitles", "schedule cron"],
   ["automation", "Context", "how much to read first story"],
   ["notifications", "Telegram", "message bot"],

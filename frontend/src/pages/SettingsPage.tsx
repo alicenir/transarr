@@ -5,7 +5,7 @@ import { plural } from "../lib/format";
 import { useLangs } from "../lib/langs";
 import { Link } from "../lib/router";
 import { Connections } from "../settings/Connections";
-import { Automation, Languages, Look, Output, Quality } from "../settings/Options";
+import { Automation, CompareCard, Languages, Look, Output, Quality } from "../settings/Options";
 import { Notifications } from "../settings/Notifications";
 import { searchSettings } from "../settings/search";
 import { Services } from "../settings/Services";
@@ -130,7 +130,7 @@ export function SettingsPage({ section, onAuthChange }: { section: string | null
               <div className="grid gap-5">
                 {def.id === "general" && <><Languages /><Look /></>}
                 {def.id === "connections" && <Connections />}
-                {def.id === "services" && <Services />}
+                {def.id === "services" && <><Services /><CompareCard /></>}
                 {def.id === "output" && <Output />}
                 {def.id === "automation" && <Automation />}
                 {def.id === "notifications" && <Notifications />}

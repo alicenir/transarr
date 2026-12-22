@@ -394,3 +394,22 @@ async def clear_requests(body: DeleteMany, session: AsyncSession = Depends(get_d
     await session.commit()
     bus.publish("request.deleted", {"id": None})
     return {"ok": True, "removed": n}
+
+
+class CompareBody(BaseModel):
+    service_ids: list[int] = Field(min_length=1, max_length=4)
+    start: int = Field(0, ge=0)
+    count: int = Field(12, ge=1, le=30)
+
+
+@router.post("/{request_id}/compare")
+async def compare(request_id: int, body: CompareBody, services: Services = Depends(get_services)):
+    """The same scene through each chosen service. Nothing is written to the subtitle."""
+    try:
+        return await services.comparer.run(request_id, body.service_ids, body.start, body.count)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except PermissionError as e:
+        raise HTTPException(403, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e

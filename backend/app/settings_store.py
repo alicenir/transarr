@@ -114,6 +114,8 @@ SPECS: dict[str, Spec] = {
     "budget_usd": Spec(10.0, "float", min=0.5, max=100000),
     "budget_warn_pct": Spec(80, "int", min=10, max=100),
     "budget_stops": Spec("automatic", "choice", ("automatic", "everything")),
+    # --- try one scene with several services, side by side
+    "compare_enabled": Spec(True, "bool"),
     # --- suggest Names and terms from the lines you correct
     "learn_enabled": Spec(True, "bool"),
     "learn_min_count": Spec(2, "int", min=2, max=20),

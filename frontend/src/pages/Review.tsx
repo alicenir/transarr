@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CompareDialog } from "../components/Compare";
 import { Frame, SubText } from "../components/Frame";
 import { STATUS } from "../components/media";
 import { Bar, Button, Chips, LinkButton, Loading, PageHead, Problem, SearchField, useAction, useUi } from "../components/ui";
-import { api, useApi, type Line, type Queue, type Req, type ReqDetail } from "../lib/api";
+import { api, useApi, type Line, type Queue, type Req, type ReqDetail, type Settings } from "../lib/api";
 import { ago, bare, clock, count, lettersPerSecond, money, plural, why } from "../lib/format";
 import { useLangs } from "../lib/langs";
 import { useDebounced, useLive } from "../lib/live";
@@ -141,6 +142,8 @@ export function ReviewPage({ id }: { id: number }) {
   const [only, setOnly] = useState<"check" | "all">("all");
   const [q, setQ] = useState("");
   const [foreign, setForeign] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const { data: settings } = useApi<Settings>("/settings");
   const [allLines, setAllLines] = useState(false); // on a phone the full list is folded away
   const list = useRef<HTMLDivElement>(null);
   const soon = useDebounced(reload, 500);
@@ -258,6 +261,7 @@ export function ReviewPage({ id }: { id: number }) {
               ? <Frame requestId={null} at={null}>{line.target && <SubText text={[...lines].reverse().find((l) => l.target)?.target ?? ""} lang={req.target_lang} rtl={rtl} />}</Frame>
               : <Editor key={`${line.id}${line.target}`} line={line} req={req} rtl={rtl} onSaved={onSaved} onNext={next} />)}
             {!active && line && <Strip open={open} lines={lines} cur={line.id} onPick={pick} />}
+            {!active && line && settings?.compare_enabled && <Button variant="ghost" className="self-start" onClick={() => setComparing(true)}>Compare services on this scene</Button>}
             {!active && <Button className="lg:hidden" aria-expanded={allLines} onClick={() => setAllLines((v) => !v)}>{allLines ? "Hide the list of lines" : `Show all ${count(lines.length)} lines`}</Button>}
           </div>
           <section className={`card flex flex-col gap-3 p-3.5! lg:sticky lg:top-24 lg:max-h-[calc(100dvh-120px)] ${active || allLines ? "" : "max-lg:hidden"}`}>
@@ -272,6 +276,7 @@ export function ReviewPage({ id }: { id: number }) {
           </section>
         </div>
       )}
+      {comparing && line && <CompareDialog requestId={id} start={line.position} targetLang={req.target_lang} onClose={() => setComparing(false)} />}
       {(req.status === "completed" || req.status === "needs_review") && <TimingCard req={req} onAct={timing} busy={busy} />}
       {!active && (
         <details className="card">

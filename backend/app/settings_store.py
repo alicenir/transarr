@@ -114,6 +114,12 @@ SPECS: dict[str, Spec] = {
     "budget_usd": Spec(10.0, "float", min=0.5, max=100000),
     "budget_warn_pct": Spec(80, "int", min=10, max=100),
     "budget_stops": Spec("automatic", "choice", ("automatic", "everything")),
+    # --- subtitles from the sound, for titles with none: off | ask (a button on the title) | auto (automation too)
+    "listen_mode": Spec("off", "choice", ("off", "ask", "auto")),
+    "listen_url": Spec("", "url"),  # empty: the first OpenAI service; else any address that answers like OpenAI
+    "listen_api_key": Spec("", "secret"),
+    "listen_model": Spec("whisper-1", "str"),
+    "listen_price": Spec(0.006, "float", min=0, max=1),  # dollars per minute of sound
     # --- half-price batch jobs (OpenAI, Anthropic, Gemini): off|automatic|everything
     "batch_api": Spec("off", "choice", ("off", "automatic", "everything")),
     # --- watching next first: what people are about to watch goes to the front of automation

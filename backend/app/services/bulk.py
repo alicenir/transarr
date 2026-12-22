@@ -117,6 +117,7 @@ class Bulk:
         """Groups of titles that need a translation, and why others were left out."""
         skipped: dict[str, int] = {}
         blocked = await self.automation.active_outputs(session)
+        await self.automation.refresh_listen()
         movies = Group("movies", "Movies", "movies")
         q = select(Movie).order_by(Movie.sort_title)
         if not scope.all_missing:

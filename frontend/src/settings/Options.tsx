@@ -293,6 +293,36 @@ function Glossary({ nonce }: { nonce: number }) {
   );
 }
 
+export function ListenCard() {
+  const { s, save } = useSettings();
+  const own = !!s.listen_url;
+  return (
+    <Card title="Subtitles from the sound" sub="For a title that has no subtitle at all: TransArr listens to the video, writes down what is said, and translates that. Made by a machine from the sound, so names and quiet lines can be wrong.">
+      <SelectRow k="listen_mode" label="Make them" options={[
+        ["off", "Never"],
+        ["ask", "When I press the button on a title"],
+        ["auto", "Also in automatic translations and Translate many"],
+      ]} hint={own ? "Uses the address below." : "Uses your first OpenAI service, at about 36 cents an hour of video. Or give your own address below."} />
+      {s.listen_mode !== "off" && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Labeled label="Own speech-to-text address" hint="Optional. Any server that answers like OpenAI, such as a Whisper server on your NAS.">
+            {(id) => <CommitInput id={id} inputMode="url" spellCheck={false} placeholder="http://192.168.1.10:8000/v1" value={s.listen_url} onCommit={(v) => { const t = v.trim().replace(/\/+$/, ""); void save({ listen_url: t && !/^https?:\/\//.test(t) ? `http://${t}` : t }); }} />}
+          </Labeled>
+          {own && (
+            <Labeled label="Its key" hint="Leave empty if it needs none.">
+              {(id) => <CommitInput id={id} type="password" autoComplete="new-password" spellCheck={false} placeholder={s.listen_api_key.set ? `Saved (${s.listen_api_key.masked})` : ""} value="" onCommit={(v) => save({ listen_api_key: v.trim() })} />}
+            </Labeled>
+          )}
+          <Labeled label="Model" hint={own ? "The name your server expects." : "whisper-1 gives the timing subtitles need."}>
+            {(id) => <CommitInput id={id} spellCheck={false} className="max-w-60" value={s.listen_model} onCommit={(v) => v.trim() && save({ listen_model: v.trim() })} />}
+          </Labeled>
+          <NumberRow k="listen_price" label="Price per minute of sound, in dollars" hint={own ? "0 if it runs on your own computer." : "Counted in the month's spending."} min={0} max={1} step={0.001} />
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export function HalfPriceCard() {
   return (
     <Card title="Half price, slower" sub="OpenAI, Anthropic and Gemini translate at half the price when the work can wait. Most titles come back within an hour, some take up to a day. Lines that fail the checks are redone right away at the usual price.">

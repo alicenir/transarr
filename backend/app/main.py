@@ -47,6 +47,7 @@ from .services.translator import Translator
 from .services.upgrade import UpgradeWatch
 from .services.arrivals import ArrivalWatch
 from .services.compare import Comparer
+from .services.listen import Listener
 from .services.watching import WatchingNext
 from .settings_store import SettingsStore
 
@@ -90,6 +91,8 @@ async def build_services(
     library.after_sync.append(arrivals.handle_new)
     comparer = Comparer(sm, store, registry, budget.allows)
     automation.first = WatchingNext(sm, store, http).pick
+    listener = Listener(sm, store, http)
+    translator.listener = automation.listener = listener
     automation.allowed = budget.allows
     tasks = TaskRunner(sm, store)
 

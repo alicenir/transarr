@@ -32,6 +32,13 @@ function Auto({ include, delay, fallback, onInclude, onDelay }: { include: boole
   );
 }
 
+/** Queue a title that has no subtitle, to be made from its sound first. */
+async function listen(path: string, reload: () => unknown) {
+  const r = await api.post<{ queued: number; reason: string | null }>(path, { source_path: "sound" });
+  if (!r.queued) throw new Error(r.reason === "cannot listen" ? "Add an OpenAI service, or a speech-to-text address in Settings, AI services." : "It's already on its way.");
+  await reload();
+}
+
 function MoviePage({ id }: { id: number }) {
   const { data: m, error, reload, setData } = useApi<Movie>(`/movies/${id}`);
   const { data: settings } = useApi<Settings>("/settings");
@@ -57,6 +64,7 @@ function MoviePage({ id }: { id: number }) {
     <>
       <Head title={m.title} poster={m.poster_url} sub={[m.year, src && `${src.lang_name} subtitle`, `added ${ago(m.added_at)}`].filter(Boolean).join(", ") + (state && `. ${state}`)}>
         {check && <Link href={`/check/${check.id}`} className="inline-flex min-h-[60px] items-center rounded-ctl bg-s2 px-5 font-semibold text-warn">Check {plural(check.flagged, "line")}</Link>}
+        {!src && need && !m.file_missing && settings && settings.listen_mode !== "off" && <Button variant="primary" className="min-h-[60px] text-lg" busy={busy === "listen"} onClick={() => run("listen", () => listen(`/movies/${id}/translate`, reload))}>Make subtitles from the sound</Button>}
         {src && <Button variant="primary" className="min-h-[60px] text-lg" onClick={() => (need && Object.values(m.targets).every((t) => t.state === "missing" || t.state === "have") ? translate({ movies: [id] }) : setDialog({ s: null }))}>{need ? `Translate to ${name}` : "Translate again"}</Button>}
       </Head>
       <Arrivals movieId={id} />
@@ -91,7 +99,8 @@ function ShowPage({ id }: { id: number }) {
   const [open, setOpen] = useState<Set<number> | null>(null);
   const [dialog, setDialog] = useState<{ e: Episode; s: Sub | null } | null>(null);
   const [nonce, setNonce] = useState(0);
-  const { run } = useAction();
+  const { busy, run } = useAction();
+  const listenOn = !!settings && settings.listen_mode !== "off";
   const soon = useDebounced(reload, 800);
   const patchEp = (eid: number, f: (e: Episode) => Episode) =>
     setData((d) => d && { ...d, seasons: d.seasons.map((s) => ({ ...s, episodes: s.episodes.map((e) => (e.id === eid ? f(e) : e)) })) });
@@ -142,6 +151,7 @@ function ShowPage({ id }: { id: number }) {
                       <span className="dim mb-1 block break-words lg:mb-0 lg:w-[34%] lg:shrink-0" title={e.file_path ?? undefined}>{e.title ?? "Untitled"}</span>
                       <div className="min-w-0 max-sm:col-span-3 max-sm:col-start-2 max-sm:row-start-2"><Badges item={e} onPick={(sub) => setDialog({ e, s: sub })} /></div>
                     </div>
+                    {wants(e) && !e.source && e.file_path && listenOn && <Button aria-label={`Make subtitles for ${epTitle(e)} from the sound`} className="max-sm:min-h-11 max-sm:px-3.5" busy={busy === `listen${e.id}`} onClick={() => run(`listen${e.id}`, () => listen(`/episodes/${e.id}/translate`, reload))}>From the sound</Button>}
                     {wants(e) && e.source && <Button aria-label={`Translate ${epTitle(e)}`} className="max-sm:min-h-11 max-sm:px-3.5" onClick={() => (Object.values(e.targets).some((t) => t.state === "invalid" || t.state === "forced_only") ? setDialog({ e, s: null }) : translate({ episodes: [e.id] }))}>Translate</Button>}
                     <Toggle label={`Include episode ${e.episode_number}`} checked={e.include} onChange={(include) => void run("inc", async () => { await api.patch(`/episodes/${e.id}`, { include }); patchEp(e.id, (x) => ({ ...x, include })); })} />
                   </li>

@@ -39,7 +39,7 @@ function useLiveLine(running: QueueItem[]) {
 
 function Row({ r, paused, onAct }: { r: QueueItem; paused: boolean; onAct: (r: QueueItem, what: "stop" | "again") => void }) {
   const waiting = r.status === "pending";
-  const say = r.running ? (paused ? "Pausing" : r.phase === "extracting" ? "Reading the video" : r.phase === "timing" ? "Checking the timing" : r.phase === "reading" ? "Reading the story" : `${Math.min(99, r.progress)}%`)
+  const say = r.running ? (paused ? "Pausing" : r.phase === "listening" ? "Listening to the sound" : r.phase === "extracting" ? "Reading the video" : r.phase === "timing" ? "Checking the timing" : r.phase === "reading" ? "Reading the story" : `${Math.min(99, r.progress)}%`)
     : waiting && r.waiting_until ? "At half price, back within a day"
     : waiting ? (r.progress ? `Waiting at ${Math.min(99, r.progress)}%` : "Waiting") : r.status === "needs_review" ? `${count(r.flagged_lines)} to check` : STATUS[r.status].label;
   const home = r.movie_id ? `/movie/${r.movie_id}` : r.show_id ? `/show/${r.show_id}` : `/check/${r.id}`;

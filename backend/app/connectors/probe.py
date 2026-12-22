@@ -129,6 +129,8 @@ async def probe(path: str | Path, cache: ProbeCache | None = None) -> ProbeResul
 
 
 def split_embedded_ref(ref: str) -> tuple[str, int | None]:
+    if ref.endswith("::sound"):  # the video's sound, made into subtitles (services/listen.py)
+        return ref[: -len("::sound")], None
     if EMBEDDED_SEP in ref:
         video, idx = ref.rsplit(EMBEDDED_SEP, 1)
         return video, int(idx)

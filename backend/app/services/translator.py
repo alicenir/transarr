@@ -56,6 +56,7 @@ from .router import (
     Usage,
 )
 from .rtl_formatter import OutCue, format_text, write_ass, write_srt
+from .listen import ListenError, is_sound
 from .selection import pick_source
 from .validator import SourceCue, validate_cue, without_next
 
@@ -219,6 +220,7 @@ def request_summary(r: TranslationRequest) -> dict:
         "status": r.status,
         "progress": r.progress,
         "waiting_until": r.wait_until.isoformat() if r.wait_until else None,
+        "from_sound": is_sound(r.source_path),
         "done_lines": r.done_lines,
         "total_lines": r.total_lines,
         "flagged_lines": r.flagged_lines,
@@ -410,6 +412,7 @@ class Translator:
         self._checks: dict[int, asyncio.Task] = {}  # timing checks of finished titles
         self._stopping = False
         self._sleep: float | None = None
+        self.listener = None  # subtitles from the sound (services/listen.py), set by main
         self.router_factory: Callable[[list[ProviderConfig], str, story.StoryContext], ProviderRouter] = self._default_router
 
     def _default_router(self, configs: list[ProviderConfig], target: str, ctx: story.StoryContext) -> ProviderRouter:
@@ -852,7 +855,7 @@ class Translator:
 
     async def prefer_file(self, session: AsyncSession, req: TranslationRequest) -> None:
         """Before anything was read: use a subtitle file instead of the track inside the video, if there is one."""
-        if req.total_lines or probe_mod.split_embedded_ref(req.source_path)[1] is None:
+        if req.total_lines or (probe_mod.split_embedded_ref(req.source_path)[1] is None and not is_sound(req.source_path)):
             return
         owner = await session.get(Movie, req.movie_id) if req.movie_id else await session.get(Episode, req.episode_id) if req.episode_id else None
         if owner is None:
@@ -860,7 +863,7 @@ class Translator:
         s = self.store
         best = pick_source(owner.subtitles, s["source_languages"], s["target_languages"], s["prefer_non_sdh_source"],
                            s["use_embedded_subtitles"])
-        if best is not None and best.kind == "sidecar":
+        if best is not None and (best.kind == "sidecar" or is_sound(req.source_path)):  # a subtitle turned up meanwhile
             req.source_path, req.source_lang = best.path, best.lang
 
     async def _ensure_lines(self, session: AsyncSession, req: TranslationRequest) -> list[TranslationLine]:
@@ -874,13 +877,27 @@ class Translator:
         if lines:
             return lines
         opts = json.loads(req.options_json or "{}")
-        in_video = probe_mod.split_embedded_ref(req.source_path)[1] is not None
+        sound = is_sound(req.source_path)
+        in_video = sound or probe_mod.split_embedded_ref(req.source_path)[1] is not None
         if in_video:
-            self._phase[req.id] = "extracting"
+            self._phase[req.id] = "listening" if sound else "extracting"
             self._publish(req)
         try:
             with tempfile.TemporaryDirectory(prefix="transarr-") as td:
-                parsed = await resolve_source(req.source_path, Path(td))
+                if sound:
+                    if self.listener is None:
+                        raise UserError("Making subtitles from the sound is not set up.")
+                    try:
+                        spoken = await self.listener.transcribe(req.video_path or probe_mod.split_embedded_ref(req.source_path)[0],
+                                                                Path(td), req.source_lang)
+                    except ListenError as e:
+                        raise UserError(str(e)) from e
+                    parsed = self.listener.parse(spoken)
+                    if spoken.cost_usd:
+                        req.cost_usd = round((req.cost_usd or 0.0) + spoken.cost_usd, 6)
+                        await self._add_stats(session, 0, 0, spoken.cost_usd, files=0)
+                else:
+                    parsed = await resolve_source(req.source_path, Path(td))
         finally:
             if in_video:
                 self._phase.pop(req.id, None)

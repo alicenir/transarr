@@ -15,6 +15,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["connections", "Include new titles in automatic translation", "default"],
   ["services", "AI services", "model provider key anthropic claude openai gpt gemini openrouter ollama"],
   ["services", "Prices", "cost tokens money"],
+  ["services", "Subtitles from the sound", "transcribe whisper speech to text audio listen no subtitle"],
   ["services", "Half price, slower", "batch api cheaper discount 50 wait 24 hours"],
   ["services", "Compare services", "compare models side by side scene which model best"],
   ["services", "Requests per minute", "rate limit"],

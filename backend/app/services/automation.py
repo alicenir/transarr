@@ -25,6 +25,7 @@ from .. import languages
 from ..models import Episode, Movie, Season, Show, TaskState, TranslationRequest
 from ..settings_store import SettingsStore
 from .selection import has_forced, missing_targets, pick_forced_source, pick_source
+from .listen import SoundSource, sound_ref
 from .translator import ACTIVE, RequestSpec, Translator, create_request, output_path_for
 
 log = logging.getLogger(__name__)
@@ -85,6 +86,12 @@ class Automation:
         self.allowed: Callable[[str], Awaitable[bool]] | None = None
         # watching next first: titles to look at before the rotation (set by main)
         self.first: Callable[[AsyncSession], Awaitable] | None = None
+        # subtitles from the sound (set by main); can_listen is looked up before each round of decisions
+        self.listener = None
+        self.can_listen = False
+
+    async def refresh_listen(self) -> None:
+        self.can_listen = self.listener is not None and await self.listener.available()
 
     async def _allowed(self, trigger: str) -> bool:
         return self.allowed is None or await self.allowed(trigger)
@@ -169,12 +176,16 @@ class Automation:
 
         source = None
         if wanted:
-            if source_path:
+            if source_path == "sound":  # asked for on the title's page
+                source = SoundSource(sound_ref(owner.file_path)) if self.can_listen else None
+            elif source_path:
                 source = next((x for x in owner.subtitles if x.path == source_path), None)
             else:
                 source = pick_source(
                     owner.subtitles, s["source_languages"], all_targets, s["prefer_non_sdh_source"], s["use_embedded_subtitles"]
                 )
+                if source is None and self.can_listen and s["listen_mode"] == "auto":
+                    source = SoundSource(sound_ref(owner.file_path))
             for target in wanted if source is not None else []:
                 add(source, target)
         # lines in a third language get their own small file, when the source has one (off by default)
@@ -188,7 +199,7 @@ class Automation:
         if not wanted:
             d.reason = "already translated"
         elif source is None:
-            d.reason = "no source subtitle"
+            d.reason = "no source subtitle" if source_path != "sound" else "cannot listen"
         else:
             d.reason = "already queued or output exists"
         return d
@@ -215,6 +226,7 @@ class Automation:
         options: dict | None = None,
         context_level: str | None = None,
     ) -> Decision:
+        await self.refresh_listen()
         async with self.sessionmaker() as session:
             m = await session.get(Movie, movie_id)
             if m is None:
@@ -244,6 +256,7 @@ class Automation:
         options: dict | None = None,
         context_level: str | None = None,
     ) -> Decision:
+        await self.refresh_listen()
         async with self.sessionmaker() as session:
             ep = await session.get(Episode, episode_id)
             if ep is None:
@@ -273,6 +286,7 @@ class Automation:
         if not await self._allowed("automation"):
             summary.skip("monthly budget reached")
             return summary
+        await self.refresh_listen()
         async with self.sessionmaker() as session:
             state = await session.get(TaskState, "automation") or TaskState(name="automation")
             session.add(state)

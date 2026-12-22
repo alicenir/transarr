@@ -38,6 +38,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["notifications", "Telegram", "message bot"],
   ["notifications", "Discord", "message webhook"],
   ["notifications", "What to send", "ready failed bulk"],
+  ["quality", "Learned from your edits", "learn suggest corrections names terms glossary"],
   ["quality", "Instructions for the translator", "prompt custom"],
   ["quality", "Names and terms", "glossary"],
   ["quality", "Proofread after translating", "review"],

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Choices, CommitInput, Icon, Labeled, LinkButton, Problem, useAction } from "../components/ui";
 import { api, useApi, type Movie, type Page, type Show, type Term, type Theme } from "../lib/api";
 import { useLangs } from "../lib/langs";
@@ -167,6 +167,7 @@ export function Automation() {
 // ---------------------------------------------------------------- quality
 export function Quality() {
   const { s, save } = useSettings();
+  const [added, setAdded] = useState(0);
   const [text, setText] = useState(s.custom_instructions);
   return (
     <>
@@ -179,7 +180,8 @@ export function Quality() {
         </Labeled>
         <SwitchRow k="proofread_enabled" label="Proofread after translating" hint="A second pass that improves the wording. Roughly doubles the cost." />
       </Card>
-      <Glossary />
+      <Learned onAdded={() => setAdded((n) => n + 1)} />
+      <Glossary nonce={added} />
       <Card title="Fine tuning" sub="The defaults suit most services.">
         <div className="grid gap-5 sm:grid-cols-2">
           <NumberRow k="batch_size" label="Lines per request" hint="Smaller is more accurate, larger is cheaper." min={10} max={50} />
@@ -194,8 +196,47 @@ export function Quality() {
   );
 }
 
-function Glossary() {
+type Suggestion = { key: string; old: string; new: string; target_lang: string; candidates: string[]; count: number; scope_title: string | null; examples: { source: string; before: string; after: string }[] };
+
+/** The same correction made again and again, offered as a Names and terms entry. */
+function Learned({ onAdded }: { onAdded: () => void }) {
+  const { s } = useSettings();
+  const { data, reload } = useApi<Suggestion[]>(s.learn_enabled ? "/glossary/suggestions" : null);
+  const [source, setSource] = useState<Record<string, string>>({});
+  const { busy, run } = useAction();
+  return (
+    <Card title="Learned from your edits" sub="When you correct the same word the same way more than once, it shows up here to add to Names and terms.">
+      <SwitchRow k="learn_enabled" label="Suggest names and terms from my corrections" />
+      {s.learn_enabled && <NumberRow k="learn_min_count" label="Suggest after this many matching corrections" min={2} max={20} />}
+      {s.learn_enabled && !!data?.length && (
+        <ul className="grid gap-2.5">
+          {data.map((g) => {
+            const value = source[g.key] ?? g.candidates[0] ?? "";
+            return (
+              <li key={g.key} className="flex flex-col gap-3 rounded-ctl p-4 shadow-[inset_0_0_0_1px_var(--color-s3)]">
+                <p><span dir="auto" className="text-mute line-through">{g.old}</span> → <strong dir="auto" className="font-semibold">{g.new}</strong> <span className="text-sm text-mute">· corrected {g.count} times{g.scope_title ? ` in ${g.scope_title}` : ""}</span></p>
+                <p className="text-sm text-mute">For example: “{g.examples[0]?.source}”</p>
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <Labeled label="The original word">
+                    {(id) => <input id={id} list={`cand-${g.key}`} className="field max-w-60" value={value} onChange={(e) => setSource({ ...source, [g.key]: e.target.value })} />}
+                  </Labeled>
+                  <datalist id={`cand-${g.key}`}>{g.candidates.map((c) => <option key={c} value={c} />)}</datalist>
+                  <Button variant="primary" busy={busy === `a:${g.key}`} disabled={!value.trim()} onClick={() => run(`a:${g.key}`, async () => { await api.post(`/glossary/suggestions/${g.key}`, { source_term: value }); await reload(); onAdded(); })}>Add to names and terms</Button>
+                  <Button variant="ghost" busy={busy === `d:${g.key}`} onClick={() => run(`d:${g.key}`, async () => { await api.del(`/glossary/suggestions/${g.key}`); await reload(); })}>Not now</Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {s.learn_enabled && data?.length === 0 && <p className="text-mute">Nothing yet. Corrections you make while checking a title are counted here.</p>}
+    </Card>
+  );
+}
+
+function Glossary({ nonce }: { nonce: number }) {
   const { data, error, reload } = useApi<Term[]>("/glossary");
+  useEffect(() => { if (nonce) void reload(); }, [nonce, reload]);
   const { data: shows } = useApi<Page<Show>>("/shows?size=200");
   const { data: movies } = useApi<Page<Movie>>("/movies?size=200");
   const { s } = useSettings();

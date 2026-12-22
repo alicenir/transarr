@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import languages
 from ..config import redact
 from ..deps import Authed, Services, ensure_path_allowed, get_db, get_services
-from ..models import Batch, Episode, Movie, TranslationLine, TranslationRequest
+from ..models import Batch, EditNote, Episode, Movie, TranslationLine, TranslationRequest
 from ..services.events import bus
 from ..services import files, frames
 from ..services.router import ProviderError
@@ -228,6 +228,13 @@ async def edit_line(
     text = body.target.strip() if body.target is not None else None
     ln.reviewed = True
     if text is not None and text != (ln.target or ""):
+        if services.store["learn_enabled"] and ln.target and ln.status != "edited":
+            show_id = None
+            if r.episode_id:
+                ep = await session.get(Episode, r.episode_id)
+                show_id = ep.show_id if ep else None
+            session.add(EditNote(request_id=r.id, movie_id=r.movie_id, show_id=show_id, target_lang=r.target_lang,
+                                 source=ln.source, before=ln.target, after=text))
         ln.target = text
         ln.status, ln.flag_reason, ln.service_name, ln.warnings = "edited", None, "manual", None
     elif ln.status == "flagged" and ln.target:

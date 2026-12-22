@@ -7,8 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import languages
-from ..deps import Authed, get_db
-from ..models import GlossaryTerm, Movie, Show
+from ..deps import Authed, Services, get_db, get_services
+from ..models import EditNote, GlossaryTerm, Movie, Show
+from ..services import learn
 
 router = APIRouter(prefix="/api/glossary", tags=["glossary"], dependencies=[Authed])
 
@@ -105,4 +106,65 @@ async def delete_term(term_id: int, session: AsyncSession = Depends(get_db)):
     if t is not None:
         await session.delete(t)
         await session.commit()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- learned from your edits
+
+
+async def _suggestions(session: AsyncSession, services: Services) -> list[learn.Suggestion]:
+    notes = [
+        learn.Note(n.id, n.target_lang, n.show_id, n.movie_id, n.source, n.before, n.after)
+        for n in (await session.execute(select(EditNote).where(EditNote.used.is_(False)))).scalars()
+    ]
+    known = {t.lower() for t in (await session.execute(select(GlossaryTerm.target_term))).scalars()}
+    return learn.suggestions(notes, known, int(services.store["learn_min_count"]))
+
+
+@router.get("/suggestions")
+async def suggestions(session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    if not services.store["learn_enabled"]:
+        return []
+    found = await _suggestions(session, services)
+    names = await _scope_names(session, found)
+    return [{**s.view(), "scope_title": names.get(s.show_id and f"show:{s.show_id}" or s.movie_id and f"movie:{s.movie_id}")} for s in found]
+
+
+async def _scope_names(session: AsyncSession, found: list[learn.Suggestion]) -> dict:
+    out: dict = {}
+    for s in found:
+        if s.show_id and (show := await session.get(Show, s.show_id)):
+            out[f"show:{s.show_id}"] = show.title
+        elif s.movie_id and (movie := await session.get(Movie, s.movie_id)):
+            out[f"movie:{s.movie_id}"] = movie.title
+    return out
+
+
+class AcceptIn(BaseModel):
+    source_term: str = Field(min_length=1, max_length=300)
+
+
+async def _take(session: AsyncSession, services: Services, key: str) -> learn.Suggestion:
+    s = next((x for x in await _suggestions(session, services) if x.key == key), None)
+    if s is None:
+        raise HTTPException(404, "That suggestion is gone. It may have been added or dismissed already.")
+    for n in (await session.execute(select(EditNote).where(EditNote.id.in_(s.note_ids)))).scalars():
+        n.used = True
+    return s
+
+
+@router.post("/suggestions/{key}")
+async def accept(key: str, body: AcceptIn, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    s = await _take(session, services, key)
+    t = GlossaryTerm(source_term=body.source_term.strip(), target_term=s.new, target_lang=s.target_lang,
+                     show_id=s.show_id, movie_id=s.movie_id, notes=f"Learned from your edits: {s.old} → {s.new}")
+    session.add(t)
+    await session.commit()
+    return view(t)
+
+
+@router.delete("/suggestions/{key}")
+async def dismiss(key: str, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    await _take(session, services, key)
+    await session.commit()
     return {"ok": True}

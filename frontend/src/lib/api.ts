@@ -70,6 +70,7 @@ export interface Settings {
   notify_batch_titles: boolean; notify_failed: boolean; notify_problems: boolean; notify_batches: boolean;
   notify_sample_line: boolean; public_url: string;
   ui_theme: Theme;
+  learn_enabled: boolean; learn_min_count: number;
   human_arrival: "off" | "ask" | "human"; upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
   backup_enabled: boolean; backup_schedule: string; backup_keep: number;
   budget_enabled: boolean; budget_usd: number; budget_warn_pct: number; budget_stops: "automatic" | "everything"; notify_budget: boolean;

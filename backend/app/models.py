@@ -303,6 +303,22 @@ class TranslationCache(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class EditNote(Base):
+    """A line a person corrected: what the AI wrote and what they made of it. Read to suggest Names and terms."""
+
+    __tablename__ = "edit_notes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    request_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    movie_id: Mapped[int | None] = mapped_column(Integer)
+    show_id: Mapped[int | None] = mapped_column(Integer)
+    target_lang: Mapped[str] = mapped_column(String(15))
+    source: Mapped[str] = mapped_column(Text)
+    before: Mapped[str] = mapped_column(Text)
+    after: Mapped[str] = mapped_column(Text)
+    used: Mapped[bool] = mapped_column(Boolean, default=False)  # added to Names and terms, or dismissed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class HumanArrival(Base):
     """A subtitle made by a person turned up for a title TransArr already translated. Ours can always be written
     again from its lines, so whichever one is kept, nothing is lost."""

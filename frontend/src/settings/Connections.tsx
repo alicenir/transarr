@@ -13,6 +13,8 @@ const APPS = {
     key: { label: "Plex token", hint: () => "In Plex, open any movie, choose Get Info, then View XML. The token is at the end of the address, after X-Plex-Token=." } },
   jellyfin: { name: "Jellyfin", port: 8096, what: "Optional, also for Emby. Looks at the title again after a subtitle is written, so it shows up right away.",
     key: { label: "API key", hint: () => "In Jellyfin: Dashboard, API Keys, then +." } },
+  overseerr: { name: "Overseerr", port: 5055, what: "Optional, also for Jellyseerr. Titles people asked for are translated first, when Watching next first is on.",
+    key: { label: "API key", hint: () => "In Overseerr or Jellyseerr: Settings, General, API Key." } },
 } as const;
 type App = keyof typeof APPS;
 interface TestResult { ok: boolean; version?: string; app?: string; error?: string; libraries?: string[] }
@@ -183,6 +185,7 @@ export function Connections() {
       <ArrCard app="bazarr" />
       <ArrCard app="plex" />
       <ArrCard app="jellyfin" />
+      <ArrCard app="overseerr" />
       <WebhooksCard />
       <Card title="New titles">
         <SwitchRow k="radarr_default_include" label="Include new movies in automatic translation" />

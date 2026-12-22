@@ -17,7 +17,7 @@ const THEMES = { dim: "Dim", dark: "Dark", black: "Black" } as const;
 const SECTIONS: { id: string; title: string; icon: IconName; summary: Summary }[] = [
   { id: "general", title: "General", icon: "globe", summary: (s, { name }) => ({ text: `${s.source_languages.map(name).join(", ")} to ${s.target_languages.map(name).join(", ")} · ${THEMES[s.ui_theme]}` }) },
   { id: "connections", title: "Connections", icon: "link", summary: (s) => {
-    const on = (["radarr", "sonarr", "bazarr", "plex", "jellyfin"] as const).filter((k) => s[`${k}_url`] && s[`${k}_api_key`].set).map((k) => k[0].toUpperCase() + k.slice(1));
+    const on = (["radarr", "sonarr", "bazarr", "plex", "jellyfin", "overseerr"] as const).filter((k) => s[`${k}_url`] && s[`${k}_api_key`].set).map((k) => k[0].toUpperCase() + k.slice(1));
     return on.length ? { text: on.join(", ") } : { text: "Connect Radarr or Sonarr", todo: true };
   } },
   { id: "services", title: "AI services", icon: "spark", summary: (_, { services }) => {

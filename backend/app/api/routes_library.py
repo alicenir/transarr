@@ -545,3 +545,24 @@ async def decide_arrival(arrival_id: int, body: KeepBody, services: Services = D
         raise HTTPException(400, str(e)) from e
     await services.library.rescan(movie_id=r.movie_id, episode_id=r.episode_id)
     return {"ok": True, "keep": r.choice}
+
+
+# ---------------------------------------------------------------- watching next first
+@router.get("/watching")
+async def watching(session: AsyncSession = Depends(get_db)):
+    """What automation looked at first on its last run, and why."""
+    import json
+
+    from ..models import TaskState
+    from ..services.automation import episode_title, movie_title
+
+    state = await session.get(TaskState, "watching")
+    data = json.loads(state.cursor_json or "{}") if state else {}
+    out = []
+    for t in data.get("titles", [])[:20]:
+        kind, _, raw = t["key"].partition(":")
+        if kind == "movie" and (m := await session.get(Movie, int(raw))):
+            out.append({"title": movie_title(m), "href": f"/movie/{m.id}", "why": t["why"]})
+        elif kind == "episode" and (e := await session.get(Episode, int(raw))) and (sh := await session.get(Show, e.show_id)):
+            out.append({"title": episode_title(sh, e), "href": f"/show/{sh.id}", "why": t["why"]})
+    return {"at": data.get("at"), "titles": out}

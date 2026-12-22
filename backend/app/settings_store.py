@@ -114,6 +114,15 @@ SPECS: dict[str, Spec] = {
     "budget_usd": Spec(10.0, "float", min=0.5, max=100000),
     "budget_warn_pct": Spec(80, "int", min=10, max=100),
     "budget_stops": Spec("automatic", "choice", ("automatic", "everything")),
+    # --- watching next first: what people are about to watch goes to the front of automation
+    "next_enabled": Spec(False, "bool"),
+    "next_plex": Spec(True, "bool"),
+    "next_jellyfin": Spec(True, "bool"),
+    "next_requests": Spec(True, "bool"),
+    "next_episodes_ahead": Spec(2, "int", min=1, max=10),
+    "next_request_days": Spec(14, "int", min=1, max=90),
+    "overseerr_url": Spec("", "url"),
+    "overseerr_api_key": Spec("", "secret"),
     # --- try one scene with several services, side by side
     "compare_enabled": Spec(True, "bool"),
     # --- suggest Names and terms from the lines you correct

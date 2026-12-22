@@ -131,6 +131,7 @@ export function Automation() {
           <NumberRow k="show_delay_hours" label="Hours to wait for episodes" min={0} max={1440} />
         </div>
       </Card>
+      <WatchingNext />
       <Card title="When a person's subtitle turns up later" sub="Bazarr may find a human-made subtitle after TransArr translated the title. It can sit next to TransArr's, or be saved over it.">
         <SelectRow k="human_arrival" label="What to do" hint="TransArr's own can always be saved again from its lines, and someone else's file is never deleted." options={[
           ["off", "Nothing, leave the files as they are"],
@@ -296,6 +297,41 @@ export function CompareCard() {
   return (
     <Card title="Compare services" sub="On a title's check page, send one scene to two or more services and read the results side by side. It runs only when you press the button, and costs a few cents.">
       <SwitchRow k="compare_enabled" label="Show the compare button" />
+    </Card>
+  );
+}
+
+type Watching = { at: string | null; titles: { title: string; href: string; why: string }[] };
+
+/** What people are about to watch goes ahead of the rest of the automatic run. */
+function WatchingNext() {
+  const { s } = useSettings();
+  const { data } = useApi<Watching>(s.next_enabled ? "/watching" : null);
+  const plex = !!(s.plex_url && s.plex_api_key.set), jelly = !!(s.jellyfin_url && s.jellyfin_api_key.set), seerr = !!(s.overseerr_url && s.overseerr_api_key.set);
+  const none = !plex && !jelly && !seerr;
+  return (
+    <Card title="Watching next first" sub="Each automatic run starts with what people are about to watch, or asked for. The usual rules still apply: the wait for a human subtitle, the cap per run, and files that already exist.">
+      <SwitchRow k="next_enabled" label="Translate what's watched next first" />
+      {s.next_enabled && (
+        <>
+          {none && <p className="text-warn">Connect Plex, Jellyfin or Overseerr in Settings, Connections, so TransArr can see what's next.</p>}
+          {plex && <SwitchRow k="next_plex" label="Plex On Deck" />}
+          {jelly && <SwitchRow k="next_jellyfin" label="Jellyfin Next Up and Continue watching" />}
+          {seerr && <SwitchRow k="next_requests" label="Overseerr or Jellyseerr requests" />}
+          <div className="grid gap-5 sm:grid-cols-2">
+            <NumberRow k="next_episodes_ahead" label="Episodes ahead" hint="From the next episode on, how many to translate." min={1} max={10} />
+            {seerr && <NumberRow k="next_request_days" label="Requests from the last days" min={1} max={90} />}
+          </div>
+          {!!data?.titles.length && (
+            <div>
+              <p className="mb-2 text-sm text-mute">Looked at first on the last run</p>
+              <ul className="grid gap-1">
+                {data.titles.map((t) => <li key={t.href + t.title}><Link href={t.href} className="hover:text-accent">{t.title}</Link> <span className="text-mute">· {t.why}</span></li>)}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
     </Card>
   );
 }

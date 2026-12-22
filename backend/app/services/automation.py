@@ -83,6 +83,8 @@ class Automation:
         self.translator = translator
         # the monthly budget: whether a translation started this way may begin now (set by main)
         self.allowed: Callable[[str], Awaitable[bool]] | None = None
+        # watching next first: titles to look at before the rotation (set by main)
+        self.first: Callable[[AsyncSession], Awaitable] | None = None
 
     async def _allowed(self, trigger: str) -> bool:
         return self.allowed is None or await self.allowed(trigger)
@@ -276,6 +278,8 @@ class Automation:
             session.add(state)
             cursor = json.loads(state.cursor_json or "{}")
             blocked = await self._blocked_outputs(session)
+            if self.first is not None:
+                await self._run_first(session, await self.first(session), blocked, budget, summary)
             first = cursor.get("first", "movies")
             order = ["movies", "shows"] if first == "movies" else ["shows", "movies"]
             for kind in order:
@@ -289,6 +293,40 @@ class Automation:
             state.cursor_json = json.dumps(cursor)
             await session.commit()
         return summary
+
+    async def _run_first(self, session, picked, blocked, budget, summary) -> None:  # noqa: ANN001
+        """What people are about to watch: the same rules, ahead of the rotation; the cursor stays where it is."""
+        if not picked.movies and not picked.episodes:
+            return
+        shows = {s.id: s for s in (await session.execute(select(Show))).scalars()}
+        seasons = {s.id: s for s in (await session.execute(select(Season))).scalars()}
+        for owner in [*picked.movies, *picked.episodes]:
+            if summary.queued >= budget:
+                break
+            await session.refresh(owner, ["subtitles"])
+            if isinstance(owner, Movie):
+                d = self.decide(
+                    title=movie_title(owner), media_type="movie", owner=owner, included=owner.include,
+                    monitored=owner.monitored, blocked=blocked,
+                    delay_hours=owner.delay_hours if owner.delay_hours is not None else self.store["movie_delay_hours"],
+                )
+            else:
+                show, season = shows.get(owner.show_id), seasons.get(owner.season_id)
+                if show is None or season is None:
+                    continue
+                d = self.decide(
+                    title=episode_title(show, owner), media_type="episode", owner=owner,
+                    included=show.include and season.include and owner.include,
+                    monitored=show.monitored and owner.monitored, blocked=blocked,
+                    delay_hours=show.delay_hours if show.delay_hours is not None else self.store["show_delay_hours"],
+                )
+            summary.checked += 1
+            if not d.specs:
+                continue
+            specs = d.specs[: budget - summary.queued]
+            ids = await self._queue(session, specs, "automation")
+            blocked.update(output_path_for(self.store, spec) for spec in specs)  # the rotation won't count them again
+            summary.queued += len(ids)
 
     async def _run_movies(self, session, cursor, blocked, budget, summary) -> None:  # noqa: ANN001
         movies = list((await session.execute(select(Movie).order_by(Movie.id))).scalars())

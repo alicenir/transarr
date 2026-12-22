@@ -119,3 +119,68 @@ async def tell(client: PlexClient | JellyfinClient, kind: str, seen_as: list[str
     except (ArrError, httpx.HTTPError) as e:
         log.warning("%s rescan failed: %s", client.name, redact(str(e)))
         return 0
+
+
+# ---------------------------------------------------------------- what people are about to watch
+@dataclass(frozen=True)
+class Upcoming:
+    """A movie or episode someone is about to watch, or asked for."""
+
+    kind: str  # "movie" or "episode"
+    file: str = ""  # the server's path to the video, matched by its file name
+    tmdb: int | None = None
+    tvdb: int | None = None  # the show's, for requests
+    seasons: tuple[int, ...] = ()  # requested seasons; empty = all
+    source: str = ""
+
+
+def _plex_item(m: dict) -> Upcoming | None:
+    kind = {"movie": "movie", "episode": "episode"}.get(m.get("type", ""))
+    parts = [p.get("file", "") for media in m.get("Media", []) for p in media.get("Part", [])]
+    return Upcoming(kind, parts[0], source="Plex On Deck") if kind and parts and parts[0] else None
+
+
+async def plex_on_deck(client: PlexClient) -> list[Upcoming]:
+    data = await client.get("/library/onDeck")
+    return [u for m in (data or {}).get("MediaContainer", {}).get("Metadata", []) if (u := _plex_item(m))]
+
+
+async def jellyfin_next_up(client: JellyfinClient, users: int = 5) -> list[Upcoming]:
+    out: list[Upcoming] = []
+    for u in (await client.get("/Users") or [])[:users]:
+        uid = u.get("Id")
+        if not uid:
+            continue
+        nxt = await client.get("/Shows/NextUp", userId=uid, Fields="Path", Limit=30)
+        resume = await client.get(f"/Users/{uid}/Items/Resume", Fields="Path", Limit=30)
+        for it in (nxt or {}).get("Items", []) + (resume or {}).get("Items", []):
+            kind = {"Movie": "movie", "Episode": "episode"}.get(it.get("Type", ""))
+            if kind and it.get("Path"):
+                out.append(Upcoming(kind, it["Path"], source="Jellyfin Next Up"))
+    return out
+
+
+class OverseerrClient(ArrClient):
+    """Overseerr or Jellyseerr: titles people asked for."""
+
+    api_prefix = "/api/v1"
+    key_header = "X-Api-Key"
+    name = "Overseerr"
+
+    async def system_status(self) -> dict:
+        data = await self.get("/status")
+        return {"version": (data or {}).get("version"), "appName": "Overseerr"}
+
+    async def requested(self, since_iso: str) -> list[Upcoming]:
+        data = await self.get("/request", take=100, filter="all", sort="added")
+        out = []
+        for r in (data or {}).get("results", []):
+            if (r.get("createdAt") or "") < since_iso or r.get("status") == 3:  # 3: declined
+                continue
+            m = r.get("media") or {}
+            if m.get("mediaType") == "movie" and m.get("tmdbId"):
+                out.append(Upcoming("movie", tmdb=m["tmdbId"], source="Requested"))
+            elif m.get("mediaType") == "tv" and m.get("tvdbId"):
+                seasons = tuple(s.get("seasonNumber") for s in r.get("seasons") or [] if s.get("seasonNumber") is not None)
+                out.append(Upcoming("show", tvdb=m["tvdbId"], seasons=seasons, source="Requested"))
+        return out

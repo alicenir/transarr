@@ -47,6 +47,7 @@ from .services.translator import Translator
 from .services.upgrade import UpgradeWatch
 from .services.arrivals import ArrivalWatch
 from .services.compare import Comparer
+from .services.watching import WatchingNext
 from .settings_store import SettingsStore
 
 log = logging.getLogger("transarr")
@@ -88,6 +89,7 @@ async def build_services(
     library.on_scanned.append(arrivals.detect)
     library.after_sync.append(arrivals.handle_new)
     comparer = Comparer(sm, store, registry, budget.allows)
+    automation.first = WatchingNext(sm, store, http).pick
     automation.allowed = budget.allows
     tasks = TaskRunner(sm, store)
 

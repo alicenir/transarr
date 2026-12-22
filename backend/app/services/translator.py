@@ -145,7 +145,8 @@ def output_path_for(store: SettingsStore, spec: RequestSpec) -> str:
         caption = "none" if _ is not None else P.parse_sidecar_name(video, Path(video_path).stem if video_path else "").caption
     # keeps sound descriptions from a subtitle for the hard of hearing: named like one (he.hi.srt)
     hi = caption == "sdh" and (spec.options.get("sdh_mode") or store["sdh_mode"]) == "translate"
-    return str(P.derive_output_path(video, spec.target_lang, store["subtitle_tag"] or None, ext, video_path, hi))
+    return str(P.derive_output_path(video, spec.target_lang, store["subtitle_tag"] or None, ext, video_path, hi,
+                                    forced=caption == "forced"))
 
 
 async def create_request(

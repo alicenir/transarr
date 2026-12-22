@@ -63,6 +63,23 @@ def pick_source(
     return sorted(unknown, key=rank)[0] if unknown else None
 
 
+def pick_forced_source(subs: list[SubLike], source_langs: list[str], use_embedded: bool = True) -> SubLike | None:
+    """A subtitle with only the lines spoken in another language (en.forced.srt, or a forced track)."""
+    usable = [
+        s for s in subs
+        if s.caption == "forced" and not s.created_by_us and (s.kind == "sidecar" or (use_embedded and s.kind == "embedded"))
+    ]
+    for lang in source_langs:
+        matching = [s for s in usable if s.lang and languages.same_language(s.lang, lang)]
+        if matching:
+            return sorted(matching, key=lambda s: (s.kind == "embedded", s.path))[0]
+    return None
+
+
+def has_forced(subs: list[SubLike], target: str) -> bool:
+    return any(s.kind == "sidecar" and s.caption == "forced" and languages.same_language(s.lang, target) for s in subs)
+
+
 def target_state(subs: list[SubLike], target: str, count_embedded: bool = False) -> str:
     """have | invalid | forced_only | missing for one target language.
 

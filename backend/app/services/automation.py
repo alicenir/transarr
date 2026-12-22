@@ -24,7 +24,7 @@ from sqlalchemy.orm import selectinload
 from .. import languages
 from ..models import Episode, Movie, Season, Show, TaskState, TranslationRequest
 from ..settings_store import SettingsStore
-from .selection import missing_targets, pick_source
+from .selection import has_forced, missing_targets, pick_forced_source, pick_source
 from .translator import ACTIVE, RequestSpec, Translator, create_request, output_path_for
 
 log = logging.getLogger(__name__)
@@ -142,18 +142,9 @@ class Automation:
         wanted = targets or missing_targets(
             owner.subtitles, all_targets, s["first_target_only"], s["count_embedded_targets"]
         )
-        if not wanted:
-            return Decision(reason="already translated")
-        if source_path:
-            source = next((x for x in owner.subtitles if x.path == source_path), None)
-        else:
-            source = pick_source(
-                owner.subtitles, s["source_languages"], all_targets, s["prefer_non_sdh_source"], s["use_embedded_subtitles"]
-            )
-        if source is None:
-            return Decision(reason="no source subtitle")
         d = Decision()
-        for target in wanted:
+
+        def add(source, target: str) -> None:  # noqa: ANN001
             spec = RequestSpec(
                 source_path=source.path,
                 target_lang=target,
@@ -169,11 +160,34 @@ class Automation:
             )
             out = output_path_for(self.store, spec)
             if out in blocked and (respect_rules or skip_blocked):
-                continue
+                return
             if not allow_overwrite and os.path.exists(out):
-                continue
+                return
             d.specs.append(spec)
-        if not d.specs:
+
+        source = None
+        if wanted:
+            if source_path:
+                source = next((x for x in owner.subtitles if x.path == source_path), None)
+            else:
+                source = pick_source(
+                    owner.subtitles, s["source_languages"], all_targets, s["prefer_non_sdh_source"], s["use_embedded_subtitles"]
+                )
+            for target in wanted if source is not None else []:
+                add(source, target)
+        # lines in a third language get their own small file, when the source has one (off by default)
+        if s["forced_enabled"] and not source_path:
+            forced = pick_forced_source(owner.subtitles, s["source_languages"], s["use_embedded_subtitles"])
+            for target in (targets or all_targets) if forced is not None else []:
+                if not has_forced(owner.subtitles, target):
+                    add(forced, target)
+        if d.specs:
+            return d
+        if not wanted:
+            d.reason = "already translated"
+        elif source is None:
+            d.reason = "no source subtitle"
+        else:
             d.reason = "already queued or output exists"
         return d
 

@@ -130,6 +130,7 @@ class RequestSpec:
     source_lang: str | None = None
     trigger: str = "manual"
     options: dict = field(default_factory=dict)  # {"sdh_mode": ...}
+    source_caption: str | None = None  # none|sdh|forced; None = read it from the file name
     context_level: str | None = None  # quick|scene|full, None = the setting
     batch_id: int | None = None
     queue_order: int = 0
@@ -139,7 +140,12 @@ def output_path_for(store: SettingsStore, spec: RequestSpec) -> str:
     video, _ = probe_mod.split_embedded_ref(spec.source_path)
     video_path = spec.video_path or (video if Path(video).suffix.lower() in P.VIDEO_EXTS else None)
     ext = ".ass" if store["output_format"] == "ass" else ".srt"
-    return str(P.derive_output_path(video, spec.target_lang, store["subtitle_tag"] or None, ext, video_path))
+    caption = spec.source_caption
+    if caption is None:
+        caption = "none" if _ is not None else P.parse_sidecar_name(video, Path(video_path).stem if video_path else "").caption
+    # keeps sound descriptions from a subtitle for the hard of hearing: named like one (he.hi.srt)
+    hi = caption == "sdh" and (spec.options.get("sdh_mode") or store["sdh_mode"]) == "translate"
+    return str(P.derive_output_path(video, spec.target_lang, store["subtitle_tag"] or None, ext, video_path, hi))
 
 
 async def create_request(

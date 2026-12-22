@@ -157,6 +157,7 @@ class Automation:
                 episode_id=owner.id if media_type == "episode" else None,
                 video_path=owner.file_path,
                 source_lang=source.lang,
+                source_caption=source.caption,
                 trigger="automation",
                 options=dict(options or {}),
             )

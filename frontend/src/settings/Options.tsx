@@ -52,12 +52,13 @@ export function Languages() {
 // ---------------------------------------------------------------- output
 export function Output() {
   const { s, save } = useSettings();
-  const { list } = useLangs();
+  const { list, name } = useLangs();
   const target = s.target_languages[0] ?? "he";
   const rtl = s.target_languages.some((c) => list.find((l) => l.code === c)?.rtl);
   return (
     <>
-      <Card title="Subtitle file" sub={<>Saved next to the video as <span className="text-text">Movie.{target}{s.subtitle_tag && `.${s.subtitle_tag}`}.{s.output_format}</span></>}>
+      <Card title="Subtitle file" sub={<>Saved next to the video as <span className="text-text">Movie.{target}{s.subtitle_tag && `.${s.subtitle_tag}`}.{s.output_format}</span>
+        {s.sdh_mode === "translate" ? <>, or <span className="text-text">Movie.{target}.hi{s.subtitle_tag && `.${s.subtitle_tag}`}.{s.output_format}</span> when it's translated from a subtitle for the hard of hearing and keeps the sound descriptions. Either one counts as having {name(target)}.</> : "."}</>}>
         <SelectRow k="output_format" label="Format" options={[["srt", "SRT, plays everywhere"], ["ass", "ASS, with built-in alignment and styling"]]} />
         <Labeled label="Extra tag in the file name" hint="Optional. Helps tell these files apart from downloaded ones.">
           {(id) => <CommitInput id={id} className="max-w-60" spellCheck={false} placeholder="None" value={s.subtitle_tag} onCommit={(v) => save({ subtitle_tag: v.trim() })} />}

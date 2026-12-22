@@ -100,7 +100,7 @@ def _wall_state(owner: Movie | Episode, services: Services, reqs: dict[str, Tran
         return "none"
     # a file with the right name but in another language is never replaced on its own
     taken = {x.path for x in owner.subtitles if x.kind == "sidecar"}
-    wanted = [output_path_for(s, RequestSpec(source_path=source.path, target_lang=t, title="", video_path=owner.file_path)) for t in missing]
+    wanted = [output_path_for(s, RequestSpec(source_path=source.path, target_lang=t, title="", video_path=owner.file_path, source_caption=source.caption)) for t in missing]
     return "wrong" if all(w in taken for w in wanted) else "need"
 
 

@@ -358,8 +358,11 @@ def derive_output_path(
     tag: str | None = None,
     ext: str = ".srt",
     video_path: str | Path | None = None,
+    hearing_impaired: bool = False,
 ) -> Path:
-    """Output next to the video: '<video stem>.<lang>[.<tag>]<ext>'."""
+    """Output next to the video: '<video stem>.<lang>[.hi][.<tag>]<ext>'.
+
+    '.hi' marks a subtitle with sound descriptions for the hard of hearing, as players and Plex expect."""
     base = Path(video_path) if video_path else Path(source_path)
     if base.suffix.lower() in VIDEO_EXTS:
         stem = base.stem
@@ -368,7 +371,7 @@ def derive_output_path(
         # a tag left over from an earlier translation ('x.en.lingarr') is not part of the name
         if tag and stem.lower().endswith("." + tag.lower()):
             stem = strip_lang_suffix(stem[: -len(tag) - 1])
-    suffix = f".{target_lang}" + (f".{tag}" if tag else "") + ext
+    suffix = f".{target_lang}" + (".hi" if hearing_impaired else "") + (f".{tag}" if tag else "") + ext
     return base.with_name(stem + suffix)
 
 

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.models import Episode, Movie, TranslationLine, TranslationRequest
 from app.services.rtl_formatter import RLM
 from app.services.translator import RequestSpec, create_request
+from pathlib import Path
 
 from .conftest import HE_WORDS, SRT_EN, make_video
 
@@ -316,3 +317,24 @@ async def test_reading_a_video_shows_and_stops(services, world, sessionmaker_, m
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert procs[0].returncode is not None and services.translator.phase(req.id) is None
+
+
+async def test_a_translation_with_sound_descriptions_is_named_like_one(services):
+    from app.services import parser as P
+    from app.services.translator import output_path_for
+
+    def out(src, **kw):
+        return Path(output_path_for(services.store, RequestSpec(source_path=src, target_lang="he", title="", video_path="/m/Alpha.mkv", **kw))).name
+
+    assert out("/m/Alpha.en.hi.srt") == "Alpha.he.hi.srt"  # sound descriptions are kept by default
+    assert out("/m/Alpha.en.sdh.srt") == "Alpha.he.hi.srt"
+    assert out("/m/Alpha.en.hi.srt", options={"sdh_mode": "strip_tags"}) == "Alpha.he.srt"
+    assert out("/m/Alpha.en.srt") == "Alpha.he.srt"
+    assert out("/m/Alpha.mkv::stream=3", source_caption="sdh") == "Alpha.he.hi.srt"
+    assert out("/m/Alpha.mkv::stream=3") == "Alpha.he.srt"
+    await services.store.update({"sdh_mode": "skip", "subtitle_tag": "transarr"})
+    assert out("/m/Alpha.en.hi.srt") == "Alpha.he.transarr.srt"
+    await services.store.update({"sdh_mode": "translate"})
+    name = out("/m/Alpha.en.hi.srt")
+    assert name == "Alpha.he.hi.transarr.srt"
+    assert P.parse_sidecar_name(name, "Alpha") == P.SidecarName("he", "sdh", ["transarr"])  # still counts as Hebrew

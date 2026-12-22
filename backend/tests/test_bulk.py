@@ -73,7 +73,8 @@ async def test_file_names_of_this_library(services, world, client):
     by_title = {r.title: r for r in await _requests(services)}
     assert by_title["Both (2020)"].source_path.endswith("Both.en.srt")
     assert by_title["Sdh (2020)"].source_path.endswith("Sdh.en.hi.srt")
-    assert by_title["Sdh (2020)"].output_path.endswith("Sdh.he.srt")
+    assert by_title["Sdh (2020)"].output_path.endswith("Sdh.he.hi.srt")  # it keeps the sound descriptions
+    assert by_title["Both (2020)"].output_path.endswith("Both.he.srt")
 
 
 async def test_estimate(services, world, client):

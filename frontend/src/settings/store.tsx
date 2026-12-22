@@ -70,7 +70,7 @@ export function SwitchRow({ k, label, hint }: { k: KeysOf<boolean>; label: strin
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1 pt-3">
         <div className="font-medium">{label}</div>
-        {hint && <div className="mt-0.5 max-w-[60ch] text-[15px] text-mute">{hint}</div>}
+        {hint && <div className="mt-0.5 max-w-[60ch] text-sm text-mute">{hint}</div>}
       </div>
       <Toggle label={label} checked={s[k] as boolean} onChange={(v) => save({ [k]: v })} />
     </div>

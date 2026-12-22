@@ -29,9 +29,9 @@ function Entry({ e, onDone }: { e: LogEntry; onDone: () => Promise<unknown> }) {
     <li className="flex flex-wrap items-start gap-x-5 gap-y-2.5 py-[18px]">
       <time dateTime={e.time} className="num w-[130px] shrink-0 text-mute">{moment(e.time)}</time>
       <div className="min-w-0 flex-1 basis-72">
-        <strong className="block text-[19px] font-medium break-words">{e.title}</strong>
+        <strong className="block text-xl font-medium break-words">{e.title}</strong>
         <span className={`break-words ${bad ? "text-bad" : e.failure ? "text-ok" : "text-mute"}`}>{e.failure && e.resolved ? "Solved" : e.hint}</span>
-        {open && e.detail && <pre className="mt-3 rounded-[14px] bg-s2 p-4 font-mono text-[15px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-soft">{e.detail}</pre>}
+        {open && e.detail && <pre className="mt-3 rounded-ctl bg-s2 p-4 font-mono text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-soft">{e.detail}</pre>}
       </div>
       <div className="flex flex-wrap gap-2">
         {e.detail && <Button aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide details" : "Details"}</Button>}

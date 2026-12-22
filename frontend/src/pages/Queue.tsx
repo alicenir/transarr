@@ -44,9 +44,9 @@ function Row({ r, paused, onAct }: { r: QueueItem; paused: boolean; onAct: (r: Q
   const home = r.movie_id ? `/movie/${r.movie_id}` : r.show_id ? `/show/${r.show_id}` : `/check/${r.id}`;
   return (
     <li className="flex items-center gap-1">
-      <Link href={waiting ? home : `/check/${r.id}`} className="flex min-h-16 min-w-0 flex-1 items-center gap-3.5 rounded-xl hover:text-accent">
+      <Link href={waiting ? home : `/check/${r.id}`} className="flex min-h-16 min-w-0 flex-1 items-center gap-3.5 rounded-ctl hover:text-accent">
         <SmallPoster url={r.poster_url} title={r.title} />
-        <span className="min-w-0 flex-1 py-1"><span className="line-clamp-2 font-medium break-words">{r.title}</span>{r.error && r.status === "failed" && <span className="line-clamp-2 text-[15px] text-mute">{r.error}</span>}</span>
+        <span className="min-w-0 flex-1 py-1"><span className="line-clamp-2 font-medium break-words">{r.title}</span>{r.error && r.status === "failed" && <span className="line-clamp-2 text-sm text-mute">{r.error}</span>}</span>
         <span className={`num whitespace-nowrap ${r.running ? "text-accent" : TONE[STATUS[r.status].tone]}`}>{say}</span>
       </Link>
       {(r.running || waiting) && <Button variant="ghost" icon="x" aria-label={`Stop ${r.title}`} onClick={() => onAct(r, "stop")} />}
@@ -60,15 +60,15 @@ function Stopped({ b, first, onGo, busy }: { b: Batch; first: number | undefined
   const n = Number(cap.replace(/[$\s]/g, ""));
   if (b.paused_reason === "trial") {
     return (
-      <section className="flex flex-wrap items-center gap-4 rounded-card bg-[#17233c] p-6">
-        <div className="min-w-0 flex-1 basis-72"><h2>The first title is ready</h2><p className="mt-1 text-[#c3d0e8]">Look at it, then continue with the other {count(b.total - b.done)}.</p></div>
-        <div className="flex flex-wrap gap-3">{first && <LinkButton href={`/check/${first}`} className="bg-[#26375a]! hover:bg-[#31456e]!">Look at it</LinkButton>}<Button variant="accent" busy={busy} onClick={() => onGo({})}>Continue with the rest</Button></div>
+      <section className="flex flex-wrap items-center gap-4 rounded-card bg-info-bg p-6">
+        <div className="min-w-0 flex-1 basis-72"><h2>The first title is ready</h2><p className="mt-1 text-info">Look at it, then continue with the other {count(b.total - b.done)}.</p></div>
+        <div className="flex flex-wrap gap-3">{first && <LinkButton href={`/check/${first}`} className="bg-info-ctl! hover:bg-info-ctl-hover!">Look at it</LinkButton>}<Button variant="accent" busy={busy} onClick={() => onGo({})}>Continue with the rest</Button></div>
       </section>
     );
   }
   if (b.paused_reason === "service") {
     return (
-      <section className="flex flex-wrap items-center gap-4 rounded-card bg-[#391a1a] p-6">
+      <section className="flex flex-wrap items-center gap-4 rounded-card bg-bad-bg p-6">
         <div className="min-w-0 flex-1 basis-72"><h2>Your AI service stopped working</h2><p className="mt-1 text-[#f0cccc]">{plural(b.total - b.done, "title")} waiting, and finished lines are kept. The log says what went wrong.</p></div>
         <div className="flex flex-wrap gap-3"><LinkButton href="/log" className="bg-[#5a2b2b]! hover:bg-[#6b3535]!">Open the log</LinkButton><Button variant="primary" busy={busy} onClick={() => onGo({})}>Try again</Button></div>
       </section>
@@ -76,7 +76,7 @@ function Stopped({ b, first, onGo, busy }: { b: Batch; first: number | undefined
   }
   if (b.paused_reason !== "cap") return null;
   return (
-    <section className="flex flex-wrap items-end gap-4 rounded-card bg-[#33240f] p-6">
+    <section className="flex flex-wrap items-end gap-4 rounded-card bg-warn-bg p-6">
       <div className="min-w-0 flex-1 basis-72"><h2>Stopped at your {money(b.cap_usd ?? 0)} limit</h2><p className="mt-1 text-[#ecd9bd]">{count(b.total - b.done)} titles are left. Finished lines are kept.</p></div>
       <label className="flex flex-col gap-1.5 font-medium">New limit, in dollars<input className="field w-36!" inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} /></label>
       <Button variant="primary" className="min-h-13!" busy={busy} disabled={!(n > b.spent_usd)} onClick={() => onGo({ cap_usd: n })}>Continue</Button>

@@ -22,7 +22,7 @@ function useNav() {
   const items = [
     { href: "/", label: "Library", on: ["", "movie", "show", "translate"] },
     { href: "/queue", label: "Queue", on: ["queue", "check"], badge: active || null, tone: "bg-accent text-deep", hint: `${active} in the queue` },
-    { href: "/tasks", label: "Tasks", on: ["tasks", "log"], badge: failures || null, tone: "bg-bad text-[#2b0705]", hint: `${failures} failed` },
+    { href: "/tasks", label: "Tasks", on: ["tasks", "log"], badge: failures || null, tone: "bg-bad text-on-bad", hint: `${failures} failed` },
     ...(rtl ? [{ href: "/screens", label: rtlName, on: ["screens"] }] : []),
     { href: "/settings", label: "Settings", on: ["settings"] },
   ];
@@ -37,7 +37,8 @@ function Shell({ children, user, onSignOut }: { children: ReactNode; user: strin
   return (
     <>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-ctl focus:bg-s3 focus:p-3">Skip to content</a>
-      <header className="mx-auto flex max-w-[1440px] items-center gap-7 px-4 pt-4 pb-1 sm:px-10 sm:py-5">
+      <div className="md:sticky md:top-0 md:z-30 md:bg-ink/80 md:shadow-[inset_0_-1px_0_rgb(255_255_255/0.06)] md:backdrop-blur-xl">
+      <header className="mx-auto flex max-w-[1440px] items-center gap-7 px-4 pt-4 pb-1 sm:px-10 sm:py-4">
         <Link href="/" aria-label="TransArr, your library" className="inline-flex min-h-12 items-center"><Logo /></Link>
         <nav aria-label="Main" className="hidden flex-1 gap-1 md:flex">
           {nav.map((n) => (
@@ -48,13 +49,14 @@ function Shell({ children, user, onSignOut }: { children: ReactNode; user: strin
         </nav>
         {user && <Button variant="ghost" className="ml-auto" onClick={onSignOut}>Sign out</Button>}
       </header>
-      <main id="main" className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 pt-3 pb-32 sm:px-10 md:pb-12">
+      </div>
+      <main id="main" className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 pt-3 pb-32 sm:px-10 md:pt-6 md:pb-12">
         {!connected && <p role="status" className="flex items-center gap-2 rounded-ctl bg-s1 px-4 py-3 text-warn"><Icon name="warn" size={18} />Live updates are paused. Reconnecting.</p>}
         {children}
       </main>
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col bg-ink px-2 pt-1 pb-[max(8px,env(safe-area-inset-bottom))] md:hidden">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col bg-ink/90 px-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-xl pt-1 pb-[max(8px,env(safe-area-inset-bottom))] md:hidden">
         {nav.map((n) => (
-          <Link key={n.href} href={n.href} aria-current={n.current ? "page" : undefined} className={`relative flex min-h-13 items-center justify-center text-[15px] ${n.current ? "font-semibold text-white" : "text-mute"}`}>
+          <Link key={n.href} href={n.href} aria-current={n.current ? "page" : undefined} className={`relative flex min-h-13 items-center justify-center text-sm ${n.current ? "font-semibold text-white" : "text-mute"}`}>
             {n.label}
             {n.badge !== null && <span aria-label={n.hint} className={`absolute top-2 left-[calc(50%+24px)] h-2.5 w-2.5 rounded-full ${n.tone}`} />}
           </Link>

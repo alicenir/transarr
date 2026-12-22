@@ -18,7 +18,7 @@ const MODE: Record<RtlMode, string> = { strong: "the strongest direction marks",
 function Picture({ kind, line, marked, on, onPick, n }: { kind: Seen; line: string; marked: string; on: boolean; onPick: () => void; n: number }) {
   const text = kind.startsWith("boxes") ? marked.replace(MARKS, "▯") : line;
   return (
-    <button type="button" aria-pressed={on} aria-label={`Picture ${n}`} onClick={onPick} className={`@container flex aspect-video items-end justify-center rounded-[18px] px-2.5 pb-4 ${on ? "shadow-[0_0_0_4px_#0f0f11,0_0_0_8px_var(--color-accent)]" : ""}`} style={{ background: SKY }}>
+    <button type="button" aria-pressed={on} aria-label={`Picture ${n}`} onClick={onPick} className={`@container flex aspect-video items-end justify-center rounded-ctl px-2.5 pb-4 ${on ? "shadow-[0_0_0_4px_#0f0f11,0_0_0_8px_var(--color-accent)]" : ""}`} style={{ background: SKY }}>
       <bdo dir="ltr" style={{ unicodeBidi: "normal" }}><span dir={kind.endsWith("jumped") ? "ltr" : "rtl"} lang="he" className={`sub block whitespace-nowrap! ${kind.startsWith("boxes") ? "text-[clamp(10px,4.7cqw,20px)]" : "text-[clamp(11px,6cqw,22px)]"}`}>{text}</span></bdo>
     </button>
   );
@@ -95,8 +95,8 @@ export function ScreensPage() {
         </div>
       </section>
       {changed && (
-        <section className="flex flex-wrap items-center gap-4 rounded-card bg-[#17233c] p-6">
-          <div className="min-w-0 flex-1 basis-72"><h2>Update the subtitles you already have?</h2><p className="mt-1 text-[#c3d0e8]">New files follow the change. {plural(data.finished_files, "finished file")} can be saved again the same way. It's free and quick.</p></div>
+        <section className="flex flex-wrap items-center gap-4 rounded-card bg-info-bg p-6">
+          <div className="min-w-0 flex-1 basis-72"><h2>Update the subtitles you already have?</h2><p className="mt-1 text-info">New files follow the change. {plural(data.finished_files, "finished file")} can be saved again the same way. It's free and quick.</p></div>
           <div className="flex gap-3"><Button variant="ghost" className="text-white!" onClick={() => setChanged(false)}>Not now</Button><Button variant="accent" busy={busy === "rewrite"} onClick={rewrite}>Save them again</Button></div>
         </section>
       )}
@@ -105,12 +105,12 @@ export function ScreensPage() {
           <h2 className="mb-4">The same lines on a player that ignores direction</h2>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px]">
-              <thead><tr className="text-[17px]"><th scope="col" className="w-[22%] px-3 pb-3 text-left font-medium">Tricky line</th><th scope="col" className="w-[39%] px-3 pb-3 font-medium">Ordinary subtitle file</th><th scope="col" className="w-[39%] px-3 pb-3 font-medium">With TransArr</th></tr></thead>
+              <thead><tr className="text-lg"><th scope="col" className="w-[22%] px-3 pb-3 text-left font-medium">Tricky line</th><th scope="col" className="w-[39%] px-3 pb-3 font-medium">Ordinary subtitle file</th><th scope="col" className="w-[39%] px-3 pb-3 font-medium">With TransArr</th></tr></thead>
               <tbody>
                 {data.tricky.map((t) => (
                   <tr key={t.name} className="border-t border-line">
                     <th scope="row" className="px-3 py-3.5 text-left font-normal text-mute">{t.name}</th>
-                    {[t.plain, t.ours].map((ls, i) => <td key={i} className="px-3 py-3.5 text-center">{ls.map((l, j) => <div key={j} dir="ltr" lang="he" className={`text-[21px] leading-snug font-medium ${i ? "" : "text-bad"}`}>{l}</div>)}</td>)}
+                    {[t.plain, t.ours].map((ls, i) => <td key={i} className="px-3 py-3.5 text-center">{ls.map((l, j) => <div key={j} dir="ltr" lang="he" className={`text-xl leading-snug font-medium ${i ? "" : "text-bad"}`}>{l}</div>)}</td>)}
                   </tr>
                 ))}
               </tbody>
@@ -122,7 +122,7 @@ export function ScreensPage() {
           {!data.players.length && <p className="text-mute">None tested yet. Until then files use {MODE[data.mode]}.</p>}
           <ul>
             {data.players.map((p) => (
-              <li key={p.id} className="flex min-h-16 items-center gap-3"><span className="min-w-0 flex-1 text-[17px] font-medium break-words">{p.name}</span>
+              <li key={p.id} className="flex min-h-16 items-center gap-3"><span className="min-w-0 flex-1 text-lg font-medium break-words">{p.name}</span>
                 <span className={p.result === "perfect" ? "text-ok" : p.result ? "text-warn" : "text-mute"}>{p.result ? SHORT[p.result] : "Not tested"}</span>
                 <Button variant="ghost" icon="x" aria-label={`Remove ${p.name}`} onClick={() => remove(p)} /></li>
             ))}
@@ -134,8 +134,8 @@ export function ScreensPage() {
               onPointerUp={() => len !== data.max_line_chars && void run("len", async () => { await api.patch("/settings", { max_line_chars: len }); if (data.finished_files) setChanged(true); await reload(); await reloadTarget(); })}
               onKeyUp={() => len !== data.max_line_chars && void run("len", async () => { await api.patch("/settings", { max_line_chars: len }); if (data.finished_files) setChanged(true); await reload(); })} />
           </label>
-          <div aria-hidden className="mt-3 overflow-hidden rounded-2xl px-3 py-7 text-center" style={{ background: SKY }}>
-            {data.wraps[String(Math.min(50, Math.max(28, len)))]?.map((w, i) => <div key={i} dir="rtl" lang="he" className="sub text-[15px] whitespace-nowrap!">{w}</div>)}
+          <div aria-hidden className="mt-3 overflow-hidden rounded-ctl px-3 py-7 text-center" style={{ background: SKY }}>
+            {data.wraps[String(Math.min(50, Math.max(28, len)))]?.map((w, i) => <div key={i} dir="rtl" lang="he" className="sub text-sm whitespace-nowrap!">{w}</div>)}
           </div>
         </section>
       </div>

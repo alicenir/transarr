@@ -49,7 +49,7 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
           }} />
         ) : (
           <div className="flex items-center gap-3">
-            <div className="flex-1">Ask for a username and password{auth.user && <span className="block text-[15px] text-mute">Signed in as {auth.user}</span>}</div>
+            <div className="flex-1">Ask for a username and password{auth.user && <span className="block text-sm text-mute">Signed in as {auth.user}</span>}</div>
             <Toggle label="Ask for a username and password" checked={s.auth_enabled} onChange={setLogin} />
           </div>
         )}

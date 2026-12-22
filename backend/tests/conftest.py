@@ -59,6 +59,7 @@ class FakeWorld:
         self.fix = "שורה קצרה"
         self.tokens = (100, 50)
         self.commands: list[tuple[str, dict]] = []
+        self.scans: list[tuple[str, str, dict]] = []  # Plex and Jellyfin rescans
         self.sent: list[tuple[str, str, str]] = []  # (host, path, body) of Telegram and Discord calls
         self.chat_answers: list[tuple[int, dict]] = []  # Telegram answers to give first, before "ok"
         self.updates: list[dict] = []
@@ -101,6 +102,28 @@ class FakeWorld:
                 status, body = self.chat_answers.pop(0)
                 return httpx.Response(status, json=body)
             return httpx.Response(200, json={"ok": True})
+        if host == "plex.test":
+            if req.headers.get("X-Plex-Token") != "plex-token":
+                return httpx.Response(401)
+            if path == "/":
+                return httpx.Response(200, json={"MediaContainer": {"version": "1.41.3", "friendlyName": "NAS"}})
+            if path == "/library/sections":
+                return httpx.Response(200, json={"MediaContainer": {"Directory": [
+                    {"key": "1", "type": "movie", "title": "Movies", "Location": [{"path": "/data/movies"}]},
+                    {"key": "2", "type": "show", "title": "TV", "Location": [{"path": "/data/tv"}]},
+                    {"key": "3", "type": "artist", "title": "Music", "Location": [{"path": "/data/music"}]}]}})
+            self.scans.append((host, path, dict(req.url.params)))
+            return httpx.Response(200)
+        if host == "jf.test":
+            if 'Token="jf-key"' not in req.headers.get("Authorization", ""):
+                return httpx.Response(401)
+            if path == "/System/Info":
+                return httpx.Response(200, json={"Version": "10.10.7", "ServerName": "NAS"})
+            if path == "/Library/VirtualFolders":
+                return httpx.Response(200, json=[{"Name": "Movies", "CollectionType": "movies", "ItemId": "m1", "Locations": ["/movies"]},
+                                                 {"Name": "Shows", "CollectionType": "tvshows", "ItemId": "s1", "Locations": ["/tv"]}])
+            self.scans.append((host, path, _json.loads(req.content)))
+            return httpx.Response(204)
         if req.method == "POST" and path.endswith("/command"):
             self.commands.append((host, _json.loads(req.content)))
             return httpx.Response(201, json={})

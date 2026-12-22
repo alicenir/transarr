@@ -115,7 +115,7 @@ class ArrClient:
         return f"{self.base_url}{self.api_prefix}{path}"
 
     async def request(self, method: str, path: str, *, params: dict | None = None, json: Any = None, attempts: int = 3) -> Any:
-        headers = {self.key_header: self.api_key, "Accept": "application/json"}
+        headers = {self.key_header: self.api_key, "Accept": "application/json", **self._headers()}
         last: Exception | None = None
         for i in range(attempts):
             try:
@@ -139,6 +139,9 @@ class ArrClient:
             except ValueError:
                 return resp.text
         raise last or ArrError(f"{method} {path}: failed")
+
+    def _headers(self) -> dict:
+        return {}
 
     async def get(self, path: str, **params: Any) -> Any:
         return await self.request("GET", path, params=params or None)

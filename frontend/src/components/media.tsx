@@ -19,7 +19,7 @@ export const StatusText = ({ status, progress }: { status: ReqStatus; progress?:
   </span>
 );
 
-const badge = "inline-flex min-h-9 items-center gap-1.5 rounded-[10px] px-2.5 text-[15px] font-medium whitespace-nowrap";
+const badge = "inline-flex min-h-9 items-center gap-1.5 rounded-chip px-2.5 text-sm font-medium whitespace-nowrap";
 
 function TargetBadge({ lang, t, own }: { lang: string; t: TargetState; own: boolean }) {
   const { name } = useLangs();
@@ -61,9 +61,9 @@ export function Badges({ item, onPick }: { item: MediaItem; onPick: (s: Sub) => 
           ? <button key={s.id} type="button" title={`${about}. Translate from this`} onClick={() => onPick(s)} className={`${badge} bg-s2 hover:bg-s3`}>{label}</button>
           : <span key={s.id} title={about} className={`${badge} text-mute opacity-70`}>{label}</span>;
       })}
-      {all.length > 5 && <span className="text-[15px] text-mute" title={all.slice(5).map((s) => s.lang_name).join(", ")}>+{all.length - 5}</span>}
-      {!item.subtitles.length && !item.file_missing && <span className="text-[15px] text-mute">No subtitles found</span>}
-      {item.file_missing && <span className="inline-flex items-center gap-1 text-[15px] text-bad" title={item.file_path ?? undefined}><Icon name="warn" size={14} />File not found</span>}
+      {all.length > 5 && <span className="text-sm text-mute" title={all.slice(5).map((s) => s.lang_name).join(", ")}>+{all.length - 5}</span>}
+      {!item.subtitles.length && !item.file_missing && <span className="text-sm text-mute">No subtitles found</span>}
+      {item.file_missing && <span className="inline-flex items-center gap-1 text-sm text-bad" title={item.file_path ?? undefined}><Icon name="warn" size={14} />File not found</span>}
     </div>
   );
 }
@@ -129,7 +129,7 @@ export function Poster({ url, title, size = 342 }: { url: string | null; title: 
   const hue = HUES[[...title].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
   return <span aria-hidden className="flex h-full w-full items-end p-[8%] text-left font-semibold text-white/90" style={{ background: `linear-gradient(${hue}, #101014)` }}>{size === 342 && <span className="line-clamp-5 text-lg leading-tight break-words">{title}</span>}</span>;
 }
-export const SmallPoster = ({ url, title }: { url: string | null; title: string }) => <span className="block h-[51px] w-[34px] shrink-0 overflow-hidden rounded-[7px]"><Poster url={url} title={title} size={92} /></span>;
+export const SmallPoster = ({ url, title }: { url: string | null; title: string }) => <span className="block h-[51px] w-[34px] shrink-0 overflow-hidden rounded-chip"><Poster url={url} title={title} size={92} /></span>;
 
 export function DelayEditor({ value, fallback, onSave }: { value: number | null; fallback: number; onSave: (hours: number | null) => Promise<unknown> }) {
   const [v, setV] = useState(value === null ? "" : String(value));

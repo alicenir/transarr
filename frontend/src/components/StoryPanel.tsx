@@ -16,17 +16,17 @@ function Person({ c, color, onChange, onRemove, onOpen, open }: { c: Character; 
   return (
     <li className="py-1">
       <div className="flex min-h-[72px] flex-wrap items-center gap-x-4 gap-y-2">
-        <span aria-hidden className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-full text-[19px] font-semibold text-deep" style={{ background: color }}>{c.name[0]?.toUpperCase()}</span>
-        <button type="button" aria-expanded={open} onClick={onOpen} className="min-w-0 flex-1 basis-40 rounded-lg text-left">
+        <span aria-hidden className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-full text-xl font-semibold text-deep" style={{ background: color }}>{c.name[0]?.toUpperCase()}</span>
+        <button type="button" aria-expanded={open} onClick={onOpen} className="min-w-0 flex-1 basis-40 rounded-chip text-left">
           <strong className="text-lg font-semibold break-words">{c.name}</strong>{c.target_name && <span dir={rtl ? "rtl" : "ltr"} lang={code} className="ml-2 text-lg text-soft">{c.target_name}</span>}
           <span className="block text-mute">{c.note || (c.gender === "unknown" ? "Not sure who this is" : "Edit")}</span>
         </button>
-        <span role="group" aria-label={`${c.name} is`} className="flex rounded-2xl bg-s2 p-1">
-          {pick.map(([v, label]) => <button key={v} type="button" aria-pressed={c.gender === v} aria-label={`${c.name}: ${label}`} onClick={() => onChange({ ...c, gender: v, edited: true })} className={`min-h-11 min-w-15 rounded-xl px-3 font-medium ${c.gender === v ? "bg-white text-black" : "text-soft"}`}>{label}</button>)}
+        <span role="group" aria-label={`${c.name} is`} className="flex rounded-ctl bg-s2 p-1">
+          {pick.map(([v, label]) => <button key={v} type="button" aria-pressed={c.gender === v} aria-label={`${c.name}: ${label}`} onClick={() => onChange({ ...c, gender: v, edited: true })} className={`min-h-11 min-w-15 rounded-ctl px-3 font-medium ${c.gender === v ? "bg-white text-black" : "text-soft"}`}>{label}</button>)}
         </span>
       </div>
       {open && (
-        <div className="mt-1 mb-3 grid gap-3 rounded-[18px] bg-s2 p-4 [&_.field]:bg-s3! sm:grid-cols-2">
+        <div className="mt-1 mb-3 grid gap-3 rounded-ctl bg-s2 p-4 [&_.field]:bg-s3! sm:grid-cols-2">
           <Labeled label="Name">{(id) => <input id={id} className="field" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} onBlur={commit} />}</Labeled>
           <Labeled label="Name in the subtitles">{(id) => <input id={id} dir="auto" className="field" value={d.target_name} onChange={(e) => setD({ ...d, target_name: e.target.value })} onBlur={commit} />}</Labeled>
           <div className="sm:col-span-2"><Labeled label="Who this is">{(id) => <input id={id} className="field" maxLength={120} value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} onBlur={commit} />}</Labeled></div>
@@ -51,12 +51,12 @@ function Changes({ kind, id, person, nonce }: { kind: Kind; id: number; person: 
     });
   };
   return (
-    <section className="rounded-card bg-[#17233c] p-[18px] sm:p-6">
+    <section className="rounded-card bg-info-bg p-[18px] sm:p-6">
       <h2>What it changes</h2>
-      <p className="mt-1.5 mb-4 text-[#c3d0e8]">Lines said by or to {person.name}, as they are now.</p>
+      <p className="mt-1.5 mb-4 text-info">Lines said by or to {person.name}, as they are now.</p>
       <ul className="flex flex-col gap-5">
         {data.lines.slice(0, 5).map((l, i) => (
-          <li key={i}><span className="text-[#c3d0e8]">{[l.speaker, l.addressee].filter(Boolean).join(" to ")}: {bare(l.source)}</span>
+          <li key={i}><span className="text-info">{[l.speaker, l.addressee].filter(Boolean).join(" to ")}: {bare(l.source)}</span>
             <div dir={rtl ? "rtl" : "ltr"} lang={code} className="mt-1 text-[24px] leading-snug font-medium whitespace-pre-line">{bare(l.target ?? "")}</div></li>
         ))}
       </ul>
@@ -140,7 +140,7 @@ export function StoryPanel({ kind, id, readFrom, nonce }: { kind: Kind; id: numb
         <section className="card">
           <h2 className="mb-3">The story</h2>
           <Labeled label="What the translator knows. Edit it freely." hint={data.read_at ? `Read ${ago(data.read_at)}.` : undefined}>
-            {(x) => <textarea id={x} dir="auto" rows={4} className="field text-[17px]!" placeholder="Two siblings cross the country by train. They tease each other all the way." value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text.trim() !== data.summary) void save({ summary: text.trim() }); }} />}
+            {(x) => <textarea id={x} dir="auto" rows={4} className="field text-lg!" placeholder="Two siblings cross the country by train. They tease each other all the way." value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text.trim() !== data.summary) void save({ summary: text.trim() }); }} />}
           </Labeled>
           <div className="mt-5 grid gap-5 sm:grid-cols-2">
             <Labeled label="How they talk">{(x) => <select id={x} className="field" value={data.register} onChange={(e) => save({ register: e.target.value as Story["register"] })}><option value="everyday">Everyday {name}</option><option value="slang">Street slang</option><option value="formal">Formal</option><option value="period">Period or fantasy</option></select>}</Labeled>

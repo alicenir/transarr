@@ -4,13 +4,18 @@ import { api, errText, useApi, type Detected, type Mapping } from "../lib/api";
 import { plural } from "../lib/format";
 import { Card, SwitchRow, useSettings } from "./store";
 
+const KEY = { label: "API key", hint: (name: string) => `In ${name}: Settings, General.` };
 const APPS = {
-  radarr: { name: "Radarr", port: 7878, what: "Your movies." },
-  sonarr: { name: "Sonarr", port: 8989, what: "Your TV shows." },
-  bazarr: { name: "Bazarr", port: 6767, what: "Optional. Told to rescan after a subtitle is written." },
+  radarr: { name: "Radarr", port: 7878, what: "Your movies.", key: KEY },
+  sonarr: { name: "Sonarr", port: 8989, what: "Your TV shows.", key: KEY },
+  bazarr: { name: "Bazarr", port: 6767, what: "Optional. Told to rescan after a subtitle is written.", key: KEY },
+  plex: { name: "Plex", port: 32400, what: "Optional. Looks at the title again after a subtitle is written, so it shows up right away.",
+    key: { label: "Plex token", hint: () => "In Plex, open any movie, choose Get Info, then View XML. The token is at the end of the address, after X-Plex-Token=." } },
+  jellyfin: { name: "Jellyfin", port: 8096, what: "Optional, also for Emby. Looks at the title again after a subtitle is written, so it shows up right away.",
+    key: { label: "API key", hint: () => "In Jellyfin: Dashboard, API Keys, then +." } },
 } as const;
 type App = keyof typeof APPS;
-interface TestResult { ok: boolean; version?: string; app?: string; error?: string }
+interface TestResult { ok: boolean; version?: string; app?: string; error?: string; libraries?: string[] }
 
 /** Turn a client error into something to act on. */
 function explain(name: string, e?: string) {
@@ -23,7 +28,7 @@ function explain(name: string, e?: string) {
 
 export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
   const { s, save } = useSettings();
-  const { name, port, what } = APPS[app];
+  const { name, port, what, key: keyText } = APPS[app];
   const secret = s[`${app}_api_key`];
   const savedUrl = s[`${app}_url`];
   const [url, setUrl] = useState(savedUrl);
@@ -56,13 +61,13 @@ export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
     if (await save({ [`${app}_url`]: "", [`${app}_api_key`]: "" })) { setUrl(""); setKey(""); setResult(null); }
   };
   return (
-    <Card title={name} sub={what} action={connected && <span className="flex min-h-8 items-center gap-1.5 text-[15px] text-ok"><Icon name="check" size={16} />Set up</span>}>
+    <Card title={name} sub={what} action={connected && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />Set up</span>}>
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         <div className="grid gap-4 md:grid-cols-2">
           <Labeled label="Address">
             {(id) => <input id={id} className="field" inputMode="url" autoComplete="off" spellCheck={false} placeholder={`http://192.168.1.10:${port}`} value={url} onChange={(e) => setUrl(e.target.value)} />}
           </Labeled>
-          <Labeled label="API key" hint={`In ${name}: Settings, General.`}>
+          <Labeled label={keyText.label} hint={keyText.hint(name)}>
             {(id) => <input id={id} type="password" className="field" autoComplete="new-password" spellCheck={false} placeholder={secret.set ? `Saved (${secret.masked})` : ""} value={key} onChange={(e) => setKey(e.target.value)} />}
           </Labeled>
         </div>
@@ -70,7 +75,7 @@ export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
           <Button type="submit" variant={connected ? "soft" : "primary"} busy={busy} disabled={!url.trim() || (!key.trim() && !secret.set)}>{connected ? "Test and save" : `Connect ${name}`}</Button>
           {connected && <Button variant="ghost" onClick={disconnect}>Disconnect</Button>}
           {result && (result.ok
-            ? <span role="status" className="flex items-center gap-1.5 text-ok"><Icon name="check" size={16} />Connected{result.version && `, version ${result.version}`}</span>
+            ? <span role="status" className="flex items-center gap-1.5 text-ok"><Icon name="check" size={16} />Connected{result.version && `, version ${result.version}`}{result.libraries && (result.libraries.length ? `. Libraries: ${result.libraries.join(", ")}` : ". No movie or TV libraries found.")}</span>
             : <span role="alert" className="min-w-0 break-words text-bad">{explain(name, result.error)}</span>)}
         </div>
       </form>
@@ -92,7 +97,7 @@ export function PathMappingCard() {
     <Card title="Path mapping" sub="Radarr and Sonarr may see your files under a different folder than TransArr does. Detect compares real files on both sides."
       action={<Button busy={busy === "detect"} onClick={detect}>Detect automatically</Button>}>
       {found && (
-        <div role="status" className="grid gap-3 rounded-[18px] bg-s2 p-4">
+        <div role="status" className="grid gap-3 rounded-ctl bg-s2 p-4">
           {found.errors.map((e) => <p key={e} className="break-words text-bad">{e}</p>)}
           {same.map((p) => <p key={p.remote_prefix} className="flex items-center gap-2"><Icon name="check" size={16} className="text-ok" /><span className="wrap-anywhere">{p.remote_prefix} is the same on both sides, no mapping needed.</span></p>)}
           {fresh.map((p) => <p key={p.remote_prefix} className="wrap-anywhere">{p.remote_prefix} → {p.local_prefix} <span className="num text-mute">({plural(p.matched, "file")} matched)</span></p>)}
@@ -106,7 +111,7 @@ export function PathMappingCard() {
               })}>Use {fresh.length === 1 ? "this mapping" : "these mappings"}</Button>
             </div>
           )}
-          {found.unmatched.length > 0 && <p className="text-[15px] wrap-anywhere text-warn">Couldn't find {plural(found.unmatched.length, "sampled file")}, for example {found.unmatched[0].remote_path}</p>}
+          {found.unmatched.length > 0 && <p className="text-sm wrap-anywhere text-warn">Couldn't find {plural(found.unmatched.length, "sampled file")}, for example {found.unmatched[0].remote_path}</p>}
           {!found.errors.length && !found.proposals.length && !found.unmatched.length && <p className="text-mute">No files to compare yet. Connect Radarr or Sonarr first.</p>}
         </div>
       )}
@@ -176,6 +181,8 @@ export function Connections() {
       <ArrCard app="sonarr" />
       <PathMappingCard />
       <ArrCard app="bazarr" />
+      <ArrCard app="plex" />
+      <ArrCard app="jellyfin" />
       <WebhooksCard />
       <Card title="New titles">
         <SwitchRow k="radarr_default_include" label="Include new movies in automatic translation" />

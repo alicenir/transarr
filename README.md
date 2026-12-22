@@ -25,6 +25,7 @@ Any target language works. Hebrew and other right-to-left languages get special 
 - **Live progress.** Watch lines arrive, and resume after a restart without paying twice.
 - **Timing check.** Compares the subtitle with the sound of the video before anything is paid for, and
   corrects lines that come too early or too late. Uses no AI.
+- **Plex and Jellyfin.** Told to look at the title again after a subtitle is written, so it shows up right away.
 - **Telegram and Discord.** A message with the poster when a title is ready: lines, lines to check, cost,
   model, time, timing and a sample line, with a button back to TransArr. Also failures, problems that
   need you, and one summary per bulk translation.

@@ -12,13 +12,15 @@ Why it works this way: `docs/DESIGN.md`. User-facing overview: `README.md`.
 - Language detection: lingua, offline, per file and per line. Embedded tracks: ffprobe/ffmpeg.
 - Frontend: React 19 + Vite + TypeScript + Tailwind 4, no router/state/chart libraries. Built to static
   files and served by FastAPI on **8787**.
-- Theme: true black `#000`, cards `#0f0f11`, controls `#1c1c20`, one accent `#8ab4ff`, white for the main
-  action, Rubik, borderless, 48px+ touch targets, `dir` set from the language of each line.
+- Theme: true black `#000`, cards `#0f0f11` with a faint inset edge, controls `#1c1c20`, one accent `#7aa9ff`,
+  white for the main action, Rubik, 48px+ touch targets, `dir` set from the language of each line. Colours,
+  the type scale (15/16/18/20/24) and the three corners (chip 10, control 14, card 24) are tokens in
+  `index.css`; don't add one-off values.
 
 ## Layout
 ```
 backend/app/{main,config,db,models,schemas,settings_store,languages}.py
-backend/app/connectors/  radarr, sonarr, bazarr, probe (ffprobe)
+backend/app/connectors/  radarr, sonarr, bazarr, mediaserver (Plex, Jellyfin), probe (ffprobe)
 backend/app/services/    library (sync + path mapping), selection (what's missing, best source),
                          automation (scheduled runs), bulk (estimate + batches), tasks (cron),
                          translator (queue + workers), router (AI services), story (context),

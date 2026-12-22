@@ -55,7 +55,7 @@ export interface Service {
 export interface Provider { id: string; name: string; needs_key: boolean; needs_base_url?: boolean; default_model: string; models: string[]; prices: Record<string, { in: number; out: number }>; note: string; key_url?: string }
 export interface Secret { set: boolean; masked: string | null }
 export interface Settings {
-  radarr_url: string; radarr_api_key: Secret; sonarr_url: string; sonarr_api_key: Secret; bazarr_url: string; bazarr_api_key: Secret;
+  radarr_url: string; radarr_api_key: Secret; plex_url: string; plex_api_key: Secret; jellyfin_url: string; jellyfin_api_key: Secret; sonarr_url: string; sonarr_api_key: Secret; bazarr_url: string; bazarr_api_key: Secret;
   radarr_default_include: boolean; sonarr_default_include: boolean; skip_unmonitored: boolean;
   source_languages: string[]; target_languages: string[]; first_target_only: boolean;
   output_format: string; rtl_mode: RtlMode; write_bom: boolean; max_line_chars: number; max_lines: number; subtitle_tag: string; add_credit: boolean; check_timing: boolean;

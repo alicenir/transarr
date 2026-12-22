@@ -15,7 +15,7 @@ export const TitlePage = ({ kind, id }: { kind: "movie" | "show"; id: number }) 
 function Head({ title, poster, sub, children }: { title: string; poster: string | null; sub: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex items-end gap-5 sm:items-center sm:gap-6">
-      <span className="hidden aspect-2/3 w-[120px] shrink-0 overflow-hidden rounded-2xl sm:block"><Poster url={poster} title={title} /></span>
+      <span className="hidden aspect-2/3 w-[120px] shrink-0 overflow-hidden rounded-ctl sm:block"><Poster url={poster} title={title} /></span>
       <div className="min-w-0 flex-1"><PageHead title={title} back={back} sub={sub}>{children}</PageHead></div>
     </div>
   );
@@ -63,12 +63,12 @@ function MoviePage({ id }: { id: number }) {
         <section className="card">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2>Subtitles</h2><Button busy={busy === "rescan"} onClick={() => run("rescan", async () => { await api.post(`/movies/${id}/rescan`); await reload(); })}>Look again</Button></div>
           <Badges item={m} onPick={(s) => setDialog({ s })} />
-          <p className="mt-4 text-[15px] wrap-anywhere text-mute">{m.file_path}</p>
+          <p className="mt-4 text-sm wrap-anywhere text-mute">{m.file_path}</p>
           {m.file_missing && <p className="mt-2 text-bad">Radarr reports this file, but TransArr can't see it at that path. <Link href="/settings/connections" className="underline">Check path mapping</Link></p>}
           {!!m.requests?.length && (
             <ul className="mt-4">
               {m.requests.map((r) => (
-                <li key={r.id}><Link href={`/check/${r.id}`} className="flex min-h-14 flex-wrap items-center gap-x-4 rounded-xl hover:text-accent"><span>{lang(r.source_lang)} to {lang(r.target_lang)}</span><StatusText status={r.status} progress={r.progress} /><span className="ml-auto text-[15px] text-mute">{ago(r.completed_at ?? r.created_at)}</span></Link></li>
+                <li key={r.id}><Link href={`/check/${r.id}`} className="flex min-h-14 flex-wrap items-center gap-x-4 rounded-ctl hover:text-accent"><span>{lang(r.source_lang)} to {lang(r.target_lang)}</span><StatusText status={r.status} progress={r.progress} /><span className="ml-auto text-sm text-mute">{ago(r.completed_at ?? r.created_at)}</span></Link></li>
               ))}
             </ul>
           )}
@@ -120,7 +120,7 @@ function ShowPage({ id }: { id: number }) {
           <div key={s.id} className="py-1">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="min-w-0 flex-1">
-                <button type="button" aria-expanded={opened.has(s.id)} onClick={() => flip(s)} className="flex min-h-14 w-full items-center gap-2.5 rounded-xl text-left text-lg font-medium hover:text-accent">
+                <button type="button" aria-expanded={opened.has(s.id)} onClick={() => flip(s)} className="flex min-h-14 w-full items-center gap-2.5 rounded-ctl text-left text-lg font-medium hover:text-accent">
                   <Icon name={opened.has(s.id) ? "down" : "next"} size={18} />
                   <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
                     <span className="whitespace-nowrap">{seasonName(s)}</span>
@@ -134,13 +134,13 @@ function ShowPage({ id }: { id: number }) {
             {opened.has(s.id) && (
               <ul className="pb-2">
                 {s.episodes.map((e) => (
-                  <li key={e.id} className={`flex min-h-15 items-center gap-3 py-1.5 max-sm:grid max-sm:grid-cols-[1.75rem_minmax(0,1fr)_auto] max-sm:gap-y-0 max-sm:py-2.5 ${show.include && s.include && e.include ? "" : "[&_.dim]:opacity-55"}`}>
+                  <li key={e.id} className={`flex min-h-15 items-center gap-3 py-1.5 max-sm:grid max-sm:grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] max-sm:gap-y-0 max-sm:py-2.5 ${show.include && s.include && e.include ? "" : "[&_.dim]:opacity-55"}`}>
                     <span className="dim num w-7 shrink-0 text-right text-mute">{e.episode_number}</span>
                     <div className="min-w-0 flex-1 gap-4 max-sm:contents lg:flex lg:items-center">
                       <span className="dim mb-1 block break-words lg:mb-0 lg:w-[34%] lg:shrink-0" title={e.file_path ?? undefined}>{e.title ?? "Untitled"}</span>
-                      <div className="min-w-0 max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2"><Badges item={e} onPick={(sub) => setDialog({ e, s: sub })} /></div>
+                      <div className="min-w-0 max-sm:col-span-3 max-sm:col-start-2 max-sm:row-start-2"><Badges item={e} onPick={(sub) => setDialog({ e, s: sub })} /></div>
                     </div>
-                    {wants(e) && e.source && <Button aria-label={`Translate ${epTitle(e)}`} className="max-sm:hidden" onClick={() => (Object.values(e.targets).some((t) => t.state === "invalid" || t.state === "forced_only") ? setDialog({ e, s: null }) : translate({ episodes: [e.id] }))}>Translate</Button>}
+                    {wants(e) && e.source && <Button aria-label={`Translate ${epTitle(e)}`} className="max-sm:min-h-11 max-sm:px-3.5" onClick={() => (Object.values(e.targets).some((t) => t.state === "invalid" || t.state === "forced_only") ? setDialog({ e, s: null }) : translate({ episodes: [e.id] }))}>Translate</Button>}
                     <Toggle label={`Include episode ${e.episode_number}`} checked={e.include} onChange={(include) => void run("inc", async () => { await api.patch(`/episodes/${e.id}`, { include }); patchEp(e.id, (x) => ({ ...x, include })); })} />
                   </li>
                 ))}

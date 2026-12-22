@@ -87,9 +87,9 @@ export function BulkPage() {
             <p className="mt-1.5 mb-4 text-mute">English hides who is speaking to whom. {name} {code === "he" || code === "ar" ? "can't" : "may not"}. More context means fewer "he" and "she" mistakes.</p>
             <Choices label="Context" value={level} onChange={setPicked} options={LEVELS} className="grid gap-3 sm:grid-cols-3" />
             {code === "he" && (
-              <div className="mt-4 grid items-center gap-x-10 gap-y-4 rounded-[18px] bg-s2 p-5 sm:grid-cols-2">
-                <div><span className="text-[15px] text-mute">Tom asks Maya</span><div className="text-xl">Are you ready?</div></div>
-                <div aria-live="polite"><span className={`text-[15px] ${exTone}`}>{exSay}</span><div dir="rtl" lang="he" className="text-left text-[28px] font-medium">{ex}</div></div>
+              <div className="mt-4 grid items-center gap-x-10 gap-y-4 rounded-ctl bg-s2 p-5 sm:grid-cols-2">
+                <div><span className="text-sm text-mute">Tom asks Maya</span><div className="text-xl">Are you ready?</div></div>
+                <div aria-live="polite"><span className={`text-sm ${exTone}`}>{exSay}</span><div dir="rtl" lang="he" className="text-left text-[28px] font-medium">{ex}</div></div>
               </div>
             )}
           </section>
@@ -103,20 +103,20 @@ export function BulkPage() {
             {all.groups.map((g) => {
               const on = !off.has(g.key);
               return (
-                <label key={g.key} className={`flex min-h-16 cursor-pointer items-center gap-4 text-[17px] ${on ? "" : "opacity-60"}`}>
+                <label key={g.key} className={`flex min-h-16 cursor-pointer items-center gap-4 text-lg ${on ? "" : "opacity-60"}`}>
                   <input type="checkbox" className="box" checked={on} onChange={() => flip(g.key)} />
-                  <span className="min-w-0 flex-1 py-2 font-medium break-words">{g.name}<span className="num block text-[15px] font-normal text-mute sm:hidden">{plural(g.count, g.kind === "movies" ? "movie" : "episode")}, {plural(g.lines, "line")}</span></span>
+                  <span className="min-w-0 flex-1 py-2 font-medium break-words">{g.name}<span className="num block text-sm font-normal text-mute sm:hidden">{plural(g.count, g.kind === "movies" ? "movie" : "episode")}, {plural(g.lines, "line")}</span></span>
                   <span className="num hidden text-mute sm:block">{plural(g.count, g.kind === "movies" ? "movie" : "episode")}</span>
                   <span className="num hidden w-28 text-right text-mute sm:block">{plural(g.lines, "line")}</span>
                 </label>
               );
             })}
-            {left.length > 0 && <p className="mt-3 text-[15px] text-mute">Left out: {left.map(([k, n]) => `${count(n)} ${WHY[k] ?? k}`).join(", ")}.</p>}
+            {left.length > 0 && <p className="mt-3 text-sm text-mute">Left out: {left.map(([k, n]) => `${count(n)} ${WHY[k] ?? k}`).join(", ")}.</p>}
           </section>
         </div>
-        <aside className="flex flex-col gap-5 rounded-card bg-accent p-6 text-deep lg:sticky lg:top-6 lg:p-7">
+        <aside className="flex flex-col gap-5 rounded-card glow p-6 text-deep lg:sticky lg:top-6 lg:p-7">
           <div aria-live="polite">
-            <span className="flex items-center gap-2 text-[17px]">{p.cost_usd === null ? "Price" : p.from_real_costs ? "About, going by your own translations" : "About"}{counting && <Spinner size={14} />}</span>
+            <span className="flex items-center gap-2 text-lg">{p.cost_usd === null ? "Price" : p.from_real_costs ? "About, going by your own translations" : "About"}{counting && <Spinner size={14} />}</span>
             <div className={`num leading-none font-semibold tracking-tight ${p.cost_usd === null ? "mt-1 text-4xl" : "text-[64px] sm:text-[72px]"}`}>{p.cost_usd === null ? "Not known" : money(p.cost_usd).replace("less than ", "< ")}</div>
           </div>
           <div className="num text-lg leading-relaxed">
@@ -139,7 +139,7 @@ export function BulkPage() {
               </label>
               <div className="grid gap-2.5">
                 <button type="button" disabled={!!busy || !est.titles || capBad} onClick={() => start(false)} className={`${btnClass("primary")} min-h-[60px] bg-deep! text-lg text-white! disabled:opacity-60`}>{busy === "all" && <Spinner />}Translate {plural(est.titles, "title")}</button>
-                {est.titles > 1 && <button type="button" disabled={!!busy || capBad} onClick={() => start(true)} className={`${btnClass("primary")} bg-[#b5d0ff]! text-deep! disabled:opacity-60`}>{busy === "trial" && <Spinner />}Try one title first</button>}
+                {est.titles > 1 && <button type="button" disabled={!!busy || capBad} onClick={() => start(true)} className={`${btnClass("primary")} bg-accent-soft! text-deep! disabled:opacity-60`}>{busy === "trial" && <Spinner />}Try one title first</button>}
               </div>
             </>
           )}

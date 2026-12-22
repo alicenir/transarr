@@ -10,10 +10,10 @@ function TestView({ r }: { r: TestResult }) {
   const { list } = useLangs();
   const rtl = list.find((l) => l.code === r.target_lang)?.rtl;
   return (
-    <div role="status" className="mt-3 rounded-[18px] bg-s2 p-4">
+    <div role="status" className="mt-3 rounded-ctl bg-s2 p-4">
       {r.error && !r.lines?.length ? <p className="break-words text-bad">{r.error}</p> : (
         <>
-          <p className={`mb-2 flex items-center gap-1.5 text-[15px] ${r.ok ? "text-ok" : "text-warn"}`}>
+          <p className={`mb-2 flex items-center gap-1.5 text-sm ${r.ok ? "text-ok" : "text-warn"}`}>
             <Icon name={r.ok ? "check" : "warn"} size={16} />{r.ok ? "Works" : "Answered, but some lines have problems"}
             {!!r.latency_ms && <span className="num text-mute">in {(r.latency_ms / 1000).toFixed(1)} s</span>}
           </p>
@@ -21,7 +21,7 @@ function TestView({ r }: { r: TestResult }) {
             {r.lines?.map((l, i) => (
               <li key={i} className="grid gap-x-6 sm:grid-cols-2">
                 <span className="text-mute">{l.source}</span>
-                <span dir={rtl ? "rtl" : "ltr"} lang={r.target_lang}>{l.target ?? "No answer"}{l.reason && <span className="block text-[15px] text-warn" dir="ltr">{why(l.reason, null)}</span>}</span>
+                <span dir={rtl ? "rtl" : "ltr"} lang={r.target_lang}>{l.target ?? "No answer"}{l.reason && <span className="block text-sm text-warn" dir="ltr">{why(l.reason, null)}</span>}</span>
               </li>
             ))}
           </ul>
@@ -76,7 +76,7 @@ function ServiceDialog({ service, providers, onClose, onSaved }: { service: Serv
     <Modal title={service ? `Edit ${service.name}` : "Add an AI service"} onClose={onClose}>
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <Labeled label="Provider">{(id) => <select id={id} className="field" value={f.provider} onChange={(e) => pickProvider(e.target.value)}>{providers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}</Labeled>
-        {(p.note || p.key_url) && <p className="-mt-1 text-[15px] text-mute">{p.note} {p.key_url && <a href={p.key_url} target="_blank" rel="noreferrer" className="text-accent underline">Get a key</a>}</p>}
+        {(p.note || p.key_url) && <p className="-mt-1 text-sm text-mute">{p.note} {p.key_url && <a href={p.key_url} target="_blank" rel="noreferrer" className="text-accent underline">Get a key</a>}</p>}
         {(p.needs_base_url || f.base_url) && (
           <Labeled label="Address" hint="From inside Docker, a server on this computer is http://host.docker.internal:11434/v1">
             {(id) => <input id={id} className="field" inputMode="url" spellCheck={false} placeholder="http://192.168.1.10:11434/v1" value={f.base_url} onChange={set("base_url")} />}
@@ -175,7 +175,7 @@ export function Services({ onChange }: { onChange?: (n: number) => void }) {
                   )}
                   <div className={`min-w-0 flex-1 basis-full sm:basis-40 ${s.enabled ? "" : "opacity-55"}`}>
                     <div className="text-lg font-semibold break-words">{s.name}</div>
-                    <div className="text-[15px] break-words text-mute">{s.model}{s.enabled ? (i === firstOn ? ", used first" : ", fallback") : ", turned off"}</div>
+                    <div className="text-sm break-words text-mute">{s.model}{s.enabled ? (i === firstOn ? ", used first" : ", fallback") : ", turned off"}</div>
                   </div>
                   <Button busy={busy === `t${s.id}`} onClick={() => test(s.id)}>Test</Button>
                   <Button variant="ghost" icon="edit" aria-label={`Edit ${s.name}`} onClick={() => setEdit(s)} />

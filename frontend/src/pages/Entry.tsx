@@ -10,9 +10,10 @@ import { CredentialsForm } from "../settings/System";
 
 export function Logo() {
   return (
-    <span className="flex items-center gap-2.5 text-[19px] font-semibold">
+    <span className="flex items-center gap-2.5 text-xl font-semibold">
       <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden>
-        <rect width="34" height="34" rx="10" className="fill-accent" />
+        <defs><linearGradient id="logo-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--color-accent-soft)" /><stop offset="0.55" stopColor="var(--color-accent)" /><stop offset="1" stopColor="#5b8cff" /></linearGradient></defs>
+        <rect width="34" height="34" rx="10" fill="url(#logo-tile)" />
         <rect x="7" y="13" width="20" height="4" rx="2" className="fill-deep" />
         <rect x="14" y="20" width="13" height="4" rx="2" className="fill-deep" />
       </svg>

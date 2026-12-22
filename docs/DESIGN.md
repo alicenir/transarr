@@ -120,12 +120,29 @@ Keys and passwords are removed before anything is written.
 
 ## Interface
 
-- True black, cards without borders, one accent, white for the main action. Rubik, because it has real
+- True black, cards with only a faint edge, one accent, white for the main action. Rubik, because it has real
   Hebrew letterforms next to the English.
 - The page title always says the state: "37 titles need Hebrew", "11 of 37 done", "1 thing failed".
 - It never claims more than is true: titles in the queue or without a usable subtitle don't count as
   done.
 - Text direction follows the language of each line, not the page.
+
+## Plex and Jellyfin
+
+- After a subtitle is written, Plex or Jellyfin (Emby too) is asked to look at that one folder again, so
+  the subtitle shows up without waiting for the next library scan.
+- Each sees the files under its own folders. The folder is used as TransArr or Radarr/Sonarr see it when
+  that is inside one of the server's libraries; otherwise the title's own folder ("Movie (2020)",
+  "Show/Season 01") is tried under each movie or TV library. No path mapping to set up.
+- A server that doesn't answer never holds up anything; it is noted in the server log.
+
+## Finding your way
+
+- A poster opens its title. Choosing titles for a bulk translation is the round control on the poster.
+- Search, filters and order live in the address. Going back returns to the same spot on the page.
+- A list view shows one line per title for big libraries.
+- The check page has keys on a computer (J K lines, N P lines to check, A approve, E edit, / search). On
+  a phone a strip at the bottom steps through the lines to check; the full list folds away.
 
 ## Limits
 

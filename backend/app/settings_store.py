@@ -45,6 +45,10 @@ SPECS: dict[str, Spec] = {
     "sonarr_api_key": Spec("", "secret"),
     "bazarr_url": Spec("", "url"),
     "bazarr_api_key": Spec("", "secret"),
+    "plex_url": Spec("", "url"),
+    "plex_api_key": Spec("", "secret"),  # the X-Plex-Token
+    "jellyfin_url": Spec("", "url"),
+    "jellyfin_api_key": Spec("", "secret"),
     "radarr_default_include": Spec(True, "bool"),
     "sonarr_default_include": Spec(True, "bool"),
     "skip_unmonitored": Spec(True, "bool"),

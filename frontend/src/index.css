@@ -9,16 +9,32 @@
   --color-s3: #26262c;
   --color-s4: #3a3a42;
   --color-line: #232328;
-  --color-text: #f4f4f5;
-  --color-soft: #d4d4da;
-  --color-mute: #a8a8b0;
-  --color-accent: #8ab4ff;
+  /* text: three clear levels, plus the placeholder */
+  --color-text: #f7f7f8;
+  --color-soft: #cdcdd4;
+  --color-mute: #9c9ca5;
+  --color-accent: #7aa9ff;
+  --color-accent-soft: #b2cdff;
   --color-deep: #04122e;
   --color-ok: #7fe0a8;
   --color-warn: #ffbe6b;
   --color-bad: #ff9d94;
-  --color-alarm: #3a1614;
+  --color-on-bad: #2b0705;
+  /* panels that carry a state: a dark tint of their colour, and a control on it */
+  --color-warn-bg: #33240f;
+  --color-warn-ctl: #4d3819;
+  --color-warn-ctl-hover: #5f4620;
+  --color-bad-bg: #391a1a;
+  --color-info-bg: #17233c;
+  --color-info-ctl: #26375a;
+  --color-info-ctl-hover: #31456e;
+  --color-info: #c3d0e8;
   --font-sans: "Rubik Variable", "Segoe UI", system-ui, sans-serif;
+  /* one type scale: 15 small, 16 body, 18 large, 20, 24, and the headings */
+  --text-sm: 15px;
+  --text-sm--line-height: 1.4;
+  /* three corners: badges, controls, cards */
+  --radius-chip: 10px;
   --radius-ctl: 14px;
   --radius-card: 24px;
 }
@@ -33,12 +49,16 @@ button:disabled { cursor: not-allowed; }
 @layer base {
   h1, h2, h3 { text-wrap: balance; }
   h1 { font-size: clamp(32px, 4.2vw, 52px); line-height: 1.06; font-weight: 600; letter-spacing: -0.02em; }
-  h2 { font-size: 24px; line-height: 1.2; font-weight: 600; }
+  h2 { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
 }
 .num { font-variant-numeric: tabular-nums; }
+.press:active:not(:disabled) { filter: brightness(0.9); }
 
 @layer components {
+  /* a faint edge, a touch lighter on top, so cards don't melt into the black */
+  .card, .edge { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.05); }
   .card { background: var(--color-s1); border-radius: var(--radius-card); padding: 18px; min-width: 0; }
+  .glow { background: linear-gradient(135deg, var(--color-accent-soft), var(--color-accent) 55%, #5b8cff); }
   @media (width >= 40rem) { .card { padding: 24px; } }
   .field { background: var(--color-s2); color: var(--color-text); border-radius: var(--radius-ctl); min-height: 52px; padding: 0 16px; width: 100%; font-weight: 400; }
   textarea.field { padding: 14px 16px; line-height: 1.5; resize: vertical; }
@@ -49,7 +69,7 @@ button:disabled { cursor: not-allowed; }
 input[type="range"] { accent-color: var(--color-accent); height: 44px; width: 100%; }
 input[type="checkbox"].box { width: 26px; height: 26px; accent-color: var(--color-accent); flex: none; cursor: pointer; }
 
-dialog { margin: auto; background: var(--color-s1); color: var(--color-text); border-radius: var(--radius-card); padding: 0; width: min(580px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; }
+dialog { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 80px #000; margin: auto; background: var(--color-s1); color: var(--color-text); border-radius: var(--radius-card); padding: 0; width: min(580px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; }
 dialog::backdrop { background: rgb(0 0 0 / 0.78); }
 
 /* Subtitles as a player shows them. */
@@ -63,6 +83,10 @@ dialog::backdrop { background: rgb(0 0 0 / 0.78); }
   .spin { animation: spin 0.9s linear infinite; }
   .rise { animation: rise 0.2s ease-out; }
   .grow { transition: width 0.35s ease; }
+  .press { transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, filter 0.15s ease, color 0.15s ease; }
+  .press:active:not(:disabled) { transform: scale(0.98); }
+  .lift { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+  .lift:hover { transform: scale(1.02); }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }

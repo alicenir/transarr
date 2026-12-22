@@ -13,6 +13,8 @@ const PATHS = {
   pause: "M8 5v14M16 5v14", person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.500-7 8-7s8 3 8 7",
   play: "M7 5l12 7-12 7z", stop: "M7 7h10v10H7z", trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", edit: "M4 20h4L19 9l-4-4L4 16z",
   download: "M12 4v11M7 11l5 5 5-5M5 20h14", copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  grid: "M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z", list: "M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1",
+  keys: "M3 7h18v11H3zM7 11h.1M11 11h.1M15 11h.1M8 14.5h8",
 } as const;
 export type IconName = keyof typeof PATHS;
 export function Icon({ name, size = 20, className = "" }: { name: IconName; size?: number; className?: string }) {
@@ -31,9 +33,9 @@ const VARIANTS: Record<Variant, string> = {
   primary: "bg-white text-black hover:bg-soft disabled:bg-s2 disabled:text-mute",
   accent: "bg-accent text-deep hover:brightness-110 disabled:bg-s2 disabled:text-mute disabled:hover:brightness-100",
   soft: "bg-s2 hover:bg-s3 disabled:text-mute disabled:hover:bg-s2", ghost: "text-mute hover:bg-s2 hover:text-text disabled:opacity-40",
-  danger: "bg-bad text-[#2b0705] hover:brightness-110",
+  danger: "bg-bad text-on-bad hover:brightness-110",
 };
-export const btnClass = (v: Variant, icon = false) => `inline-flex min-h-12 items-center justify-center gap-2 rounded-ctl font-semibold ${icon ? "w-12 shrink-0" : "px-5"} text-center transition-colors ${VARIANTS[v]}`;
+export const btnClass = (v: Variant, icon = false) => `inline-flex min-h-12 items-center justify-center gap-2 rounded-ctl font-semibold ${icon ? "w-12 shrink-0" : "px-5"} press text-center ${VARIANTS[v]}`;
 
 export function Button({ variant = "soft", busy, icon, children, className = "", disabled, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean; icon?: IconName }) {
   return (
@@ -50,7 +52,7 @@ export const LinkButton = ({ href, variant = "soft", icon, children, className =
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} title={label} disabled={disabled} onClick={() => onChange(!checked)} className="grid h-12 w-14 shrink-0 place-items-center disabled:opacity-45">
-      <span className={`relative h-6 w-11 rounded-full transition-colors ${checked ? "bg-accent" : "bg-s4"}`}>
+      <span className={`relative h-6 w-11 rounded-full press ${checked ? "bg-accent" : "bg-s4"}`}>
         <span className={`absolute top-1 h-4 w-4 rounded-full transition-all ${checked ? "left-6 bg-deep" : "left-1 bg-soft"}`} />
       </span>
     </button>
@@ -76,7 +78,7 @@ export function Labeled({ label, hint, error, children }: { label: string; hint?
     <div>
       <label htmlFor={id} className="mb-1.5 block font-medium">{label}</label>
       {children(id)}
-      {error ? <p role="alert" className="mt-1.5 text-[15px] text-bad">{error}</p> : hint && <p className="mt-1.5 text-[15px] text-mute">{hint}</p>}
+      {error ? <p role="alert" className="mt-1.5 text-sm text-bad">{error}</p> : hint && <p className="mt-1.5 text-sm text-mute">{hint}</p>}
     </div>
   );
 }
@@ -109,7 +111,7 @@ export function PageHead({ title, sub, back, children }: { title: string; sub?: 
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
       <div className="min-w-0 flex-1 basis-72">
-        {back && <Link href={back.href} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-mute hover:text-text"><Icon name="back" size={18} />{back.label}</Link>}
+        {back && <Link back href={back.href} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-mute hover:text-text"><Icon name="back" size={18} />{back.label}</Link>}
         <h1 className="break-words">{title}</h1>
         {sub && <div role="status" className="mt-2.5 max-w-[760px] text-lg text-mute">{sub}</div>}
       </div>
@@ -123,7 +125,7 @@ export function Chips<T extends string>({ value, options, onChange, label }: { v
   return (
     <div role="group" aria-label={label} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]! sm:mx-0 sm:flex-wrap sm:px-0">
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)} className={`min-h-12 shrink-0 rounded-ctl px-[18px] font-medium whitespace-nowrap transition-colors ${o.value === value ? "bg-white text-black" : "bg-s2 text-soft hover:bg-s3"}`}>
+        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)} className={`min-h-12 shrink-0 rounded-ctl px-[18px] font-medium whitespace-nowrap press ${o.value === value ? "bg-white text-black" : "bg-s2 text-soft hover:bg-s3"}`}>
           {o.label}{o.count ? <span className={`num ml-2 ${o.value === value ? "text-black/60" : "text-mute"}`}>{o.count.toLocaleString("en")}</span> : null}
         </button>
       ))}
@@ -135,7 +137,7 @@ export function Choices<T extends string>({ value, options, onChange, label, cla
   return (
     <div role="group" aria-label={label} className={className}>
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)} className={`rounded-[18px] p-[18px] text-left transition-colors ${o.value === value ? "bg-white text-black" : "bg-s2 text-soft hover:bg-s3"}`}>
+        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)} className={`rounded-ctl p-[18px] text-left press ${o.value === value ? "bg-white text-black" : "bg-s2 text-soft hover:bg-s3"}`}>
           <strong className="mb-1 block text-lg font-semibold">{o.title}</strong>{o.text}
         </button>
       ))}
@@ -213,7 +215,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       )}
       <div ref={box} popover="manual" aria-live="polite" className="toasts fixed inset-x-3 top-auto bottom-24 flex-col items-center gap-2 md:bottom-6">
         {toasts.map((t) => (
-          <div key={t.id} role={t.tone === "bad" ? "alert" : undefined} className="rise flex max-w-lg items-center gap-3 rounded-[18px] bg-s3 py-1.5 pr-1.5 pl-4 shadow-[0_0_50px_#000]">
+          <div key={t.id} role={t.tone === "bad" ? "alert" : undefined} className="rise flex max-w-lg items-center gap-3 rounded-ctl bg-s3 py-1.5 pr-1.5 pl-4 shadow-[0_0_50px_#000]">
             <Icon name={t.tone === "ok" ? "check" : "warn"} className={TONE[t.tone]} />
             <span className="min-w-0 flex-1 py-2.5 break-words">{t.text}</span>
             {t.href && <Link href={t.href} className="px-2 py-2.5 font-medium text-accent" onClick={() => drop(t.id)}>{t.hrefLabel ?? "Open"}</Link>}

@@ -15,7 +15,7 @@ export function LangList({ k, label, hint }: { k: "source_languages" | "target_l
   return (
     <div>
       <h3 className="text-lg font-medium">{label}</h3>
-      <p className="mt-0.5 mb-2 max-w-[60ch] text-[15px] text-mute">{hint}</p>
+      <p className="mt-0.5 mb-2 max-w-[60ch] text-sm text-mute">{hint}</p>
       <ol className="mb-3 grid max-w-md gap-1.5">
         {codes.map((c, i) => (
           <li key={c} className="flex min-h-12 items-center rounded-ctl bg-s2 pl-4">
@@ -64,7 +64,7 @@ export function Output() {
         </Labeled>
         {rtl && (
           <div className="flex flex-wrap items-center gap-3">
-            <div className="min-w-0 flex-1 basis-64"><div className="font-medium">Right-to-left text</div><div className="mt-0.5 max-w-[60ch] text-[15px] text-mute">How punctuation, numbers and English words stay in place. Test your players and TransArr picks what suits them.</div></div>
+            <div className="min-w-0 flex-1 basis-64"><div className="font-medium">Right-to-left text</div><div className="mt-0.5 max-w-[60ch] text-sm text-mute">How punctuation, numbers and English words stay in place. Test your players and TransArr picks what suits them.</div></div>
             <LinkButton href="/screens">Test your screens</LinkButton>
           </div>
         )}
@@ -163,10 +163,10 @@ function Glossary() {
       {!!data?.length && (
         <ul className="-mx-2">
           {data.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-x-4 rounded-xl py-1 pl-3 hover:bg-s2">
+            <li key={t.id} className="flex flex-wrap items-center gap-x-4 rounded-ctl py-1 pl-3 hover:bg-s2">
               <span className="min-w-0 flex-1 break-words">{t.source_term}</span>
               <span className="min-w-0 flex-1 break-words" dir={rtl(t.target_lang) ? "rtl" : "ltr"}>{t.target_term}</span>
-              <span className="w-full text-[15px] text-mute sm:w-48">{t.scope_title ?? "Everywhere"}{t.target_lang && `, ${name(t.target_lang)} only`}</span>
+              <span className="w-full text-sm text-mute sm:w-48">{t.scope_title ?? "Everywhere"}{t.target_lang && `, ${name(t.target_lang)} only`}</span>
               <Button variant="ghost" icon="trash" aria-label={`Delete ${t.source_term}`} onClick={() => run("del", async () => { await api.del(`/glossary/${t.id}`); await reload(); })} />
             </li>
           ))}

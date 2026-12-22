@@ -13,7 +13,7 @@ function Result({ r }: { r: Outcome }) {
 }
 
 function Steps({ children }: { children: ReactNode }) {
-  return <ol className="grid max-w-[65ch] list-decimal gap-1 pl-5 text-[15px] text-mute marker:text-mute">{children}</ol>;
+  return <ol className="grid max-w-[65ch] list-decimal gap-1 pl-5 text-sm text-mute marker:text-mute">{children}</ol>;
 }
 
 function Telegram() {
@@ -43,7 +43,7 @@ function Telegram() {
   });
   const off = async () => { if (await save({ notify_telegram_token: "", notify_telegram_chat: "" })) { setToken(""); setChat(""); setChats(null); setResult(null); } };
   return (
-    <Card title="Telegram" sub="Messages from your own bot, with the poster." action={saved && <span className="flex min-h-8 items-center gap-1.5 text-[15px] text-ok"><Icon name="check" size={16} />On</span>}>
+    <Card title="Telegram" sub="Messages from your own bot, with the poster." action={saved && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />On</span>}>
       {!saved && (
         <Steps>
           <li>In Telegram, open <span className="text-text">@BotFather</span>, send <span className="text-text">/newbot</span> and copy the token it gives you.</li>
@@ -92,7 +92,7 @@ function Discord() {
   });
   const off = async () => { if (await save({ notify_discord_webhook: "" })) { setHook(""); setResult(null); } };
   return (
-    <Card title="Discord" sub="Messages in a channel of your server, with the poster." action={saved && <span className="flex min-h-8 items-center gap-1.5 text-[15px] text-ok"><Icon name="check" size={16} />On</span>}>
+    <Card title="Discord" sub="Messages in a channel of your server, with the poster." action={saved && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />On</span>}>
       {!saved && (
         <Steps>
           <li>In Discord, open the settings of the channel the messages should go to.</li>
@@ -135,7 +135,7 @@ export function Notifications() {
           {(id) => <CommitInput id={id} inputMode="url" spellCheck={false} className="max-w-md" placeholder="http://192.168.1.10:8787" value={s.public_url} onCommit={(v) => { const t = v.trim().replace(/\/+$/, ""); void save({ public_url: t && !/^https?:\/\//.test(t) ? `http://${t}` : t }); }} />}
         </Labeled>
         {s.public_url !== here && !local && <div><Button onClick={() => save({ public_url: here })}>Use {here}</Button></div>}
-        {!s.public_url && <p className="text-[15px] text-mute">Without it, messages have no button.</p>}
+        {!s.public_url && <p className="text-sm text-mute">Without it, messages have no button.</p>}
       </Card>
     </>
   );

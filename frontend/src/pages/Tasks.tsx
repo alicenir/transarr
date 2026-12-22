@@ -46,7 +46,7 @@ function LibraryCard({ kind, task, total, step, schedule, held, onSchedule, onDo
         </label>
       </div>
       {held.length > 0 && (
-        <div role="alert" className="rounded-[18px] bg-[#33240f] p-[18px]">
+        <div role="alert" className="rounded-ctl bg-warn-bg p-[18px]">
           <strong className="text-lg font-semibold">{plural(held.length, "title")} vanished at once</strong>
           <p className="mt-1 text-[#ecd9bd]">Nothing was removed here, in case your NAS or {app} was offline. {held.slice(0, 4).join(", ")}{held.length > 4 && ` and ${held.length - 4} more`}.</p>
           <Button className="mt-3" busy={busy === "held"} onClick={async () => {
@@ -96,7 +96,7 @@ function Leftovers({ items, onDone }: { items: Leftover[]; onDone: () => Promise
           <Button variant="accent" disabled={!files} onClick={() => setAsking(true)}>{files ? `Delete ${things}` : "Choose something first"}</Button>
         </div>
       ) : (
-        <div role="alertdialog" aria-label="Confirm cleanup" className="mt-4 flex flex-wrap items-center justify-between gap-3.5 rounded-[18px] bg-alarm p-[18px]">
+        <div role="alertdialog" aria-label="Confirm cleanup" className="mt-4 flex flex-wrap items-center justify-between gap-3.5 rounded-ctl bg-bad-bg p-[18px]">
           <strong className="flex-1 basis-72 text-lg font-semibold">Delete {things} from your NAS? This can't be undone.</strong>
           <span className="flex gap-2.5"><Button autoFocus onClick={() => setAsking(false)}>Keep them</Button><Button variant="danger" busy={busy === "del"} onClick={remove}>Delete</Button></span>
         </div>

@@ -16,6 +16,7 @@ from .. import languages
 from ..config import get_settings
 from ..connectors import probe as probe_mod
 from ..connectors.base import ArrError, PathMappings
+from ..connectors import mediaserver
 from ..connectors.bazarr import BazarrClient
 from ..connectors.radarr import RadarrClient
 from ..connectors.sonarr import SonarrClient
@@ -461,6 +462,27 @@ class LibraryService:
                 log.warning("Bazarr rescan failed: %s", e)
             finally:
                 await bazarr.aclose()
+        await self.tell_media_servers(movie, ep, show)
+
+    def media_servers(self) -> list[mediaserver.PlexClient | mediaserver.JellyfinClient]:
+        s = self.store
+        return [cls(s[f"{k}_url"], s[f"{k}_api_key"], client=self.http)
+                for k, cls in (("plex", mediaserver.PlexClient), ("jellyfin", mediaserver.JellyfinClient))
+                if s[f"{k}_url"] and s[f"{k}_api_key"]]
+
+    async def tell_media_servers(self, movie: Movie | None, ep: Episode | None, show: Show | None) -> None:
+        """Plex and Jellyfin look at this title's folder again, so the new subtitle shows up now."""
+        owner = movie or ep
+        if owner is None or not owner.file_path:
+            return
+        folder = os.path.dirname(owner.file_path)
+        remote = os.path.dirname(owner.remote_path or "") or None
+        if movie:
+            kind, tail = "movies", mediaserver.tail_of(folder, None, 1)
+        else:
+            kind, tail = "shows", mediaserver.tail_of(folder, show.remote_path if show else None, 2)
+        for client in self.media_servers():
+            await mediaserver.tell(client, kind, [p for p in (folder, remote) if p], tail)
 
     # ------------------------------------------------------------------ path mapping detection
     async def detect_mappings(self) -> dict:

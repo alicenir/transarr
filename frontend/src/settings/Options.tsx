@@ -98,6 +98,10 @@ export function Output() {
           <NumberRow k="max_lines" label="Lines on screen" min={1} max={4} />
         </div>
       </Card>
+      <Card title="Both languages in one file" sub={<>An extra file, <span className="text-text">Movie.{target}.dual.srt</span>, with the original under each line. Handy for learning, or for watching with someone who reads the other language. The usual file is still saved.</>}>
+        <SwitchRow k="dual_enabled" label="Also save a two-language file" hint={'Finished titles get one the next time they are saved. To add it to all of them now, run "Save finished subtitles again" in Tasks.'} />
+        {s.dual_enabled && <SwitchRow k="dual_original_on_top" label="Original on top" hint="Off: your language on top, the original under it, in grey." />}
+      </Card>
       <Card title="Source subtitles">
         <SelectRow k="sdh_mode" label="Sound descriptions" hint="Lines such as [door slams] and speaker names." options={[["translate", "Translate them"], ["strip_tags", "Remove them, keep the dialogue"], ["skip", "Skip lines that have them"]]} />
         <SwitchRow k="check_timing" label="Check the timing first" hint="Compares the subtitle with the sound of the video before anything is paid for. Uses no AI and takes up to a minute per title. If it's off, TransArr stops and offers to correct it." />

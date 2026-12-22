@@ -87,6 +87,11 @@ def markup_to_ass(text: str) -> str:
     return out.replace("\n", r"\N")
 
 
+def strip_tags(text: str) -> str:
+    """Plain text: no <i>, {\\i1} or {...} overrides."""
+    return _MARKUP_TAG.sub("", _OVERRIDE_RE.sub("", text))
+
+
 def balance_tags(text: str) -> str:
     """Drop stray closers, close unclosed openers, remove empty pairs."""
     stack: list[str] = []
@@ -295,14 +300,14 @@ def needs_translation(text: str) -> bool:
 
 
 # ------------------------------------------------------------------ sidecar naming
-CAPTION_TOKENS = {"sdh": "sdh", "cc": "sdh", "hi": "sdh", "forced": "forced", "foreign": "forced"}
+CAPTION_TOKENS = {"sdh": "sdh", "cc": "sdh", "hi": "sdh", "forced": "forced", "foreign": "forced", "dual": "dual"}
 IGNORED_TOKENS = {"default", "full", "signs", "songs", "dialogue", "complete", "ocr"}
 
 
 @dataclass
 class SidecarName:
     lang: str | None
-    caption: str  # none|sdh|forced
+    caption: str  # none|sdh|forced|dual (two languages in one file)
     tags: list[str]  # unrecognised tokens, e.g. "transarr", "lingarr"
 
 
@@ -326,7 +331,7 @@ def parse_sidecar_name(sub_path: str | Path, video_stem: str) -> SidecarName:
             lang = "hi"
             continue
         if tl in CAPTION_TOKENS:
-            if caption == "none" or CAPTION_TOKENS[tl] == "forced":
+            if caption == "none" or CAPTION_TOKENS[tl] in ("forced", "dual"):
                 caption = CAPTION_TOKENS[tl]
             continue
         if tl in IGNORED_TOKENS:

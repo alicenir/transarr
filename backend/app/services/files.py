@@ -63,13 +63,14 @@ def _state(path: str, sha: str) -> str:
 
 
 # ============================================================================ remembering
-async def remember(session: AsyncSession, req: TranslationRequest) -> None:
-    """Note a file we just wrote. The caller commits."""
-    row = await session.get(WrittenFile, req.output_path) or WrittenFile(path=req.output_path)
-    row.sha = await asyncio.to_thread(file_sha, req.output_path) or ""
+async def remember(session: AsyncSession, req: TranslationRequest, path: str | None = None) -> None:
+    """Note a file we just wrote (the subtitle, or ``path`` for an extra file of the same title). The caller commits."""
+    path = path or req.output_path
+    row = await session.get(WrittenFile, path) or WrittenFile(path=path)
+    row.sha = await asyncio.to_thread(file_sha, path) or ""
     row.target_lang, row.written_at, row.removed_at, row.reason = req.target_lang, utcnow(), None, None
     row.movie_id, row.episode_id = req.movie_id, req.episode_id
-    row.group_key, row.title, row.kind = f"file:{req.output_path}"[:300], req.title, "file"
+    row.group_key, row.title, row.kind = f"file:{path}"[:300], req.title, "file"
     if req.movie_id:
         row.group_key, row.kind = f"movie:{req.movie_id}", "movie"
     elif req.episode_id:

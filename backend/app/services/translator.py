@@ -336,6 +336,30 @@ def render(req: TranslationRequest, lines: list[TranslationLine], store: Setting
     return write_srt(out, bom=store["write_bom"])
 
 
+def dual_path(output_path: str) -> str:
+    """Movie.he.srt -> Movie.he.dual.srt. Always SubRip: every player shows two lines of plain text."""
+    p = Path(output_path)
+    return str(p.with_name(f"{p.stem}.dual.srt"))
+
+
+def render_dual(req: TranslationRequest, lines: list[TranslationLine], store: SettingsStore) -> str:
+    """The translation and the original in one cue; the original is grey and slanted so the eye can skip it."""
+    out: list[OutCue] = []
+    chars, rows = store["max_line_chars"], store["max_lines"]
+    for ln in sorted(lines, key=lambda x: x.position):
+        if ln.end_ms <= 0:
+            continue
+        mine = format_text(ln.target or ln.source, req.target_lang, store["rtl_mode"], chars, rows)
+        if not ln.target or ln.status == "passthrough" or ln.target.strip() == ln.source.strip():
+            text = mine  # nothing to compare: music notes, names, lines left as they were
+        else:
+            original = format_text(P.strip_tags(ln.source), req.source_lang or "en", store["rtl_mode"], chars, rows)
+            other = "\n".join(f'<font color="#c8c8c8"><i>{row}</i></font>' for row in original.split("\n"))
+            text = f"{other}\n{mine}" if store["dual_original_on_top"] else f"{mine}\n{other}"
+        out.append(OutCue(max(0, ln.start_ms), ln.end_ms, text))
+    return write_srt(out, bom=store["write_bom"])
+
+
 async def active_count(session: AsyncSession) -> int:
     return int(
         (await session.execute(select(func.count()).where(TranslationRequest.status.in_(ACTIVE)))).scalar() or 0
@@ -1138,6 +1162,18 @@ class Translator:
             return False
         await asyncio.to_thread(atomic_write, req.output_path, render(req, lines, self.store))
         await files.remember(session, req)
+        await self._write_dual(session, req, lines)
+        return True
+
+    async def _write_dual(self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine]) -> bool:
+        """The two-language file, when switched on. Someone else's file at that name is never replaced."""
+        if not self.store["dual_enabled"]:
+            return False
+        path = dual_path(req.output_path)
+        if await files.is_foreign(session, path):
+            return False
+        await asyncio.to_thread(atomic_write, path, render_dual(req, lines, self.store))
+        await files.remember(session, req, path)
         return True
 
     async def _add_stats(self, session: AsyncSession, lines: int, chars: int, cost: float, files: int = 1) -> None:
@@ -1237,6 +1273,7 @@ class Translator:
         if ours:
             await asyncio.to_thread(atomic_write, req.output_path, render(req, lines, self.store))
             await files.remember(session, req)
+            await self._write_dual(session, req, lines)
         if req.status in ("needs_review", "completed"):
             req.status = "needs_review" if req.flagged_lines else "completed"
         await session.commit()

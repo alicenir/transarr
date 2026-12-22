@@ -15,6 +15,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["services", "AI services", "model provider key anthropic claude openai gpt gemini openrouter ollama"],
   ["services", "Prices", "cost tokens money"],
   ["services", "Requests per minute", "rate limit"],
+  ["output", "Both languages in one file", "dual two bilingual learning original english"],
   ["output", "Format", "srt ass"],
   ["output", "Right-to-left mode", "rtl punctuation hebrew arabic"],
   ["output", "Lines on screen", "max lines"],

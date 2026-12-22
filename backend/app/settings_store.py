@@ -114,6 +114,9 @@ SPECS: dict[str, Spec] = {
     "budget_usd": Spec(10.0, "float", min=0.5, max=100000),
     "budget_warn_pct": Spec(80, "int", min=10, max=100),
     "budget_stops": Spec("automatic", "choice", ("automatic", "everything")),
+    # --- a second file with both languages (off by default)
+    "dual_enabled": Spec(False, "bool"),
+    "dual_original_on_top": Spec(False, "bool"),
     # --- backups
     "backup_enabled": Spec(True, "bool"),
     "backup_schedule": Spec("0 4 * * 0", "cron"),

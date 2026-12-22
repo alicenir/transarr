@@ -42,7 +42,7 @@ def pick_source(
         for s in subs
         if s.kind in ("sidecar", "embedded")
         and (use_embedded or s.kind == "sidecar")
-        and s.caption != "forced"
+        and s.caption not in ("forced", "dual")
         and not s.created_by_us
         and not _is_target(s.lang, target_langs)
     ]
@@ -70,7 +70,8 @@ def target_state(subs: list[SubLike], target: str, count_embedded: bool = False)
     replaced, and to someone who deleted the file it looks like a translation that isn't there.
     """
     kinds = ("sidecar", "embedded") if count_embedded else ("sidecar",)
-    mine = [s for s in subs if s.kind in kinds and languages.same_language(s.lang, target)]
+    # a two-language file is extra: it never stands in for the subtitle itself
+    mine = [s for s in subs if s.kind in kinds and s.caption != "dual" and languages.same_language(s.lang, target)]
     if any(s.valid and s.caption != "forced" for s in mine):
         return "have"
     if any(not s.valid for s in mine):

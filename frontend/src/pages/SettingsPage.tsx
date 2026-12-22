@@ -112,16 +112,19 @@ export function SettingsPage({ section, onAuthChange }: { section: string | null
   const searching = query.trim().length > 0;
   return (
     <SettingsProvider>
-      <div className="grid gap-8 lg:grid-cols-[250px_minmax(0,56rem)]">
-        <div className="hidden flex-col gap-4 self-start lg:sticky lg:top-8 lg:flex">
-          <SearchField value={query} onChange={setQuery} label="Search settings" placeholder="Search settings" wide />
-          <SideMenu current={searching ? null : (def?.id ?? null)} />
-        </div>
+      {/* the overview already lists every section, so the side menu only comes with an open section */}
+      <div className={`grid gap-8 ${def ? "lg:grid-cols-[250px_minmax(0,56rem)]" : "max-w-[56rem]"}`}>
+        {def && (
+          <div className="hidden flex-col gap-4 self-start lg:sticky lg:top-8 lg:flex">
+            <SearchField value={query} onChange={setQuery} label="Search settings" placeholder="Search settings" wide />
+            <SideMenu current={searching ? null : def.id} />
+          </div>
+        )}
         <div className="flex min-w-0 flex-col gap-6">
           {searching || !def ? (
             <>
               <PageHead title={searching ? "Search" : "Settings"} sub={searching ? undefined : "Changes save as you make them."}><SavePill /></PageHead>
-              <div className="lg:hidden"><SearchField value={query} onChange={setQuery} label="Search settings" placeholder="Search settings, like Plex or timing" wide /></div>
+              <div className={def ? "lg:hidden" : ""}><SearchField value={query} onChange={setQuery} label="Search settings" placeholder="Search settings, like Plex or timing" wide /></div>
               {searching ? <Results query={query} /> : <Overview />}
             </>
           ) : (

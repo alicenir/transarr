@@ -543,6 +543,18 @@ or deletes a subtitle because you asked it to, it saves a copy in `/config/kept`
 back** is on the message right after, in the translate window under **Earlier files**, and in Tasks. The
 file that is there at that moment is kept in turn, so putting one back can be undone too.
 
+### Checking the files you already have
+
+*Settings, Subtitle files, Check the files you already have.* On by default. Every night TransArr reads the
+translated files in your library that are new or changed, also those it didn't make, and lists the ones
+that will look wrong. It uses no AI and changes nothing by itself: the list is in Tasks, with one button
+to fix them all, and **It's fine** for a file you want left alone. The words are never changed.
+
+- **Also files without direction marks** (off): most players show those right. Switch it on if yours
+  puts the full stop on the wrong side in downloaded subtitles.
+- **Also compare them with the sound** (off): finds subtitles that come too early or too late, 25 titles a
+  night. A steady shift can be fixed. A subtitle made for another cut of the video can't.
+
 ### Backups
 
 *Settings, About and backups.* On by default: one file a week with your settings, AI services, history,

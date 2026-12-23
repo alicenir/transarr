@@ -153,6 +153,28 @@ async def _delete_subtitle(services: Services, owner: Movie | Episode, path: str
     return {"ok": True, "kept_id": kept.id if kept else None}
 
 
+class CheckedPaths(BaseModel):
+    paths: list[str] = Field(max_length=20000)
+
+
+@router.get("/checkup")
+async def checkup(services: Services = Depends(get_services)):
+    """Subtitle files in the library with the punctuation on the wrong side, or that don't fit the sound."""
+    return await services.checkup.listing()
+
+
+@router.post("/checkup/fix")
+async def fix_checked(body: CheckedPaths, services: Services = Depends(get_services)):
+    return await services.checkup.fix(body.paths)
+
+
+@router.post("/checkup/dismiss")
+async def dismiss_checked(body: SubtitlePath, services: Services = Depends(get_services)):
+    if not await services.checkup.dismiss(body.path):
+        raise HTTPException(404, "That file is no longer on the list.")
+    return {"ok": True}
+
+
 @router.get("/kept")
 async def kept_files(movie_id: int | None = None, episode_id: int | None = None, services: Services = Depends(get_services)):
     """Subtitle files that were replaced, changed or deleted, newest first."""

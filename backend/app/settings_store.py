@@ -148,6 +148,10 @@ SPECS: dict[str, Spec] = {
     # --- subtitle files that were replaced, changed or deleted are kept for a while, to put back
     "undo_enabled": Spec(True, "bool"),
     "undo_days": Spec(30, "int", min=1, max=365),
+    # --- look through the translated files that are already there (free, changes nothing by itself)
+    "checkup_enabled": Spec(True, "bool"),
+    "checkup_marks": Spec(False, "bool"),  # also list files without direction marks
+    "checkup_timing": Spec(False, "bool"),  # also compare them with the sound, some every night
     # --- backups
     "backup_enabled": Spec(True, "bool"),
     "backup_schedule": Spec("0 4 * * 0", "cron"),

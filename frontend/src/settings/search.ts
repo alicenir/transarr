@@ -28,6 +28,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["output", "Extra tag in the file name", "file name"],
   ["output", "Say who translated it", "credit"],
   ["output", "Add a UTF-8 marker (BOM)", "encoding"],
+  ["output", "Check the files you already have", "punctuation direction rtl wrong side downloaded timing sound nightly library"],
   ["output", "Keep the old file for a while", "undo put back restore deleted replaced overwritten"],
   ["output", "Sound descriptions", "sdh hearing impaired hi"],
   ["output", "Check the timing first", "sync audio sound offset"],

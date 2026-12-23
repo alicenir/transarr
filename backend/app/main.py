@@ -30,6 +30,7 @@ from .config import get_fernet, get_settings, setup_logging
 from .db import dispose_db, get_engine, init_db, session_factory
 from .deps import Services
 from .models import TranslationRequest
+from .services.checkup import Checkup
 from .services.automation import Automation
 from .services import stats as stats_mod
 from .services.bulk import Bulk
@@ -151,9 +152,13 @@ async def build_services(
 
     tasks.register(TaskDef("backup", "Back up settings and history", backup_run, schedule_key="backup_schedule",
                            enabled=lambda: bool(store["backup_enabled"]), quiet=True))
+    checkup = Checkup(sm, store, translator, library.notify_written)
+    tasks.register(TaskDef("checkup", "Check the subtitles you have", checkup.run, fixed_schedule="30 5 * * *",
+                           enabled=lambda: bool(store["checkup_enabled"]), quiet=True))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
-    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer, Undo(sm, store))
+    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer, Undo(sm, store),
+                    checkup)
 
 
 @asynccontextmanager

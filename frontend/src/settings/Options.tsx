@@ -102,6 +102,13 @@ export function Output() {
         <SwitchRow k="dual_enabled" label="Also save a two-language file" hint={'Finished titles get one the next time they are saved. To add it to all of them now, run "Save finished subtitles again" in Tasks.'} />
         {s.dual_enabled && <SwitchRow k="dual_original_on_top" label="Original on top" hint="Off: your language on top, the original under it, in grey." />}
       </Card>
+      <Card title="Check the files you already have" sub="Every night TransArr looks through the translated files in your library, also those it didn't make. It changes nothing. What it finds waits in Tasks, with one button to fix it.">
+        <SwitchRow k="checkup_enabled" label="Check for text that shows up wrong" hint="Finds files with the full stops and question marks on the wrong side. Free, no AI." />
+        {s.checkup_enabled && <>
+          <SwitchRow k="checkup_marks" label="Also files without direction marks" hint="They look right in most players. Switch this on if your player puts the full stop on the wrong side in subtitles you downloaded." />
+          <SwitchRow k="checkup_timing" label="Also compare them with the sound" hint="Finds subtitles that come too early or too late. Up to a minute per title, so 25 titles every night until all are done." />
+        </>}
+      </Card>
       <Card title="When a subtitle is replaced or deleted">
         <SwitchRow k="undo_enabled" label="Keep the old file for a while" hint="Before TransArr replaces, fixes or deletes a subtitle for you, it saves a copy in its own config folder. Put it back from the title's page or from Tasks." />
         {s.undo_enabled && <NumberRow k="undo_days" label="Days to keep it" min={1} max={365} />}

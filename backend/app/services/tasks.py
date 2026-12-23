@@ -77,7 +77,7 @@ class TaskRunner:
                 self._next[t.name] = croniter(expr, now).get_next(datetime).astimezone(timezone.utc)
 
     async def on_settings_change(self, changed: set[str]) -> None:
-        keys = {t.schedule_key for t in self.tasks.values() if t.schedule_key} | {"automation_enabled"}
+        keys = {t.schedule_key for t in self.tasks.values() if t.schedule_key} | {"automation_enabled", "checkup_enabled"}
         if changed & keys:
             self._compute_next()
             self._wake.set()

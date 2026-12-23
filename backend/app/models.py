@@ -376,6 +376,24 @@ class KeptFile(Base):
     kept_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class FileCheck(Base):
+    """What the library check found in one subtitle file (checkup.py)."""
+
+    __tablename__ = "file_checks"
+    path: Mapped[str] = mapped_column(String(1000), primary_key=True)
+    stamp: Mapped[str] = mapped_column(String(80))  # size and time of the file, size of the video
+    title: Mapped[str] = mapped_column(String(600))
+    lang: Mapped[str | None] = mapped_column(String(15))
+    movie_id: Mapped[int | None] = mapped_column(Integer)
+    episode_id: Mapped[int | None] = mapped_column(Integer)
+    by_us: Mapped[bool] = mapped_column(Boolean, default=False)
+    direction: Mapped[str] = mapped_column(String(10), default="ok")  # ok|backwards|unmarked
+    timing: Mapped[str | None] = mapped_column(String(10))  # ok|off|cut|unknown, None = not listened yet
+    timing_json: Mapped[str | None] = mapped_column(Text)
+    dismissed: Mapped[bool] = mapped_column(Boolean, default=False)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class LogEntry(Base):
     """The log people see. ``failure`` rows are written in plain language and carry a fix."""
 

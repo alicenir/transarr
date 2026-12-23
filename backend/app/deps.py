@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from .config import get_settings
 from .services import auth
+from .services.checkup import Checkup
 from .services.arrivals import ArrivalWatch
 from .services.compare import Comparer
 from .services.automation import Automation
@@ -45,6 +46,7 @@ class Services:
     arrivals: ArrivalWatch | None = None
     comparer: Comparer | None = None
     undo: Undo | None = None
+    checkup: Checkup | None = None
 
 
 def get_services(request: Request) -> Services:

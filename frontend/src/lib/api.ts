@@ -78,6 +78,7 @@ export interface Settings {
   compare_enabled: boolean; learn_enabled: boolean; learn_min_count: number;
   human_arrival: "off" | "ask" | "human"; upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
   undo_enabled: boolean; undo_days: number;
+  checkup_enabled: boolean; checkup_marks: boolean; checkup_timing: boolean;
   backup_enabled: boolean; backup_schedule: string; backup_keep: number;
   budget_enabled: boolean; budget_usd: number; budget_warn_pct: number; budget_stops: "automatic" | "everything"; notify_budget: boolean;
 }
@@ -106,6 +107,11 @@ export interface KeptFile {
   kept_at: string; movie_id: number | null; episode_id: number | null;
 }
 export interface KeptList { enabled: boolean; days: number; files: KeptFile[] }
+export interface CheckedFile {
+  path: string; title: string; file: string; lang: string; problem: "backwards" | "unmarked" | "off" | "cut"; text: string; fixable: boolean; by_us: boolean;
+  movie_id: number | null; episode_id: number | null; show_id: number | null;
+}
+export interface CheckupList { enabled: boolean; checked: number; timing: boolean; waiting: number; files: CheckedFile[] }
 export type RtlMode = "strong" | "standard" | "plain" | "flipped";
 
 // ---------------------------------------------------------------- library wall

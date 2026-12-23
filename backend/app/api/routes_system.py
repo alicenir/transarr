@@ -20,6 +20,7 @@ from ..services import stats as stats_mod
 from ..services.events import bus
 from ..services.journal import Journal
 from ..services.translator import ACTIVE, active_count
+from ..settings_store import PORTAINER_HOOK
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -90,6 +91,8 @@ async def status(session: AsyncSession = Depends(get_db), services: Services = D
     return {
         "version": __version__,
         "update": updates.available(services.store),
+        "updating": services.store["update_pending"] or None,
+        "update_problem": services.store["update_problem"] or None,
         "ffprobe": shutil.which("ffprobe") is not None,
         "media_dir": str(s.media_dir),
         "media_dir_exists": s.media_dir.exists(),
@@ -185,9 +188,35 @@ async def run_task(name: str, services: Services = Depends(get_services)):
 async def check_for_update(services: Services = Depends(get_services)):
     """Look for a new version now. Works too when the daily look is switched off."""
     try:
-        return {"version": __version__, "update": await updates.check(services.sessionmaker, services.store, services.http)}
+        return await services.updater.check()
     except updates.CannotLook as e:
         raise HTTPException(502, f"{e}. Check that TransAI can reach the internet, then try again.") from e
+
+
+class UpdateLink(BaseModel):
+    link: str
+
+
+@router.post("/updates/link", dependencies=[Authed])
+async def set_update_link(body: UpdateLink, services: Services = Depends(get_services)):
+    """Save the stack's webhook after making sure Portainer is there."""
+    link = body.link.strip()
+    if not PORTAINER_HOOK.fullmatch(link):
+        raise HTTPException(422, "This isn't the webhook of a Portainer stack. Copy it from the stack's page, under GitOps updates, Webhook.")
+    try:
+        await services.updater.test_link(link)
+    except updates.CannotUpdate as e:
+        raise HTTPException(502, str(e)) from e
+    await services.store.update({"update_hook": link})
+    return {"ok": True}
+
+
+@router.post("/updates/start", dependencies=[Authed], status_code=202)
+async def start_update(services: Services = Depends(get_services)):
+    try:
+        return {"updating": await services.updater.start()}
+    except updates.CannotUpdate as e:
+        raise HTTPException(409 if isinstance(e, updates.NotYet) else 502, str(e)) from e
 
 
 # ============================================================================ live updates

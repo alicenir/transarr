@@ -35,7 +35,7 @@ class Info:
     name: str
     size: int
     created: str
-    kind: str  # scheduled|manual|before-restore|uploaded
+    kind: str  # scheduled|manual|before-restore|before-update|uploaded
 
     def view(self) -> dict:
         return {"name": self.name, "size": self.size, "created": self.created, "kind": self.kind}
@@ -96,10 +96,10 @@ async def make(engine: AsyncEngine, settings: Settings, kind: str = "manual") ->
     return Info(target.name, st.st_size, datetime.fromtimestamp(st.st_mtime).astimezone().isoformat(), kind)
 
 
-def prune(settings: Settings, keep: int) -> int:
-    """Keep the newest scheduled backups; ones you made yourself or before a restore are never removed here."""
+def prune(settings: Settings, keep: int, kind: str = "scheduled") -> int:
+    """Keep the newest automatic backups; ones you made yourself or before a restore are never removed here."""
     # by the date in the name: copying the config folder gives every file the same or a new time
-    old = sorted((i for i in listing(settings) if i.kind == "scheduled"), key=lambda i: i.name, reverse=True)[keep:]
+    old = sorted((i for i in listing(settings) if i.kind == kind), key=lambda i: i.name, reverse=True)[keep:]
     for i in old:
         (folder(settings) / i.name).unlink(missing_ok=True)
     return len(old)

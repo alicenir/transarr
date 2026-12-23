@@ -24,6 +24,7 @@ from .services.router import AdapterRegistry
 from .services.tasks import TaskRunner
 from .services.translator import Translator
 from .services.undo import Undo
+from .services.updates import Updater
 from .services.upgrade import UpgradeWatch
 from .settings_store import SettingsStore
 
@@ -47,6 +48,7 @@ class Services:
     comparer: Comparer | None = None
     undo: Undo | None = None
     checkup: Checkup | None = None
+    updater: Updater | None = None
 
 
 def get_services(request: Request) -> Services:

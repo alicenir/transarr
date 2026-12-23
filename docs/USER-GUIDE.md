@@ -474,6 +474,14 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 - **A new version is out:** TransAI looks once a day and says so at the bottom of the menu and in
   Settings, About and backups. **Check for updates** on that page looks right away. It reads one public
   file on GitHub and sends nothing about you. The switch for the daily look is on the same page.
+- **Update now, from TransAI itself:** set this up once under **Update with one button** on the same page.
+  In Portainer, open the stack, switch on **GitOps updates**, choose **Webhook** (with **Re-pull image** and
+  **Force redeployment** on, if you see them), copy the link, save the stack's settings and paste the link in
+  TransAI. From then on, **Update now** appears when a new version is ready to download. TransAI makes a backup
+  (the last three are kept), asks Portainer for the new version and is away for a few minutes. A running
+  translation continues afterwards. If the new version doesn't arrive, TransAI says so and tells you what to do.
+  **Install new versions by itself** does the same every morning; it is off until you switch it on. The link is
+  stored encrypted. Keep it private: anyone who has it can restart TransAI.
 - **Update with Portainer:** open the stack, press **Pull and redeploy**, and switch on **Re-pull image**.
   GitHub builds the image, so your NAS only downloads it. If the page still looks the same, Portainer
   reused its old image: stop the stack, remove the `transarr` image under **Images**, and deploy again.

@@ -155,6 +155,12 @@ SPECS: dict[str, Spec] = {
     # --- a note when a newer version is on GitHub
     "update_check": Spec(True, "bool"),
     "latest_version": Spec("", "str"),  # what the last look found
+    # --- updating from here: Portainer's webhook of this stack (empty: only a note, you update yourself)
+    "update_hook": Spec("", "secret"),
+    "update_auto": Spec(False, "bool"),  # also without pressing the button
+    "update_pending": Spec("", "str"),  # internal: the version Portainer was asked for
+    "update_failed": Spec("", "str"),  # internal: the version that did not arrive, not tried again by itself
+    "update_problem": Spec("", "str"),  # internal: why, for the About page
     # --- backups
     "backup_enabled": Spec(True, "bool"),
     "backup_schedule": Spec("0 4 * * 0", "cron"),
@@ -165,6 +171,8 @@ SPECS: dict[str, Spec] = {
     "onboarding_done": Spec(False, "bool"),
 }
 
+# only this shape is ever called, so the setting can't be used to reach other addresses
+PORTAINER_HOOK = re.compile(r"https?://[\w.\-\[\]:]+(?:/[\w.\-]+)*/api/stacks/webhooks/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 SECRET_KEYS = {k for k, s in SPECS.items() if s.kind == "secret"}
 Listener = Callable[[set[str]], Awaitable[None]]
 
@@ -198,6 +206,8 @@ def _validate(key: str, value: Any) -> Any:
             value = value.rstrip("/")
         if key == "notify_discord_webhook" and value and not re.match(r"https://[\w.-]+/api/webhooks/\d+/[\w-]+", value):
             raise SettingError("This isn't a Discord webhook. Copy it from the channel's settings, under Integrations, Webhooks.")
+        if key == "update_hook" and value and not PORTAINER_HOOK.fullmatch(value):
+            raise SettingError("This isn't the webhook of a Portainer stack. Copy it from the stack's page, under GitOps updates, Webhook.")
         if key == "notify_telegram_chat" and value and not re.fullmatch(r"-?\d+|@\w{4,}", value):
             raise SettingError("A chat is a number such as 123456789, or @channelname.")
         if key == "subtitle_tag" and value and not value.replace("-", "").replace("_", "").isalnum():

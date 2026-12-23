@@ -7,7 +7,7 @@ import { navigate, setQuery, useLocation } from "../lib/router";
 import { copyText } from "../settings/Connections";
 import { TasksTabs } from "./Tasks";
 
-const ACT = { retry: "Try again", services: "Open AI services", connections: "Open connections", task: "Run it again", rescan: "Look again", check: "Open it", title: "Open the title" } as const;
+const ACT = { retry: "Try again", services: "Open AI services", connections: "Open connections", system: "Open updates", task: "Run it again", rescan: "Look again", check: "Open it", title: "Open the title" } as const;
 
 function Entry({ e, onDone }: { e: LogEntry; onDone: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
@@ -17,6 +17,7 @@ function Entry({ e, onDone }: { e: LogEntry; onDone: () => Promise<unknown> }) {
   const act = () => {
     if (e.action === "services") return navigate("/settings/services");
     if (e.action === "connections") return navigate("/settings/connections");
+    if (e.action === "system") return navigate("/settings/system");
     if (e.action === "check") return navigate(`/check/${e.action_ref}`);
     if (e.action === "title") return navigate(`/${e.action_ref}`);
     void run("act", async () => {
@@ -26,7 +27,7 @@ function Entry({ e, onDone }: { e: LogEntry; onDone: () => Promise<unknown> }) {
       await onDone();
     });
   };
-  const usable = e.action && (e.action_ref || e.action === "services" || e.action === "connections");
+  const usable = e.action && (e.action_ref || e.action === "services" || e.action === "connections" || e.action === "system");
   return (
     <li className="flex flex-wrap items-start gap-x-5 gap-y-2.5 py-[18px]">
       <time dateTime={e.time} className="num w-[130px] shrink-0 text-mute">{moment(e.time)}</time>

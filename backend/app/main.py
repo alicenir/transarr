@@ -155,12 +155,18 @@ async def build_services(
     checkup = Checkup(sm, store, translator, library.notify_written)
     tasks.register(TaskDef("checkup", "Check the subtitles you have", checkup.run, fixed_schedule="30 5 * * *",
                            enabled=lambda: bool(store["checkup_enabled"]), quiet=True))
-    tasks.register(TaskDef("updates", "Look for a new version", lambda: updates.look(sm, store, http), fixed_schedule="20 6 * * *",
+
+    async def before_update() -> None:
+        await backup.make(get_engine(), get_settings(), "before-update")
+        backup.prune(get_settings(), updates.Updater.KEEP, "before-update")
+
+    updater = updates.Updater(sm, store, before_update, http)
+    tasks.register(TaskDef("updates", "Look for a new version", updater.daily, fixed_schedule="20 6 * * *",
                            enabled=lambda: bool(store["update_check"]), quiet=True))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
     return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer, Undo(sm, store),
-                    checkup)
+                    checkup, updater)
 
 
 @asynccontextmanager
@@ -180,12 +186,14 @@ async def lifespan(app: FastAPI):
     recovered = await svc.translator.recover()
     svc.translator.start()
     svc.tasks.start()
+    await svc.updater.settle()
     log.info("TransAI %s ready on :%d (resumed %d request(s))", __version__, s.port, recovered)
     try:
         yield
     finally:
         await svc.tasks.stop()
         await svc.upgrades.stop()
+        await svc.updater.stop()
         await svc.translator.stop()
         await svc.notifier.aclose()
         await svc.registry.aclose()

@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
-import { Button, Icon, Labeled, LinkButton, Loading, Toggle, useAction, useUi } from "../components/ui";
+import { useEffect, useRef, useState } from "react";
+import { Button, Icon, Labeled, LinkButton, Loading, Spinner, Toggle, useAction, useUi } from "../components/ui";
 import { api, errText, useApi, type AuthState, type BackupInfo, type BackupList, type RestoreResult, type Status } from "../lib/api";
 import { moment } from "../lib/format";
+import { useLive } from "../lib/live";
 import { CopyRow } from "./Connections";
 import { Card, NumberRow, ScheduleRow, SwitchRow, useSettings } from "./store";
 import { HELP } from "./help";
@@ -69,27 +70,61 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
   );
 }
 
+type Looked = { version: string; update: string | null; ready: boolean | null };
+
 export function System() {
   const { data: status, reload } = useApi<Status>("/status");
+  const { s } = useSettings();
   const { busy, run } = useAction();
-  const [looked, setLooked] = useState<{ update: string | null } | null>(null);
+  const { ask } = useUi();
+  const [looked, setLooked] = useState<Looked | null>(null);
+  const loaded = useRef<string | null>(null); // the version this page came from
+  if (status && !loaded.current) loaded.current = status.version;
+  const hook = s.update_hook.set;
+  // the new version is running: load its pages too
+  useLive({
+    reconnected: async () => {
+      const h = await api.get<{ version: string }>("/health").catch(() => null);
+      if (h && loaded.current && h.version !== loaded.current) window.location.reload();
+      else await reload();
+    },
+    "log.entry": () => void reload(),
+  });
+  const look = () => run("look", async () => { setLooked(null); setLooked(await api.post<Looked>("/updates/check")); window.dispatchEvent(new Event("transarr:settings")); /* the note in the side menu */ await reload(); });
+  // a version is out and there is a button for it: can it be downloaded yet?
+  const known = status?.update ?? null;
+  const updating = status?.updating ?? null;
+  useEffect(() => {
+    if (known && hook && !updating) void api.post<Looked>("/updates/check").then(setLooked).catch(() => undefined);
+  }, [known, hook, updating]);
   if (!status) return <Loading />;
-  const update = looked ? looked.update : status.update;
-  const look = () => run("look", async () => { setLooked(null); setLooked(await api.post<{ update: string | null }>("/updates/check")); window.dispatchEvent(new Event("transarr:settings")); /* the note in the side menu */ await reload(); });
+  const update = looked ? looked.update : known;
+  const start = async () => {
+    if (!(await ask({ title: `Update to ${update}?`, body: "Your settings and history are backed up first. TransAI is away for a few minutes while Portainer installs the new version. A translation that is running continues afterwards.", confirm: "Update now" }))) return;
+    await run("update", async () => { await api.post("/updates/start"); await reload(); });
+  };
   const rows: [boolean, string][] = [
     [status.media_dir_exists, status.media_dir_exists ? `Media folder ${status.media_dir}` : `The media folder ${status.media_dir} can't be found. Check the volume in Docker.`],
     [status.ffprobe, status.ffprobe ? "Subtitles inside video files can be read" : "ffprobe is missing, so subtitles inside video files can't be read"],
   ];
   return (
     <Card title={`TransAI ${status.version}`} help={HELP.about} action={<div className="flex gap-2"><LinkButton href="/tasks">Tasks</LinkButton><LinkButton href="/log">Log</LinkButton></div>}>
-      {update && (
+      {updating ? (
+        <div role="status" className="rounded-ctl bg-info-bg p-[18px]">
+          <strong className="flex items-center gap-2.5 text-lg font-semibold"><Spinner size={18} />Updating to {updating}</strong>
+          <p className="mt-1 text-info">Portainer is downloading it. TransAI goes away for a moment and this page then opens again by itself. On a slow connection this can take several minutes.</p>
+        </div>
+      ) : update && (
         <div className="rounded-ctl bg-info-bg p-[18px]">
           <strong className="text-lg font-semibold">Version {update} is out</strong>
-          <p className="mt-1 text-info">In Portainer, open the stack, press Pull and redeploy and switch on Re-pull image. With Docker Compose, run docker compose pull and docker compose up -d. Your settings and history stay.</p>
+          {!hook ? <p className="mt-1 text-info">In Portainer, open the stack, press Pull and redeploy and switch on Re-pull image. With Docker Compose, run docker compose pull and docker compose up -d. Your settings and history stay.</p>
+            : looked?.ready ? <div className="mt-3"><Button variant="primary" busy={busy === "update"} onClick={() => void start()}>Update now</Button></div>
+              : <p className="mt-1 text-info">{looked?.ready === false ? "GitHub is still building it. Check for updates again in a few minutes." : "Checking whether it can be downloaded yet. If the button doesn't appear, press Check for updates."}</p>}
         </div>
       )}
+      {!updating && status.update_problem && <p role="alert" className="flex items-start gap-2.5 text-warn"><Icon name="warn" size={18} className="mt-0.5 shrink-0" /><span className="min-w-0">The last update did not work. {status.update_problem}</span></p>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button icon="refresh" busy={busy === "look"} onClick={look}>Check for updates</Button>
+        <Button icon="refresh" busy={busy === "look"} disabled={!!updating} onClick={look}>Check for updates</Button>
         <span role="status" className="flex items-center gap-1.5 text-ok">{looked && !looked.update && <><Icon name="check" size={18} />You have the newest version</>}</span>
       </div>
       <ul className="grid gap-3">
@@ -100,7 +135,48 @@ export function System() {
   );
 }
 
-const KIND: Record<BackupInfo["kind"], string> = { scheduled: "Scheduled", manual: "Made by you", "before-restore": "Before a restore", uploaded: "Uploaded" };
+/** The webhook Portainer makes for this stack, so TransAI can ask it for the new version. */
+export function UpdateLink() {
+  const { s, save, reload } = useSettings();
+  const { busy, run } = useAction();
+  const { toast } = useUi();
+  const [link, setLink] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const saved = s.update_hook.set;
+  const add = () => run("link", async () => {
+    setError(null);
+    try {
+      await api.post("/updates/link", { link: link.trim() });
+      setLink("");
+      await reload();
+      toast("Portainer answered. The link is saved.");
+    } catch (e) { setError(errText(e)); }
+  });
+  return (
+    <Card title="Update with one button" help={HELP.update_link} sub="For installs in Portainer that come from GitHub." action={saved && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />On</span>}>
+      {!saved && (
+        <ol className="grid max-w-[65ch] list-decimal gap-1 pl-5 text-sm text-mute marker:text-mute">
+          <li>In Portainer, open the stack of TransAI and switch on <span className="text-text">GitOps updates</span>.</li>
+          <li>Choose <span className="text-text">Webhook</span>. If you see <span className="text-text">Re-pull image</span> and <span className="text-text">Force redeployment</span>, switch them on.</li>
+          <li>Press <span className="text-text">Copy link</span>, then save the settings of the stack.</li>
+          <li>Paste the link here.</li>
+        </ol>
+      )}
+      <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+        <Labeled label="Link from Portainer" error={error} hint="Keep it private. Anyone who has it can restart TransAI.">
+          {(id) => <input id={id} type="password" className="field" autoComplete="new-password" spellCheck={false} placeholder={saved ? `Saved (${s.update_hook.masked})` : "https://192.168.1.10:9443/api/stacks/webhooks/…"} value={link} onChange={(e) => setLink(e.target.value)} />}
+        </Labeled>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" variant={saved ? "soft" : "primary"} busy={busy === "link"} disabled={!link.trim() || !!busy}>{saved ? "Save the new link" : "Save link"}</Button>
+          {saved && <Button variant="ghost" onClick={async () => { if (await save({ update_hook: "", update_auto: false })) setLink(""); }}>Turn off</Button>}
+        </div>
+      </form>
+      {saved && s.update_check && <SwitchRow k="update_auto" label="Install new versions by itself" hint="Every morning at 06:20, when there is one. A backup is made first. A version that didn't work is not tried again by itself." />}
+    </Card>
+  );
+}
+
+const KIND: Record<BackupInfo["kind"], string> = { scheduled: "Scheduled", manual: "Made by you", "before-restore": "Before a restore", "before-update": "Before an update", uploaded: "Uploaded" };
 const mb = (n: number) => (n < 1_048_576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1_048_576).toFixed(1)} MB`);
 
 /** Settings, services, history, names and terms in one file; restored at the next start. */

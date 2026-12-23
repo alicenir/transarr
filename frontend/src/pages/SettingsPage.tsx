@@ -12,7 +12,7 @@ import { Notifications } from "../settings/Notifications";
 import { searchSettings } from "../settings/search";
 import { Services } from "../settings/Services";
 import { SavePill, SettingsProvider, useSettings } from "../settings/store";
-import { Backups, Security, System } from "../settings/System";
+import { Backups, Security, System, UpdateLink } from "../settings/System";
 
 type Summary = (s: Settings, x: { name: (c: string) => string; services: Service[] | null }) => { text: string; todo?: boolean };
 const THEMES = { dim: "Dim", dark: "Dark", black: "Black" } as const;
@@ -145,7 +145,7 @@ export function SettingsPage({ section, onAuthChange }: { section: string | null
                 {def.id === "notifications" && <Notifications />}
                 {def.id === "quality" && <Quality />}
                 {def.id === "security" && <Security onAuthChange={onAuthChange} />}
-                {def.id === "system" && <><System /><Backups /></>}
+                {def.id === "system" && <><System /><UpdateLink /><Backups /></>}
               </div>
             </>
           )}

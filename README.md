@@ -6,7 +6,7 @@ Self-hosted subtitle translation for your Radarr and Sonarr library. It shows wh
 episodes lack a subtitle in your language and translates them with the AI service you choose.
 Any target language works. Hebrew and other right-to-left languages get special care.
 
-![Version 3](https://img.shields.io/badge/version-3.5.0-8ab4ff)
+![Version 3](https://img.shields.io/badge/version-3.6.0-8ab4ff)
 
 ## What it does
 
@@ -99,7 +99,8 @@ again on its own, and an existing file is never replaced without your OK.
 
 **Updating:** in Portainer, open the stack and press **Pull and redeploy** with
 **Re-pull image** switched on. With Compose, run `docker compose pull` and `docker compose up -d`. TransAI
-tells you when a new version is out. Back up the config folder: `transarr.db` and
+tells you when a new version is out. With Portainer you can also set up an
+**Update now** button inside TransAI ([how](docs/USER-GUIDE.md#15-updating-backups-and-moving)). Back up the config folder: `transarr.db` and
 `.secret_key` belong together.
 
 ### Full guide

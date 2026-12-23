@@ -36,7 +36,7 @@ backend/app/services/    library (sync + path mapping), selection (what's missin
                          subtitle turns up), learn (terms from edits), compare (services side by side),
                          watching (Plex/Jellyfin/Overseerr first), listen (subtitles from the sound),
                          undo (30 days of replaced and deleted files), checkup (nightly look at the files
-                         already there), updates (is there a new version)
+                         already there), updates (is there a new version, and installing it through Portainer's webhook)
 backend/app/api/         routes_{system,settings,services,library,requests,queue,story,screens,log,
                          glossary,webhooks,notify,backup}.py
 backend/tests/           pytest, no network (httpx.MockTransport)
@@ -70,6 +70,8 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
    (`files.py`). The one exception: a person may delete a title's translation, whoever made it, from the title's
    page after confirming; never a subtitle in a source language. A sync that would drop many titles at once holds them and asks.
    Every replace, delete and fix of an existing file goes through `undo.keep` first.
+   Installing a new version goes through `updates.Updater` only: a person presses it or switched it on, a backup
+   comes first, and what was asked for is checked at the next start.
 9. **Money**: a batch stops at its spending limit and pauses when a service refuses; choosing a context
    level for one batch never changes the setting that automation uses.
 10. Pure logic (parser, validator, formatter, selection) does no I/O, so it stays unit-testable.

@@ -28,7 +28,7 @@ class Problem:
 
     title: str
     hint: str
-    action: str | None = None  # retry|services|connections|task|rescan
+    action: str | None = None  # retry|services|connections|task|rescan|system
     action_ref: str | None = None
     detail: str | None = None
     key: str | None = None  # the same problem again updates its entry instead of adding one

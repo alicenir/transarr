@@ -39,7 +39,7 @@ from .services.files import Leftovers
 from .services import journal as journal_mod
 from .services.journal import Problem
 from .services.library import LibraryService, plural
-from .services import backup
+from .services import backup, updates
 from .services.budget import BudgetWatch
 from .services.notify import Notifier
 from .services.router import AdapterRegistry
@@ -155,6 +155,8 @@ async def build_services(
     checkup = Checkup(sm, store, translator, library.notify_written)
     tasks.register(TaskDef("checkup", "Check the subtitles you have", checkup.run, fixed_schedule="30 5 * * *",
                            enabled=lambda: bool(store["checkup_enabled"]), quiet=True))
+    tasks.register(TaskDef("updates", "Look for a new version", lambda: updates.look(sm, store, http), fixed_schedule="20 6 * * *",
+                           enabled=lambda: bool(store["update_check"]), quiet=True))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
     return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer, Undo(sm, store),

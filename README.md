@@ -50,7 +50,7 @@ Any target language works. Hebrew and other right-to-left languages get special 
 ```yaml
 services:
   transarr:
-    build: https://github.com/alicenir/transarr.git
+    image: ghcr.io/alicenir/transarr:latest
     container_name: transarr
     restart: unless-stopped
     ports: ["8787:8787"]
@@ -95,8 +95,9 @@ Files are saved next to the video as `Movie.he.srt`, or `Movie.he.hi.srt` when t
 for the hard of hearing with the sound descriptions kept. A title with either one is never translated
 again on its own, and an existing file is never replaced without your OK.
 
-**Updating:** in Portainer, open the stack and press **Pull and redeploy**. If the page still looks the
-same, remove the image `transarr:latest` and deploy again. Back up the config folder: `transarr.db` and
+**Updating:** in Portainer, open the stack and press **Pull and redeploy** with
+**Re-pull image** switched on. With Compose, run `docker compose pull` and `docker compose up -d`. TransArr
+tells you when a new version is out. Back up the config folder: `transarr.db` and
 `.secret_key` belong together.
 
 ### Full guide

@@ -53,6 +53,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["quality", "Retries", "fallback"],
   ["security", "Ask for a username and password", "login auth password"],
   ["security", "API key", "token webhook"],
+  ["system", "Tell me when a new version is out", "update upgrade version github portainer docker"],
   ["system", "Version and health", "about update"],
   ["system", "Backups", "backup restore export import save copy"],
 ];

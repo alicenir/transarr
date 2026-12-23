@@ -83,3 +83,5 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
 - Frontend: `cd frontend && npm install && npm run dev` (proxies `/api` to :8787, override with
   `TRANSARR_API`); `npm run build` type-checks and builds.
 - Container: `docker compose up -d --build` → http://localhost:8787
+- `.github/workflows/image.yml` runs the tests on every push; a push to `main` publishes
+  `ghcr.io/alicenir/transarr` (`latest` and the version). Raise the version with every release.

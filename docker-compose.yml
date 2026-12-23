@@ -1,7 +1,8 @@
 services:
   transarr:
+    # Compose downloads this image from GitHub. If it can't, it builds one from this folder.
+    image: ghcr.io/alicenir/transarr:latest
     build: .
-    image: transarr:latest
     container_name: transarr
     restart: unless-stopped
     ports:

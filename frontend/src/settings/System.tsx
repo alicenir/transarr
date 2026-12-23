@@ -77,9 +77,16 @@ export function System() {
   ];
   return (
     <Card title={`TransArr ${status.version}`} action={<div className="flex gap-2"><LinkButton href="/tasks">Tasks</LinkButton><LinkButton href="/log">Log</LinkButton></div>}>
+      {status.update && (
+        <div className="rounded-ctl bg-info-bg p-[18px]">
+          <strong className="text-lg font-semibold">Version {status.update} is out</strong>
+          <p className="mt-1 text-info">In Portainer, open the stack, press Pull and redeploy and switch on Re-pull image. With Docker Compose, run docker compose pull and docker compose up -d. Your settings and history stay.</p>
+        </div>
+      )}
       <ul className="grid gap-3">
         {rows.map(([ok, text]) => <li key={text} className="flex items-center gap-2.5"><Icon name={ok ? "check" : "warn"} size={18} className={`shrink-0 ${ok ? "text-ok" : "text-bad"}`} /><span className="min-w-0 wrap-anywhere">{text}</span></li>)}
       </ul>
+      <SwitchRow k="update_check" label="Tell me when a new version is out" hint="Looks at the project's page on GitHub once a day. Nothing about you or your library is sent." />
     </Card>
   );
 }

@@ -77,6 +77,7 @@ export interface Settings {
   next_enabled: boolean; next_plex: boolean; next_jellyfin: boolean; next_requests: boolean; next_episodes_ahead: number; next_request_days: number;
   compare_enabled: boolean; learn_enabled: boolean; learn_min_count: number;
   human_arrival: "off" | "ask" | "human"; upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
+  update_check: boolean;
   undo_enabled: boolean; undo_days: number;
   checkup_enabled: boolean; checkup_marks: boolean; checkup_timing: boolean;
   backup_enabled: boolean; backup_schedule: string; backup_keep: number;
@@ -181,7 +182,7 @@ export interface Dashboard {
     completed_at: string | null; poster_url: string | null; show_id: number | null; movie_id: number | null }[];
 }
 export interface Status {
-  version: string; ffprobe: boolean; media_dir: string; media_dir_exists: boolean; radarr: boolean; sonarr: boolean; bazarr: boolean;
+  version: string; update: string | null; ffprobe: boolean; media_dir: string; media_dir_exists: boolean; radarr: boolean; sonarr: boolean; bazarr: boolean;
   services: number; active: number; paused: boolean; open_failures: number; target_languages: string[];
   budget: BudgetView | null;
 }

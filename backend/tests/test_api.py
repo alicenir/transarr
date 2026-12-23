@@ -161,7 +161,7 @@ async def test_glossary_crud(client):
 
 async def test_tasks_and_languages(client):
     tasks = {t["name"]: t for t in (await client.get("/api/tasks")).json()}
-    assert set(tasks) == {"movies_sync", "rewrite", "shows_sync", "automation", "checkup", "cleanup", "backup"}
+    assert set(tasks) == {"movies_sync", "rewrite", "shows_sync", "automation", "checkup", "cleanup", "backup", "checkup", "updates"}
     assert tasks["backup"]["enabled"] is True
     assert tasks["automation"]["enabled"] is False
     langs = (await client.get("/api/languages")).json()

@@ -15,7 +15,7 @@ from .. import __version__, languages
 from ..config import get_settings
 from ..deps import Authed, Services, get_db, get_services, ws_authorised
 from ..models import Episode, Movie, Service, Show, StatDaily, TranslationRequest
-from ..services import auth
+from ..services import auth, updates
 from ..services import stats as stats_mod
 from ..services.events import bus
 from ..services.journal import Journal
@@ -89,6 +89,7 @@ async def status(session: AsyncSession = Depends(get_db), services: Services = D
     n_services = (await session.execute(select(func.count()).select_from(Service).where(Service.enabled.is_(True)))).scalar()
     return {
         "version": __version__,
+        "update": updates.available(services.store),
         "ffprobe": shutil.which("ffprobe") is not None,
         "media_dir": str(s.media_dir),
         "media_dir_exists": s.media_dir.exists(),

@@ -465,10 +465,15 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 
 ## 15. Updating, backups and moving
 
-- **Update with Portainer:** open the stack and press **Pull and redeploy**. If the page still looks
-  the same, Portainer reused its old image: stop the stack, remove the image `transarr:latest` under
-  **Images**, and deploy again.
-- **Update with Compose:** `git pull`, then `docker compose up -d --build`.
+- **A new version is out:** TransArr looks once a day and says so at the bottom of the menu and in
+  Settings, About and backups. It reads one public file on GitHub and sends nothing about you. The switch
+  is on the same page.
+- **Update with Portainer:** open the stack, press **Pull and redeploy**, and switch on **Re-pull image**.
+  GitHub builds the image, so your NAS only downloads it. If the page still looks the same, Portainer
+  reused its old image: stop the stack, remove the `transarr` image under **Images**, and deploy again.
+- **Update with Compose:** `git pull`, then `docker compose pull` and `docker compose up -d`. To build it
+  yourself instead, use `docker compose up -d --build`.
+- A new version is ready to download some minutes after it appears on GitHub.
 - **Back up** the whole config folder (`CONFIG_PATH`): `transarr.db` and `.secret_key` belong
   together. Without the key, the saved API keys can't be read and have to be entered again.
 - **Moving to another machine:** copy the config folder, point `MEDIA_PATH` at the same media, and

@@ -152,6 +152,9 @@ SPECS: dict[str, Spec] = {
     "checkup_enabled": Spec(True, "bool"),
     "checkup_marks": Spec(False, "bool"),  # also list files without direction marks
     "checkup_timing": Spec(False, "bool"),  # also compare them with the sound, some every night
+    # --- a note when a newer version is on GitHub
+    "update_check": Spec(True, "bool"),
+    "latest_version": Spec("", "str"),  # what the last look found
     # --- backups
     "backup_enabled": Spec(True, "bool"),
     "backup_schedule": Spec("0 4 * * 0", "cron"),

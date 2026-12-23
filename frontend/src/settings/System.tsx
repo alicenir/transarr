@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "../lib/router";
 import { ReleaseNotesWindow } from "../components/ReleaseNotes";
 import { Button, Icon, Labeled, LinkButton, Loading, Spinner, Toggle, useAction, useUi } from "../components/ui";
 import { api, errText, useApi, type AuthState, type BackupInfo, type BackupList, type RestoreResult, type Status } from "../lib/api";
@@ -165,7 +166,7 @@ export function UpdateLink() {
           <li>Paste the link here.</li>
         </ol>
       )}
-      {!saved && <p className="max-w-[65ch] text-sm text-mute">No webhook there, or an <span className="text-text">Editor</span> tab? Then the stack has to be made again from GitHub once. Your settings stay. <a href="https://github.com/alicenir/transarr/blob/main/docs/USER-GUIDE.md#a-stack-with-the-update-now-button" target="_blank" rel="noreferrer" className="text-accent underline">Follow these steps</a></p>}
+      {!saved && <p className="max-w-[65ch] text-sm text-mute">No webhook there, or an <span className="text-text">Editor</span> tab? Then the stack has to be made again from GitHub once. Your settings stay. <Link href="/guide/updating-backups-and-moving?at=a-stack-with-the-update-now-button" className="text-accent underline">Follow these steps</Link></p>}
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <Labeled label="Link from Portainer" error={error} hint="Keep it private. Anyone who has it can restart TransAI.">
           {(id) => <input id={id} type="password" className="field" autoComplete="new-password" spellCheck={false} placeholder={saved ? `Saved (${s.update_hook.masked})` : "https://192.168.1.10:9443/api/stacks/webhooks/…"} value={link} onChange={(e) => setLink(e.target.value)} />}

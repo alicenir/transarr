@@ -7,5 +7,5 @@ const target = process.env.TRANSARR_API ?? "http://localhost:8787";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: { outDir: "dist", emptyOutDir: true, sourcemap: false },
-  server: { port: 5173, proxy: { "/api": { target, ws: true } } },
+  server: { port: 5173, fs: { allow: [".", "../docs"] }, proxy: { "/api": { target, ws: true } } },
 });

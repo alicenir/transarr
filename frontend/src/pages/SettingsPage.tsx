@@ -1,10 +1,11 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Icon, PageHead, SearchField, type IconName } from "../components/ui";
 import { Help } from "../components/Help";
 import { useApi, type Service, type Settings } from "../lib/api";
 import { plural } from "../lib/format";
 import { useLangs } from "../lib/langs";
 import { Link } from "../lib/router";
+import { useWide } from "../lib/wide";
 import { Connections } from "../settings/Connections";
 import { Automation, CompareCard, HalfPriceCard, ListenCard, Languages, Look, Output, Quality } from "../settings/Options";
 import { PAGE_HELP } from "../settings/help";
@@ -37,9 +38,6 @@ const SECTIONS: { id: keyof typeof PAGE_HELP; title: string; icon: IconName; sum
   { id: "system", title: "About and backups", icon: "info", summary: (s) => ({ text: s.backup_enabled ? "Version, health, backups on a schedule" : "Version, health and backups" }) },
 ];
 const ALIASES: Record<string, string> = { languages: "general" };
-
-const WIDE = window.matchMedia("(min-width: 1024px)");
-const useWide = () => useSyncExternalStore((f) => { WIDE.addEventListener("change", f); return () => WIDE.removeEventListener("change", f); }, () => WIDE.matches);
 
 /** Only on phones and small windows, where there is no room for the side menu. */
 function Overview() {

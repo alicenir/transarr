@@ -9,6 +9,7 @@ import { BulkPage } from "./pages/Bulk";
 import { ReleaseNotesWindow } from "./components/ReleaseNotes";
 import { Login, Logo, Onboarding } from "./pages/Entry";
 import { LibraryPage } from "./pages/Library";
+import { GuidePage } from "./pages/Guide";
 import { LogPage } from "./pages/Log";
 import { StatsPage } from "./pages/Stats";
 import { QueuePage } from "./pages/Queue";
@@ -32,6 +33,7 @@ function useNav() {
     { href: "/tasks", label: "Tasks", icon: "clock", on: ["tasks"], group: "system" },
     { href: "/log", label: "Log", icon: "doc", on: ["log"], badge: failures, tone: "bg-bad text-on-bad", hint: `${failures} failed`, group: "system" },
     { href: "/settings", label: "Settings", icon: "gear", on: ["settings"], group: "system" },
+    { href: "/guide", label: "Guide", icon: "book", on: ["guide"], group: "system" },
   ];
   const root = path.split("/")[1] ?? "";
   return { root, items: items.map((i) => ({ ...i, current: i.on.includes(root) })) };
@@ -202,6 +204,7 @@ function Routes({ onAuthChange }: { onAuthChange: () => void }) {
   if (root === "stats") return <StatsPage />;
   if (root === "log") return <LogPage />;
   if (root === "screens") return <ScreensPage />;
+  if (root === "guide") return <GuidePage key={sub} topic={sub} />;
   if (root === "settings") return <SettingsPage key={sub} section={sub} onAuthChange={onAuthChange} />;
   return <><PageHead title="Page not found" /><Empty title="There's nothing at this address" action={<LinkButton href="/" variant="primary">Open your library</LinkButton>} /></>;
 }

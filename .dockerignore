@@ -4,7 +4,8 @@
 docker-compose*.yml
 config
 media
-docs
+docs/*
+!docs/USER-GUIDE.md
 **/node_modules
 **/.venv
 **/__pycache__

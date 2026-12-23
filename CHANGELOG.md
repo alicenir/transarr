@@ -2,6 +2,11 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.8.0 (2026-12-23)
+
+- **Guide:** a new page in the menu that says what TransAI does and how to use every part of it, with a search.
+  Many topics have a button that opens the page they are about.
+
 ## 3.7.2 (2026-12-23)
 
 - **Release notes in a window:** a button in Settings, About and backups opens them in bigger text. The note in the

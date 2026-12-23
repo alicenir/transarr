@@ -6,7 +6,7 @@ Self-hosted subtitle translation for your Radarr and Sonarr library. It shows wh
 episodes lack a subtitle in your language and translates them with the AI service you choose.
 Any target language works. Hebrew and other right-to-left languages get special care.
 
-![Version 3](https://img.shields.io/badge/version-3.7.2-8ab4ff)
+![Version 3](https://img.shields.io/badge/version-3.8.0-8ab4ff)
 
 ## What it does
 
@@ -107,7 +107,7 @@ tells you when a new version is out. With Portainer you can also set up an
 
 ### Full guide
 
-[docs/USER-GUIDE.md](docs/USER-GUIDE.md) covers everything in detail:
+[docs/USER-GUIDE.md](docs/USER-GUIDE.md) covers everything in detail. The same guide is in the app, under **Guide** in the menu:
 [what you need](docs/USER-GUIDE.md#1-what-you-need) ·
 [install](docs/USER-GUIDE.md#2-install) ·
 [first setup](docs/USER-GUIDE.md#3-first-setup) ·

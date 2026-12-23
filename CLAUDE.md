@@ -49,6 +49,8 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
   `TRANSARR_SECRET_KEY`, `TRANSARR_WORKER_CONCURRENCY`, `TRANSARR_LOG_LEVEL`. Everything else is a
   database setting edited in the UI (`settings_store.py`).
 - `/config` holds `transarr.db` and `.secret_key`; `/media` is the library.
+- `docs/USER-GUIDE.md` is also the Guide page in the app (`frontend/src/lib/guide.ts` reads it at build time). Update it
+  with every change people can see; topics are placed in the menu by `GROUPS` in `pages/Guide.tsx`.
 - `docker-compose.override.yml` and `.env` are machine-specific and gitignored. Never print `.env`.
 
 ## Rules that must hold

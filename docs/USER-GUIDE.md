@@ -1,9 +1,11 @@
 # TransAI user guide
 
-Everything you need to install TransAI, set it up and use it day to day. For why it works the way
-it does, see [DESIGN.md](DESIGN.md).
+What TransAI does, how to install it and set it up, and how to use it day to day. The same guide is in
+TransAI itself, under **Guide** in the menu. For why it works the way it does, see [DESIGN.md](DESIGN.md).
 
 **Contents**
+
+[What TransAI does](#what-transai-does)
 
 1. [What you need](#1-what-you-need)
 2. [Install](#2-install)
@@ -25,6 +27,62 @@ it does, see [DESIGN.md](DESIGN.md).
 18. [Extras you can switch on](#18-extras-you-can-switch-on)
 
 ---
+
+## What TransAI does
+
+TransAI finds the movies and episodes in your library that have no subtitle in your language, and translates
+one for them with the AI service you choose. It runs on your own computer or NAS, next to Radarr and Sonarr.
+Any language works. Hebrew is the default, and right-to-left languages get special care.
+
+### How it works
+
+1. **It reads your library.** Radarr and Sonarr tell it which movies and shows you have. It then looks at the
+   subtitles each one has, also those inside the video file.
+2. **It shows what's missing.** The library says which titles need your language.
+3. **You pick, or it picks.** Translate one title, a season or everything that's missing. Or switch on
+   automatic translation.
+4. **It translates.** It takes a subtitle in another language, checks that its timing fits the video, reads the
+   story if you want that, and sends the lines to your AI service. The timing and the order of the lines stay.
+5. **It checks every line.** A line that comes back empty, in the wrong language or far too long is asked for
+   again, then sent to another service if you have one, and otherwise marked for you.
+6. **It saves the subtitle next to the video,** for example `Movie.he.srt`, and tells Plex, Jellyfin and Bazarr.
+
+### What you can do with it
+
+- **See the cost first.** Before many titles are translated you see the price and the time, and can set a limit.
+  See [Translating many titles at once](#6-translating-many-titles-at-once).
+- **Get he and she right.** English doesn't say who is spoken to. TransAI can read the whole film first and note
+  who everyone is. See [A movie or show](#5-a-movie-or-show).
+- **Check only what matters.** Lines that could be wrong are listed over a picture from the scene, with fixes of
+  one tap. See [Checking lines](#8-checking-lines).
+- **Fix subtitles you already have.** Correct the timing or the direction of the text, also in files that TransAI
+  didn't make. This is free. See [Timing against the sound](#9-timing-against-the-sound).
+- **Let it work by itself.** New titles are translated on a schedule, after a wait in which Bazarr can find a
+  subtitle made by a person. See [Automation](#automation).
+- **Hear about it.** Telegram or Discord tells you when a title is ready or something needs you. See
+  [Notifications](#notifications).
+- **Follow the numbers.** Stats shows your library, your spending and each AI model. See [Stats](#stats).
+
+### What it doesn't do
+
+- It doesn't download movies, shows or subtitles. Radarr, Sonarr and Bazarr do that.
+- It never changes your videos.
+- It doesn't replace a subtitle on its own. That takes your click, or an extra that you switched on.
+- It isn't free to translate, unless you use a model on your own computer. You pay your AI service directly, and
+  TransAI adds nothing. See [Costs](#14-costs-and-what-transai-never-does).
+
+### Words you will meet
+
+| Word | Meaning |
+|---|---|
+| Source | The subtitle that is translated from, for example the English one. |
+| Sound descriptions, SDH | Lines for people who don't hear well, such as [door slams] or the name of who speaks. |
+| To check | Lines that might be wrong. The subtitle is saved and works; these are worth a look. |
+| Context level | How much TransAI reads before it translates: Quick, Scene or Full story. |
+| Batch | Many titles translated in one go, with one estimate and one limit. |
+| Fallback service | A second AI service, used for lines the first one gets wrong. |
+| Direction marks | Invisible signs that keep full stops and English names in the right place in Hebrew. |
+| Path mapping | How TransAI finds a file that Radarr or Sonarr know under another folder name. |
 
 ## 1. What you need
 
@@ -76,7 +134,7 @@ TransAI listens on port **8787**. To reach Ollama or LM Studio on the same machi
 
 Open `http://<the server's address>:8787` from any device on your network. On an iPhone you can add it
 to the Home Screen from Safari's share menu. If anyone else can reach that address, turn on the login
-(section 12, Security). Don't open the port to the internet without a reverse proxy with HTTPS.
+(see [Sign-in and access](#sign-in-and-access)). Don't open the port to the internet without a reverse proxy with HTTPS.
 
 ## 3. First setup
 
@@ -109,7 +167,7 @@ The home page. The title says where you stand, for example "37 titles need Hebre
   |---|---|
   | Needs Hebrew / 3 episodes need Hebrew | No subtitle in your language yet. |
   | In the queue / Translating, 40% | Being translated now, or waiting its turn. |
-  | 12 lines to check | Done, but some lines are worth a look (section 8). |
+  | 12 lines to check | Done, but some lines are worth a look (see [Checking lines](#8-checking-lines)). |
   | Hebrew ready | Done (named after your language). |
   | No subtitle to translate | No subtitle in a language you translate from. |
   | Labelled Hebrew, but isn't | A file is named as Hebrew but written in another language. |
@@ -120,7 +178,7 @@ The home page. The title says where you stand, for example "37 titles need Hebre
 - **Choosing titles to translate:** tap the round circle in the poster's corner (or at the start of a
   row in the list). A bar appears at the bottom with the number of lines, the estimated cost and time,
   and **Translate**. **Select all missing** picks everything that needs your language.
-- **Translate all** starts the bulk page for everything that's missing (section 6).
+- **Translate all** starts the bulk page for everything that's missing (see [Translating many titles at once](#6-translating-many-titles-at-once)).
 - Search, filters and order are kept in the address. Going back from a title returns you to the same
   spot.
 
@@ -271,7 +329,7 @@ Subtitle tracks inside the video are not checked: they were made with it.
 
 ## 10. Right-to-left screens
 
-Shown as a tab named after your language (for example **Hebrew**) when you translate to a right-to-left
+Shown in the menu under the name of your language (for example **Hebrew**) when you translate to a right-to-left
 language. TVs and phones disagree about where a question mark or an English name goes in a Hebrew
 line. This page finds out what your players do.
 
@@ -309,7 +367,7 @@ adding many. Entries are kept for 30 days. Keys and passwords are never written 
 
 ### Stats
 
-**Stats** (on a phone: Tasks, then **Stats**) shows how your library and your translations are doing.
+**Stats** (on a phone: **More**, then **Stats**) shows how your library and your translations are doing.
 Pick a period at the top: 7, 30 or 90 days, a year, or all time.
 
 - **Your library now:** the share of movies and episodes that have your language, split into written by
@@ -332,8 +390,8 @@ Settings save as you change them. On a wide screen the sections stay listed on t
 box above them finds any setting by name. The **(i)** beside every title explains what that part does and
 how to use it: point at it, or press it to keep it open. The sections are **General** (languages and the look),
 **Connections**, **AI services**, **Subtitle files**, **Automation**, **Notifications**, **Quality and
-glossary**, **Sign-in and access**, and **About and backups**. The extras in section 18 live in these
-sections too.
+glossary**, **Sign-in and access**, and **About and backups**. The [extras](#18-extras-you-can-switch-on)
+live in these sections too.
 
 ### Connections
 
@@ -375,7 +433,7 @@ Move them up or down to change the order.
 
 - **Format:** SRT (plays everywhere) or ASS (with alignment and styling).
 - **Extra tag in the file name:** optional, for example `transarr` gives `Movie.he.transarr.srt`.
-- **Right-to-left text:** the direction marks, set by the screen test (section 10).
+- **Right-to-left text:** the direction marks, set by the screen test (see [Right-to-left screens](#10-right-to-left-screens)).
 - **Say who translated it:** shows "Translated by TransAI" and the model for a few seconds at the start
   of every movie and episode, in the subtitle's language. It never covers dialogue.
 - **Add a UTF-8 marker (BOM):** turn on if an older TV shows question marks instead of letters.
@@ -385,7 +443,7 @@ Move them up or down to change the order.
 
 - **Sound descriptions** (lines like [door slams] and speaker names): translate them, remove them and
   keep the dialogue, or skip lines that have them.
-- **Check the timing first:** see section 9.
+- **Check the timing first:** see [Timing against the sound](#9-timing-against-the-sound).
 - **Prefer subtitles without sound descriptions:** when a title has both `en.srt` and `en.hi.srt`.
 - **Use subtitles inside the video file:** when there is no separate file, the text track is
   extracted.
@@ -423,7 +481,7 @@ The test message uses your latest real translation, so you see exactly what will
 ### Quality and glossary
 
 - **How much to read first:** the context level for automation, and the starting point when you
-  translate yourself (see the table in section 6).
+  translate yourself (see the table in [Translating many titles at once](#6-translating-many-titles-at-once)).
 - **Instructions for the translator:** added to every request, for example a tone or how to handle
   swearing. For one title only, use its story on the title page.
 - **Proofread after translating:** a second pass that improves the wording; roughly doubles the cost.
@@ -436,12 +494,12 @@ The test message uses your latest real translation, so you see exactly what will
 ### Sign-in and access
 
 - **Login:** ask for a username and password. Recommended if anyone else can reach the address.
-- **API key:** for other apps that talk to TransAI (section 16).
+- **API key:** for other apps that talk to TransAI (see [Other apps: API key, webhooks, health](#16-other-apps-api-key-webhooks-health)).
 
 ### About and backups
 
-The version, and whether the database, the media folder and your services are healthy. Backups are
-described in section 18.
+The version, and whether the database, the media folder and your services are healthy. See
+[Updating, backups and moving](#15-updating-backups-and-moving) and [Backups](#backups).
 
 ## 13. File names
 
@@ -524,7 +582,7 @@ Your settings stay, because they are in the config folder and not in the stack.
 
 ## 16. Other apps: API key, webhooks, health
 
-- **API:** every route under `/api`. When the login is on, send the API key from Settings, Security as
+- **API:** every route under `/api`. When the login is on, send the API key from Settings, Sign-in and access as
   the `X-Api-Key` header.
 - **Webhooks:** `POST /api/webhooks/radarr` and `/api/webhooks/sonarr`. When the login is on, the
   addresses shown in Settings already carry the key.
@@ -553,7 +611,7 @@ Fix it in Settings, AI services, then **Continue** in the queue. Finished lines 
 **Question marks or boxes instead of Hebrew letters on an old TV.** Turn on *Add a UTF-8 marker
 (BOM)* and run *Save finished subtitles again* in Tasks.
 
-**Punctuation on the wrong side, or boxes around words.** Run the screen test (section 10) for that
+**Punctuation on the wrong side, or boxes around words.** Run the screen test (see [Right-to-left screens](#10-right-to-left-screens)) for that
 player.
 
 **The lines are a few seconds early or late.** Open the title's check page, **Check the timing**, then
@@ -569,7 +627,7 @@ For a group or channel, the bot has to be a member.
 **Portainer installed an old version.** Remove the image `ghcr.io/alicenir/transarr:latest` (or `transarr:latest`)
 under **Images** and deploy again.
 
-**Something else.** Open the log (Tasks, Log). Every failure there says what happened and what to do.
+**Something else.** Open **Log** in the menu. Every failure there says what happened and what to do.
 The container log (`docker logs transarr`) has the technical detail; set `TRANSARR_LOG_LEVEL=DEBUG` for
 more.
 

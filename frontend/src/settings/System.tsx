@@ -197,12 +197,12 @@ export function UpdateLink() {
     <Card title="Update with one button" help={HELP.update_link} sub="For installs in Portainer that come from GitHub." action={saved && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />On</span>}>
       {!saved && (
         <ol className="grid max-w-[65ch] list-decimal gap-1 pl-5 text-sm text-mute marker:text-mute">
-          <li>In Portainer, open the stack of TransAI and switch on <span className="text-text">GitOps updates</span>.</li>
-          <li>Choose <span className="text-text">Webhook</span>. If you see <span className="text-text">Re-pull image</span> and <span className="text-text">Force redeployment</span>, switch them on.</li>
-          <li>Press <span className="text-text">Copy link</span>, then save the settings of the stack.</li>
+          <li>In Portainer, open the stack of TransAI.</li>
+          <li>If it shows <span className="text-text">Webhook</span>, press <span className="text-text">Copy link</span> beside it. In older versions, switch on <span className="text-text">GitOps updates</span> first and choose <span className="text-text">Webhook</span>.</li>
           <li>Paste the link here.</li>
         </ol>
       )}
+      {!saved && <p className="max-w-[65ch] text-sm text-mute">No webhook there, or an <span className="text-text">Editor</span> tab? Then the stack has to be made again from GitHub once. Your settings stay. <a href="https://github.com/alicenir/transarr/blob/main/docs/USER-GUIDE.md#a-stack-with-the-update-now-button" target="_blank" rel="noreferrer" className="text-accent underline">Follow these steps</a></p>}
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <Labeled label="Link from Portainer" error={error} hint="Keep it private. Anyone who has it can restart TransAI.">
           {(id) => <input id={id} type="password" className="field" autoComplete="new-password" spellCheck={false} placeholder={saved ? `Saved (${s.update_hook.masked})` : "https://192.168.1.10:9443/api/stacks/webhooks/…"} value={link} onChange={(e) => setLink(e.target.value)} />}

@@ -5,6 +5,8 @@ What changed in TransAI, newest first. The app shows these notes too: Settings, 
 ## 3.7.1 (2026-12-23)
 
 - **Bigger logo:** in the side menu and on the sign-in page, with the name below it.
+- **Update with one button:** the steps now fit newer versions of Portainer, and say what to do when your stack has no
+  webhook. `docker-compose.portainer.yml` is for a TransAI that shares a network with Radarr and Sonarr.
 
 ## 3.7.0 (2026-12-23)
 

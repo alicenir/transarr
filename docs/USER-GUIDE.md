@@ -478,9 +478,9 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
   notes are at the top, so you can read them before you update. They are also in `CHANGELOG.md` and on the
   Releases page of the GitHub project.
 - **Update now, from TransAI itself:** set this up once under **Update with one button** on the same page.
-  In Portainer, open the stack, switch on **GitOps updates**, choose **Webhook** (with **Re-pull image** and
-  **Force redeployment** on, if you see them), copy the link, save the stack's settings and paste the link in
-  TransAI. From then on, **Update now** appears when a new version is ready to download. TransAI makes a backup
+  In Portainer, open the stack, copy the link beside **Webhook** and paste it in TransAI. In older versions of
+  Portainer, switch on **GitOps updates** first and choose **Webhook**. If there is no webhook, or the stack has an
+  **Editor** tab, see [the steps below](#a-stack-with-the-update-now-button). From then on, **Update now** appears when a new version is ready to download. TransAI makes a backup
   (the last three are kept), asks Portainer for the new version and is away for a few minutes. A running
   translation continues afterwards. If the new version doesn't arrive, TransAI says so and tells you what to do.
   **Install new versions by itself** does the same every morning; it is off until you switch it on. The link is
@@ -495,6 +495,33 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
   together. Without the key, the saved API keys can't be read and have to be entered again.
 - **Moving to another machine:** copy the config folder, point `MEDIA_PATH` at the same media, and
   start it. Each install has its own config, so a new install starts empty and asks for setup again.
+
+### A stack with the Update now button
+
+Portainer's free edition only has webhooks for stacks that come from GitHub, and newer versions only offer one
+while the stack is being made. If your stack has an **Editor** tab, its text was pasted in, so make it again once.
+Your settings stay, because they are in the config folder and not in the stack.
+
+1. In TransAI, open Settings, About and backups, press **Back up now** and then **Download**.
+2. In Portainer, open the old stack, tab **Editor**. Write down what is before `:/config` and before `:/media`, and
+   the network under `networks:`, if there is one. If the part before `:/config` starts with `./`, stop here: that
+   folder is inside Portainer, and has to be copied to a normal folder first.
+3. **Sources**, add a source of the type Git: any name, URL `https://github.com/alicenir/transarr`, with
+   **Authentication** and **Enable polling** off. (Older versions have no Sources; there you enter the URL in step 5.)
+4. Open the old stack and press **Stop this stack**. Do not delete it yet: **Start this stack** brings it back if
+   something goes wrong.
+5. **Stacks**, **Add stack**. Name `transai`, build method **Repository**, the source from step 3, reference
+   `refs/heads/main`. The compose path is `docker-compose.portainer.yml` when your old stack was on a network with
+   the other apps, otherwise `docker-compose.yml`.
+6. Switch on **Create a Webhook** and press **Copy link**. Keep the link for step 9.
+7. Under **Environment variables** add `CONFIG_PATH` and `MEDIA_PATH` with the folders from step 2, and
+   `DOCKER_NETWORK` with the name of the network when you chose `docker-compose.portainer.yml`. If the old stack
+   had `TRANSARR_SECRET_KEY`, add it with the same value.
+8. **Deploy the stack** and open TransAI. Your library, settings and services should be there, and Settings,
+   Connections should say **Connected**. If TransAI asks for setup, a folder is wrong: stop the new stack, start the
+   old one, and check step 7.
+9. In Settings, About and backups, paste the link under **Update with one button**.
+10. When everything works, the old stack can be deleted.
 
 ## 16. Other apps: API key, webhooks, health
 
@@ -540,8 +567,8 @@ work on network folders, which is why TransAI asks it to scan.
 **Telegram says it can't find the chat.** Send your bot a message first, then **Find my chat** again.
 For a group or channel, the bot has to be a member.
 
-**Portainer installed an old version.** Portainer builds the `main` branch. Remove the image
-`transarr:latest` and deploy again.
+**Portainer installed an old version.** Remove the image `ghcr.io/alicenir/transarr:latest` (or `transarr:latest`)
+under **Images** and deploy again.
 
 **Something else.** Open the log (Tasks, Log). Every failure there says what happened and what to do.
 The container log (`docker logs transarr`) has the technical detail; set `TRANSARR_LOG_LEVEL=DEBUG` for

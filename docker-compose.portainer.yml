@@ -1,0 +1,33 @@
+# For Portainer with TransAI on a network it shares with Radarr, Sonarr and the others.
+# The same as docker-compose.yml, plus the network. It only downloads the image, it never builds one.
+# Set these under Environment variables in Portainer: CONFIG_PATH, MEDIA_PATH and DOCKER_NETWORK.
+services:
+  transarr:
+    image: ghcr.io/alicenir/transarr:latest
+    container_name: transarr
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      - TZ=${TZ:-Asia/Jerusalem}
+      - TRANSARR_SECRET_KEY=${TRANSARR_SECRET_KEY:-}
+      - TRANSARR_WORKER_CONCURRENCY=${TRANSARR_WORKER_CONCURRENCY:-2}
+      - TRANSARR_LOG_LEVEL=${TRANSARR_LOG_LEVEL:-INFO}
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # reach Ollama etc. on the Docker host
+    volumes:
+      - ${CONFIG_PATH:?Set CONFIG_PATH to the folder with the settings of TransAI}:/config
+      - ${MEDIA_PATH:?Set MEDIA_PATH to the folder with your movies and shows}:/media
+    networks:
+      - shared
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8787/api/health', timeout=5).status == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+networks:
+  shared:
+    external: true
+    name: ${DOCKER_NETWORK:?Set DOCKER_NETWORK to the network of Radarr and Sonarr}

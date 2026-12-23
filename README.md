@@ -68,7 +68,8 @@ address and API key of Radarr and/or Sonarr, and a key for a translation service
 
 **With Portainer:** Stacks, Add stack, Repository. URL `https://github.com/alicenir/transarr`, reference
 `refs/heads/main`, compose path `docker-compose.yml`. Under Environment variables set `MEDIA_PATH` (your
-media folder on the NAS) and `CONFIG_PATH` (where TransAI keeps its database), then Deploy.
+media folder on the NAS) and `CONFIG_PATH` (where TransAI keeps its database), then Deploy. If Radarr and Sonarr
+are on a Docker network of their own, use `docker-compose.portainer.yml` instead and set `DOCKER_NETWORK` to its name.
 
 `/media` has to contain the files that Radarr and Sonarr manage. If they use different folder names,
 setup detects the mapping by comparing real files.

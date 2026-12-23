@@ -1,6 +1,9 @@
 """The note that a newer version is out."""
+from pathlib import Path
+
 import httpx
 import pytest
+import yaml
 from sqlalchemy import select
 
 from app import __version__
@@ -207,6 +210,14 @@ async def test_the_link_is_checked_kept_secret_and_only_ever_a_portainer_one(ser
     services.updater.http = _http("hello")
     r = await client.post("/api/updates/link", json={"link": HOOK})
     assert r.status_code == 502 and "isn't Portainer" in r.json()["detail"]
+
+
+def test_the_portainer_file_only_differs_in_its_network():
+    here = Path(__file__).parents[2]
+    main, own = (yaml.safe_load((here / f).read_text(encoding="utf-8"))["services"]["transarr"] for f in ("docker-compose.yml", "docker-compose.portainer.yml"))
+    assert own.pop("networks") == ["shared"] and main.pop("build") == "."
+    assert [v.rsplit(":", 1)[1] for v in main.pop("volumes")] == [v.rsplit(":", 1)[1] for v in own.pop("volumes")] == ["/config", "/media"]
+    assert main == own
 
 
 @pytest.mark.parametrize("url,home", [("https://192.168.50.8:9443/x", True), ("https://nas:9443/x", True), ("https://nas.local/x", True),

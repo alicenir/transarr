@@ -145,6 +145,9 @@ SPECS: dict[str, Spec] = {
     # --- a second file with both languages (off by default)
     "dual_enabled": Spec(False, "bool"),
     "dual_original_on_top": Spec(False, "bool"),
+    # --- subtitle files that were replaced, changed or deleted are kept for a while, to put back
+    "undo_enabled": Spec(True, "bool"),
+    "undo_days": Spec(30, "int", min=1, max=365),
     # --- backups
     "backup_enabled": Spec(True, "bool"),
     "backup_schedule": Spec("0 4 * * 0", "cron"),

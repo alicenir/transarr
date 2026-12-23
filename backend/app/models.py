@@ -360,6 +360,22 @@ class WrittenFile(Base):
     reason: Mapped[str | None] = mapped_column(String(15))  # deleted|replaced
 
 
+class KeptFile(Base):
+    """A subtitle file as it was before it was replaced, changed or deleted. The copy is in /config/kept."""
+
+    __tablename__ = "kept_files"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    path: Mapped[str] = mapped_column(String(1000), index=True)
+    name: Mapped[str] = mapped_column(String(60))  # of the copy
+    action: Mapped[str] = mapped_column(String(10))  # replaced|changed|deleted
+    title: Mapped[str] = mapped_column(String(600))
+    target_lang: Mapped[str] = mapped_column(String(15))
+    movie_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    episode_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    by_us: Mapped[bool] = mapped_column(Boolean, default=False)
+    kept_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class LogEntry(Base):
     """The log people see. ``failure`` rows are written in plain language and carry a fix."""
 

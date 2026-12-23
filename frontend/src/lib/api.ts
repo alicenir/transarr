@@ -77,6 +77,7 @@ export interface Settings {
   next_enabled: boolean; next_plex: boolean; next_jellyfin: boolean; next_requests: boolean; next_episodes_ahead: number; next_request_days: number;
   compare_enabled: boolean; learn_enabled: boolean; learn_min_count: number;
   human_arrival: "off" | "ask" | "human"; upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
+  undo_enabled: boolean; undo_days: number;
   backup_enabled: boolean; backup_schedule: string; backup_keep: number;
   budget_enabled: boolean; budget_usd: number; budget_warn_pct: number; budget_stops: "automatic" | "everything"; notify_budget: boolean;
 }
@@ -100,6 +101,11 @@ export interface LogEntry {
   failure: boolean; resolved: boolean; action: "retry" | "services" | "connections" | "task" | "rescan" | "check" | "title" | null; action_ref: string | null;
 }
 export interface Leftover { key: string; title: string; kind: string; reason: "deleted" | "replaced"; removed_at: string | null; files: string[] }
+export interface KeptFile {
+  id: number; title: string; file: string; path: string; action: "replaced" | "changed" | "deleted"; lang: string; by_us: boolean;
+  kept_at: string; movie_id: number | null; episode_id: number | null;
+}
+export interface KeptList { enabled: boolean; days: number; files: KeptFile[] }
 export type RtlMode = "strong" | "standard" | "plain" | "flipped";
 
 // ---------------------------------------------------------------- library wall

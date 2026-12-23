@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { KeptCard } from "../components/Kept";
 import { Bar, btnClass, Button, Choices, Icon, LinkButton, Loading, PageHead, Problem, Spinner, useAction, useUi } from "../components/ui";
 import { api, useApi, type Leftover, type Settings, type Stats, type Task } from "../lib/api";
 import { ago, count, plural } from "../lib/format";
@@ -160,6 +161,7 @@ export function TasksPage() {
           <p className="mt-4 text-mute">If your NAS is offline, or a lot of titles vanish at once, cleanup stops and asks you first.</p>
         </section>
       </div>
+      <KeptCard />
       <section className="card">
         <h2 className="mb-2">Other tasks</h2>
         <ul>

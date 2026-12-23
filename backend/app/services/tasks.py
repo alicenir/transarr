@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ..config import get_settings, redact
 from ..models import AuthSession, TaskState, TranslationCache, TranslationRequest
 from ..settings_store import SettingsStore
+from . import undo
 from .events import bus
 from .journal import Journal, Problem
 
@@ -197,7 +198,7 @@ class TaskRunner:
         return out
 
 
-async def cleanup(sessionmaker: async_sessionmaker[AsyncSession]) -> str:
+async def cleanup(sessionmaker: async_sessionmaker[AsyncSession], undo_days: int = 30) -> str:
     """Drop finished requests older than history_days, log entries older than 30 days, unused cache, old sessions."""
     logs = await Journal(sessionmaker).prune()
     days = get_settings().history_days
@@ -211,6 +212,7 @@ async def cleanup(sessionmaker: async_sessionmaker[AsyncSession]) -> str:
         )
         r2 = await session.execute(delete(TranslationCache).where(TranslationCache.created_at < utcnow() - timedelta(days=365)))
         r3 = await session.execute(delete(AuthSession).where(AuthSession.expires_at < utcnow()))
+        await undo.prune(session, undo_days)
         await session.commit()
     total = (r1.rowcount or 0) + (r2.rowcount or 0) + (r3.rowcount or 0) + logs
     return f"{r1.rowcount} old translations and {logs} log entries cleared" if total else "nothing to clear"

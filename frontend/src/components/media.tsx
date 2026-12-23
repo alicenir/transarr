@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { api, type MediaItem, type Movie, type ReqStatus, type Sub, type TargetState } from "../lib/api";
+import { api, useApi, type KeptList, type MediaItem, type Movie, type ReqStatus, type Sub, type TargetState } from "../lib/api";
 import { plural } from "../lib/format";
 import { Link } from "../lib/router";
 import { useLangs } from "../lib/langs";
+import { KeptOfTitle, usePutBack } from "./Kept";
 import { Button, Icon, Labeled, Modal, Spinner, TONE, useAction, useUi, type Tone } from "./ui";
 
 const code = (c: string | null) => (c ? c.toUpperCase() : "?");
@@ -94,6 +95,9 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
   const { busy, go } = useTranslate();
   const { busy: fixing, run } = useAction();
   const { ask, toast } = useUi();
+  const { putBack } = usePutBack();
+  const { data: kept } = useApi<KeptList>(`/kept?${kind === "movies" ? "movie_id" : "episode_id"}=${item.id}`);
+  const undo = kept?.enabled ? ` The old file is kept for ${plural(kept.days, "day")}, so you can put it back.` : "";
   const targets = Object.entries(item.targets);
   const sources = item.subtitles.filter((s) => s.kind !== "image" && s.caption !== "forced" && !targets.some(([t]) => s.lang?.split("-")[0] === t.split("-")[0]));
   const [path, setPath] = useState(initial?.path ?? item.source?.path ?? sources[0]?.path ?? "");
@@ -104,12 +108,12 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
   const theirs = there.length > 0 && !there.some((s) => s.created_by_us);
   const canFix = item.subtitles.some((s) => s.kind === "sidecar" && s.rtl && s.path.toLowerCase().endsWith(".srt"));
   const submit = async () => {
-    if (exists && !(await ask({ title: `Replace the ${name(target)} subtitle?`, body: `${theirs ? `The ${name(target)} file of ${title} was not made by TransArr. ` : ""}Every line is translated again and paid for again. A ${name(target)} file with the same name is overwritten.`, confirm: "Translate and replace", danger: true }))) return;
+    if (exists && !(await ask({ title: `Replace the ${name(target)} subtitle?`, body: `${theirs ? `The ${name(target)} file of ${title} was not made by TransArr. ` : ""}Every line is translated again and paid for again. A ${name(target)} file with the same name is replaced.${undo}`, confirm: "Translate and replace", danger: true }))) return;
     if (await go(kind, item.id, title, { target_lang: target, source_path: path, sdh_mode: sdh || null, overwrite: exists, fresh: exists && !theirs })) onClose();
   };
   const remove = async (s: Sub) => {
-    if (!(await ask({ title: `Delete the ${name(target)} subtitle?`, body: `This deletes ${fileName(s.path)} from your library folder. ${s.created_by_us ? "" : "TransArr did not make this file, so it can't bring it back. "}The video and the other subtitles stay. Bazarr or automatic translation may add a new one later.`, confirm: "Delete", danger: true }))) return;
-    await run(s.path, async () => { await api.post(`/${kind}/${item.id}/delete-subtitle`, { path: s.path }); toast(`Deleted the ${name(target)} subtitle of ${title}`); onClose(); });
+    if (!(await ask({ title: `Delete the ${name(target)} subtitle?`, body: `This deletes ${fileName(s.path)} from your library folder. The video and the other subtitles stay. Bazarr or automatic translation may add a new one later.${undo || (s.created_by_us ? "" : " TransArr did not make this file, so it can't bring it back.")}`, confirm: "Delete", danger: true }))) return;
+    await run(s.path, async () => { const r = await api.post<{ kept_id: number | null }>(`/${kind}/${item.id}/delete-subtitle`, { path: s.path }); toast(`Deleted the ${name(target)} subtitle of ${title}`, r.kept_id ? { act: () => putBack(r.kept_id!, title), actLabel: "Put it back" } : {}); onClose(); });
   };
   const fix = () => run("fix", async () => {
     const r = await api.post<{ fixed: number }>(`/${kind}/${item.id}/fix-direction`);
@@ -134,6 +138,7 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
             <Button className="bg-s3!" busy={fixing === "fix"} onClick={fix}>Fix the direction</Button>
           </div>}
         </section>}
+        <KeptOfTitle kind={kind} id={item.id} onDone={onClose} />
         <Labeled label="From">{(id) => <select id={id} className="field" value={path} onChange={(e) => setPath(e.target.value)}>
           {sources.map((s) => <option key={s.id} value={s.path}>{s.lang_name}{s.caption === "sdh" ? " (SDH)" : ""} · {s.kind === "sidecar" ? s.path.split(/[\\/]/).at(-1) : `inside the video${s.title ? `, ${s.title}` : ""}`}</option>)}
         </select>}</Labeled>

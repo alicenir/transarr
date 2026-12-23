@@ -37,7 +37,7 @@ from ..models import (
     Batch, Episode, HumanArrival, Movie, Service, StatDaily, Subtitle, TranslationCache, TranslationLine, TranslationRequest, WrittenFile,
 )
 from ..settings_store import SettingsStore
-from . import files, stats, story, sync
+from . import files, stats, story, sync, undo
 from . import parser as P
 from .credit import credit_text, free_slot
 from .events import bus
@@ -1328,12 +1328,19 @@ class Translator:
 
     async def _write(self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine]) -> bool:
         """Save the subtitle. Unattended work never replaces a file that isn't ours."""
-        if req.trigger in UNATTENDED and await files.is_foreign(session, req.output_path):
+        foreign = await files.is_foreign(session, req.output_path)
+        if req.trigger in UNATTENDED and foreign:
             return False
+        if foreign or json.loads(req.options_json or "{}").get("fresh"):  # a person's file, or the translation before this one
+            await self._keep(session, req)
         await asyncio.to_thread(atomic_write, req.output_path, render(req, lines, self.store))
         await files.remember(session, req)
         await self._write_dual(session, req, lines)
         return True
+
+    async def _keep(self, session: AsyncSession, req: TranslationRequest) -> None:
+        await undo.keep(session, self.store, req.output_path, "replaced", title=req.title, lang=req.target_lang,
+                        movie_id=req.movie_id, episode_id=req.episode_id)
 
     async def _write_dual(self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine]) -> bool:
         """The two-language file, when switched on. Someone else's file at that name is never replaced."""
@@ -1416,10 +1423,14 @@ class Translator:
                 written, kept = written + done, kept + (not done)
         return written, kept
 
-    async def fix_direction(self, path: str) -> bool:
+    async def fix_direction(
+        self, path: str, title: str = "", lang: str | None = None, movie_id: int | None = None, episode_id: int | None = None,
+        move: dict | None = None,
+    ) -> bool:
         """Write one SubRip file again with today's direction marks, nothing translated. False = it was right already.
 
-        Someone else's file stays someone else's: it is not added to the files TransArr wrote.
+        Someone else's file stays someone else's: it is not added to the files TransArr wrote. ``move`` also corrects
+        its timing (sync.py). The file as it was is kept, to put back.
         """
         async with self.sessionmaker() as session:
             before = await asyncio.to_thread(Path(path).read_bytes)
@@ -1431,10 +1442,15 @@ class Translator:
                 await self.rewrite_output(session, req)
                 return await asyncio.to_thread(Path(path).read_bytes) != before
             text = repair_srt(P.decode_subtitle_bytes(before), self.store["rtl_mode"])
+            if move:
+                text = sync.shift_srt(text, move)
             text = ("\ufeff" if self.store["write_bom"] or before.startswith(b"\xef\xbb\xbf") else "") + text
             if text.encode("utf-8") == before.replace(b"\r\n", b"\n"):
                 return False
             old = await asyncio.to_thread(files.file_sha, path)
+            await undo.keep(session, self.store, path, "changed", title=title or Path(path).name,
+                            lang=lang or self.store["target_languages"][0],
+                            movie_id=movie_id, episode_id=episode_id)
             await asyncio.to_thread(atomic_write, path, text)
             new = await asyncio.to_thread(files.file_sha, path) or ""
             if ours and row is not None:
@@ -1471,8 +1487,11 @@ class Translator:
             ).scalars()
         )
         req.flagged_lines = sum(1 for ln in lines if needs_look(ln))
-        ours = replace or not await files.is_foreign(session, req.output_path)
+        foreign = await files.is_foreign(session, req.output_path)
+        ours = replace or not foreign
         if ours:
+            if foreign:
+                await self._keep(session, req)
             await asyncio.to_thread(atomic_write, req.output_path, render(req, lines, self.store))
             await files.remember(session, req)
             await self._write_dual(session, req, lines)

@@ -293,7 +293,7 @@ export function ReviewPage({ id }: { id: number }) {
             {lines.some((l) => l.status === "flagged") && <Button busy={busy === "again"} onClick={() => again("retranslate-flagged", "Translate the marked lines again?", "Only lines that failed the checks are sent again.")}>Translate the marked lines again</Button>}
             <Button busy={busy === "again"} onClick={() => again("retry", `Translate all of ${req.title} again?`, "Every line is translated again and paid for again. Lines you edited are replaced too.")}>Start over</Button>
             <Button variant="ghost" className="text-bad!" busy={busy === "del"} onClick={async () => {
-              if (await ask({ title: `Delete the ${name(req.target_lang)} subtitle?`, body: `This deletes ${req.output_path.split(/[\\/]/).at(-1)} from your library folder. The video and other subtitles stay.`, confirm: "Delete", danger: true }))
+              if (await ask({ title: `Delete the ${name(req.target_lang)} subtitle?`, body: `This deletes ${req.output_path.split(/[\\/]/).at(-1)} from your library folder. The video and other subtitles stay.${settings?.undo_enabled ? ` The file is kept for ${plural(settings.undo_days, "day")}. Put it back from Tasks.` : ""}`, confirm: "Delete", danger: true }))
                 await run("del", async () => { await api.del(`/requests/${id}?delete_file=true`); navigate("/queue"); });
             }}>Delete the subtitle</Button>
           </div>

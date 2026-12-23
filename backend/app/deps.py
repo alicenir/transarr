@@ -22,6 +22,7 @@ from .services.notify import Notifier
 from .services.router import AdapterRegistry
 from .services.tasks import TaskRunner
 from .services.translator import Translator
+from .services.undo import Undo
 from .services.upgrade import UpgradeWatch
 from .settings_store import SettingsStore
 
@@ -43,6 +44,7 @@ class Services:
     upgrades: UpgradeWatch | None = None
     arrivals: ArrivalWatch | None = None
     comparer: Comparer | None = None
+    undo: Undo | None = None
 
 
 def get_services(request: Request) -> Services:

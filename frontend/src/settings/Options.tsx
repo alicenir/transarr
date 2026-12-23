@@ -102,6 +102,10 @@ export function Output() {
         <SwitchRow k="dual_enabled" label="Also save a two-language file" hint={'Finished titles get one the next time they are saved. To add it to all of them now, run "Save finished subtitles again" in Tasks.'} />
         {s.dual_enabled && <SwitchRow k="dual_original_on_top" label="Original on top" hint="Off: your language on top, the original under it, in grey." />}
       </Card>
+      <Card title="When a subtitle is replaced or deleted">
+        <SwitchRow k="undo_enabled" label="Keep the old file for a while" hint="Before TransArr replaces, fixes or deletes a subtitle for you, it saves a copy in its own config folder. Put it back from the title's page or from Tasks." />
+        {s.undo_enabled && <NumberRow k="undo_days" label="Days to keep it" min={1} max={365} />}
+      </Card>
       <Card title="Source subtitles">
         <SelectRow k="sdh_mode" label="Sound descriptions" hint="Lines such as [door slams] and speaker names." options={[["translate", "Translate them"], ["strip_tags", "Remove them, keep the dialogue"], ["skip", "Skip lines that have them"]]} />
         <SwitchRow k="check_timing" label="Check the timing first" hint="Compares the subtitle with the sound of the video before anything is paid for. Uses no AI and takes up to a minute per title. If it's off, TransArr stops and offers to correct it." />

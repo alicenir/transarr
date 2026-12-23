@@ -16,7 +16,7 @@ from ..config import redact
 from ..deps import Authed, Services, ensure_path_allowed, get_db, get_services
 from ..models import Batch, EditNote, Episode, Movie, TranslationLine, TranslationRequest
 from ..services.events import bus
-from ..services import files, frames
+from ..services import files, frames, undo
 from ..services.router import ProviderError
 from ..services.translator import (
     ACTIVE,
@@ -371,7 +371,12 @@ async def delete_request(
         p = ensure_path_allowed(r.output_path)
         if await files.is_foreign(session, r.output_path):
             raise HTTPException(409, "This file was not made by TransArr, or was changed since. Delete it yourself if you want it gone.")
-        p.unlink(missing_ok=True)
+        try:
+            await undo.keep(session, services.store, r.output_path, "deleted", title=r.title, lang=r.target_lang,
+                            movie_id=r.movie_id, episode_id=r.episode_id)
+            p.unlink(missing_ok=True)
+        except OSError as e:
+            raise HTTPException(409, "The file can't be deleted. Check that TransArr may write to the media folder.") from e
         if r.movie_id or r.episode_id:
             await services.library.rescan(movie_id=r.movie_id, episode_id=r.episode_id)
     await session.delete(r)

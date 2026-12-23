@@ -186,7 +186,7 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
 }
 
 // ---------------------------------------------------------------- toasts + confirm
-interface Toast { id: number; text: string; tone: "ok" | "bad"; href?: string; hrefLabel?: string }
+interface Toast { id: number; text: string; tone: "ok" | "bad"; href?: string; hrefLabel?: string; act?: () => unknown; actLabel?: string }
 interface Ask { title: string; body?: string; confirm: string; danger?: boolean; done: (v: boolean) => void }
 const UiCtx = createContext<{ toast: (text: string, o?: Partial<Omit<Toast, "id" | "text">>) => void; ask: (a: Omit<Ask, "done">) => Promise<boolean> } | null>(null);
 
@@ -206,7 +206,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((text: string, o: Partial<Omit<Toast, "id" | "text">> = {}) => {
     const id = ++n.current;
     setToasts((l) => [...l.slice(-3), { id, text, tone: "ok", ...o }]);
-    setTimeout(() => drop(id), o.tone === "bad" ? 9000 : 5000);
+    setTimeout(() => drop(id), o.tone === "bad" || o.act ? 9000 : 5000);
   }, []);
   const ask = useCallback((a: Omit<Ask, "done">) => new Promise<boolean>((done) => setAsking({ ...a, done })), []);
   const finish = (v: boolean) => { asking?.done(v); setAsking(null); };
@@ -227,6 +227,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
             <Icon name={t.tone === "ok" ? "check" : "warn"} className={TONE[t.tone]} />
             <span className="min-w-0 flex-1 py-2.5 break-words">{t.text}</span>
             {t.href && <Link href={t.href} className="px-2 py-2.5 font-medium text-accent" onClick={() => drop(t.id)}>{t.hrefLabel ?? "Open"}</Link>}
+            {t.act && <button type="button" className="press min-h-11 rounded-ctl px-2 font-medium text-accent" onClick={() => { drop(t.id); void t.act?.(); }}>{t.actLabel ?? "Undo"}</button>}
             <Button variant="ghost" icon="x" aria-label="Dismiss" onClick={() => drop(t.id)} />
           </div>
         ))}

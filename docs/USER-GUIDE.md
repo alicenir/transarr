@@ -535,6 +535,13 @@ stops it at once; nothing it already did is undone.
 budget, when to be warned (80% by default, also by Telegram or Discord) and what stops when it is spent:
 only automatic translations, or everything. The Stats page shows how much is left.
 
+### Putting a subtitle back
+
+*Settings, Subtitle files, Keep the old file for a while.* On by default. Before TransArr replaces, fixes
+or deletes a subtitle because you asked it to, it saves a copy in `/config/kept` for 30 days. **Put it
+back** is on the message right after, in the translate window under **Earlier files**, and in Tasks. The
+file that is there at that moment is kept in turn, so putting one back can be undone too.
+
 ### Backups
 
 *Settings, About and backups.* On by default: one file a week with your settings, AI services, history,

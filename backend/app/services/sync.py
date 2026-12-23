@@ -70,6 +70,34 @@ def moved(ms: int, move: dict, back: bool = False) -> int:
     return round((ms - move["offset_ms"]) / move["speed"]) if back else round(ms * move["speed"] + move["offset_ms"])
 
 
+_TIMES = re.compile(r"^(\s*)(\d+):(\d\d):(\d\d)[,.](\d{1,3})(\s*-->\s*)(\d+):(\d\d):(\d\d)[,.](\d{1,3})(.*)$")
+
+
+def _stamp(ms: int) -> str:
+    ms = max(0, ms)
+    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+
+def shift_srt(text: str, move: dict) -> str:
+    """The same SubRip text with every time corrected. A subtitle that would end before the video starts is dropped."""
+    out: list[str] = []
+    for block in re.split(r"\n[ \t]*\n+", text.replace("\r\n", "\n")):
+        lines, drop = block.split("\n"), False
+        for i, ln in enumerate(lines):
+            m = _TIMES.match(ln)
+            if not m:
+                continue
+            h1, m1, s1, f1, h2, m2, s2, f2 = (m.group(k) for k in (2, 3, 4, 5, 7, 8, 9, 10))
+            start, end = (moved((int(h) * 60 + int(mi)) * 60000 + int(s) * 1000 + int(f.ljust(3, "0")), move)
+                          for h, mi, s, f in ((h1, m1, s1, f1), (h2, m2, s2, f2)))
+            drop = end <= 0
+            lines[i] = f"{m.group(1)}{_stamp(start)}{m.group(6)}{_stamp(end)}{m.group(11)}"
+            break
+        if not drop:
+            out.append("\n".join(lines))
+    return "\n\n".join(out)
+
+
 def combine(first: dict | None, then: dict) -> dict:
     """Two corrections after each other as one."""
     a = first or {"speed": 1.0, "offset_ms": 0}

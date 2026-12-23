@@ -44,6 +44,7 @@ from .services.notify import Notifier
 from .services.router import AdapterRegistry
 from .services.tasks import TaskDef, TaskFailed, TaskRunner, cleanup
 from .services.translator import Translator
+from .services.undo import Undo
 from .services.upgrade import UpgradeWatch
 from .services.arrivals import ArrivalWatch
 from .services.compare import Comparer
@@ -124,7 +125,7 @@ async def build_services(
 
     async def cleanup_run() -> str:
         resumed = await budget.new_month()
-        done = await cleanup(sm)
+        done = await cleanup(sm, int(store["undo_days"]))
         return f"{done}; {resumed}" if resumed else done
 
     tasks.register(TaskDef("movies_sync", "Sync movies", lambda: sync("movies"), schedule_key="movies_schedule",
@@ -152,7 +153,7 @@ async def build_services(
                            enabled=lambda: bool(store["backup_enabled"]), quiet=True))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
-    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer)
+    return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer, Undo(sm, store))
 
 
 @asynccontextmanager

@@ -14,7 +14,8 @@ from sqlalchemy.orm import selectinload
 from .. import languages
 from ..deps import Authed, Services, get_db, get_services
 from ..models import Episode, Movie, Season, Show, TranslationRequest
-from ..services import files
+from ..services import files, undo
+from ..services.automation import episode_title, movie_title
 from ..services.events import bus
 from ..services.selection import missing_targets, pick_source
 from ..services.translator import ACTIVE, RequestSpec, output_path_for
@@ -86,11 +87,20 @@ def _options(body: TranslateBody) -> dict | None:
     return {**out, "fresh": True} if body.fresh else out or None
 
 
+async def _title_of(services: Services, owner: Movie | Episode) -> str:
+    if isinstance(owner, Movie):
+        return movie_title(owner)
+    async with services.sessionmaker() as session:
+        show = await session.get(Show, owner.show_id)
+        return episode_title(show, owner) if show else owner.title or "Episode"
+
+
 async def _fix_direction(services: Services, owner: Movie | Episode) -> dict:
     """Write the title's right-to-left subtitle files again with today's direction marks. Free: nothing is translated."""
-    paths = [s.path for s in owner.subtitles
-             if s.kind == "sidecar" and s.lang and languages.is_rtl(s.lang) and s.path.lower().endswith(".srt")]
-    paths = [p for p in paths if Path(p).is_file()]
+    subs = [s for s in owner.subtitles
+            if s.kind == "sidecar" and s.lang and languages.is_rtl(s.lang) and s.path.lower().endswith(".srt")]
+    langs = {s.path: s.lang for s in subs if Path(s.path).is_file()}
+    paths = list(langs)
     if not paths:
         raise HTTPException(404, "There is no right-to-left .srt file next to this video.")
     async with services.sessionmaker() as session:
@@ -98,7 +108,9 @@ async def _fix_direction(services: Services, owner: Movie | Episode) -> dict:
         if (await session.execute(q)).first():
             raise HTTPException(409, "This title is being translated. Wait until it has finished.")
     try:
-        fixed = sum([await services.translator.fix_direction(p) for p in paths])
+        title = await _title_of(services, owner)
+        ids = {"movie_id": owner.id} if isinstance(owner, Movie) else {"episode_id": owner.id}
+        fixed = sum([await services.translator.fix_direction(p, title, langs[p], **ids) for p in paths])
     except OSError as e:
         raise HTTPException(409, "The file can't be changed. Check that TransArr may write to the media folder.") from e
     if fixed:
@@ -123,7 +135,10 @@ async def _delete_subtitle(services: Services, owner: Movie | Episode, path: str
         if any(r.status in ACTIVE for r in reqs):
             raise HTTPException(409, "This title is being translated. Stop it first, then delete the file.")
         ours = not await files.is_foreign(session, path)
+        movie = isinstance(owner, Movie)
         try:
+            kept = await undo.keep(session, services.store, path, "deleted", title=await _title_of(services, owner), lang=sub.lang,
+                                   movie_id=owner.id if movie else None, episode_id=None if movie else owner.id)
             await asyncio.to_thread(Path(path).unlink, missing_ok=True)
         except OSError as e:
             raise HTTPException(409, "The file can't be deleted. Check that TransArr may write to the media folder.") from e
@@ -134,9 +149,27 @@ async def _delete_subtitle(services: Services, owner: Movie | Episode, path: str
         await session.commit()
     for rid in gone:
         bus.publish("request.deleted", {"id": rid})
-    movie = isinstance(owner, Movie)
     await services.library.notify_written(owner.id if movie else None, None if movie else owner.id)
-    return {"ok": True}
+    return {"ok": True, "kept_id": kept.id if kept else None}
+
+
+@router.get("/kept")
+async def kept_files(movie_id: int | None = None, episode_id: int | None = None, services: Services = Depends(get_services)):
+    """Subtitle files that were replaced, changed or deleted, newest first."""
+    return {"enabled": services.store["undo_enabled"], "days": services.store["undo_days"], "files": await services.undo.listing(movie_id, episode_id)}
+
+
+@router.post("/kept/{kept_id}/put-back")
+async def put_back(kept_id: int, services: Services = Depends(get_services)):
+    try:
+        r = await services.undo.put_back(kept_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except undo.CannotUndo as e:
+        raise HTTPException(409, str(e)) from e
+    if r.movie_id or r.episode_id:
+        await services.library.notify_written(r.movie_id, r.episode_id)
+    return {"ok": True, "title": r.title}
 
 
 def _decision_message(d) -> dict:  # noqa: ANN001

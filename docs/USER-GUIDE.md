@@ -329,7 +329,8 @@ The numbers are kept even after old history is cleared.
 ## 12. Settings, section by section
 
 Settings save as you change them. On a wide screen the sections stay listed on the left, and the search
-box above them finds any setting by name. The sections are **General** (languages and the look),
+box above them finds any setting by name. The **(i)** beside every title explains what that part does and
+how to use it: point at it, or press it to keep it open. The sections are **General** (languages and the look),
 **Connections**, **AI services**, **Subtitle files**, **Automation**, **Notifications**, **Quality and
 glossary**, **Sign-in and access**, and **About and backups**. The extras in section 18 live in these
 sections too.

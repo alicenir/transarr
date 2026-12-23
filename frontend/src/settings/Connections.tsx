@@ -3,6 +3,7 @@ import { Button, Icon, Labeled, useAction, useUi } from "../components/ui";
 import { api, errText, useApi, type Detected, type Mapping } from "../lib/api";
 import { plural } from "../lib/format";
 import { Card, SwitchRow, useSettings } from "./store";
+import { HELP } from "./help";
 
 const KEY = { label: "API key", hint: (name: string) => `In ${name}: Settings, General.` };
 const APPS = {
@@ -63,7 +64,7 @@ export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
     if (await save({ [`${app}_url`]: "", [`${app}_api_key`]: "" })) { setUrl(""); setKey(""); setResult(null); }
   };
   return (
-    <Card title={name} sub={what} action={connected && result?.ok !== false && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />Connected</span>}>
+    <Card title={name} help={HELP[app]} sub={what} action={connected && result?.ok !== false && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />Connected</span>}>
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         <div className="grid gap-4 md:grid-cols-2">
           <Labeled label="Address">
@@ -96,7 +97,7 @@ export function PathMappingCard() {
   const fresh = found?.proposals.filter((p) => !p.identity && !data?.some((m) => m.remote_prefix === p.remote_prefix && m.local_prefix === p.local_prefix)) ?? [];
   const same = found?.proposals.filter((p) => p.identity) ?? [];
   return (
-    <Card title="Path mapping" sub="Radarr and Sonarr may see your files under a different folder than TransArr does. Detect compares real files on both sides."
+    <Card title="Path mapping" help={HELP.mapping} sub="Radarr and Sonarr may see your files under a different folder than TransArr does. Detect compares real files on both sides."
       action={<Button busy={busy === "detect"} onClick={detect}>Detect automatically</Button>}>
       {found && (
         <div role="status" className="grid gap-3 rounded-ctl bg-s2 p-4">
@@ -169,7 +170,7 @@ function WebhooksCard() {
   const { data } = useApi<{ radarr: string; sonarr: string }>("/connections/webhooks");
   if (!data) return null;
   return (
-    <Card title="React to new downloads" sub="Optional. In Radarr and Sonarr open Settings, Connect, add a Webhook, turn on 'On File Import' and 'On File Upgrade', and paste the address.">
+    <Card title="React to new downloads" help={HELP.webhooks} sub="Optional. In Radarr and Sonarr open Settings, Connect, add a Webhook, turn on 'On File Import' and 'On File Upgrade', and paste the address.">
       <CopyRow label="Radarr webhook" value={data.radarr} />
       <CopyRow label="Sonarr webhook" value={data.sonarr} />
     </Card>
@@ -187,7 +188,7 @@ export function Connections() {
       <ArrCard app="jellyfin" />
       <ArrCard app="overseerr" />
       <WebhooksCard />
-      <Card title="New titles">
+      <Card title="New titles" help={HELP.new_titles}>
         <SwitchRow k="radarr_default_include" label="Include new movies in automatic translation" />
         <SwitchRow k="sonarr_default_include" label="Include new shows in automatic translation" />
       </Card>

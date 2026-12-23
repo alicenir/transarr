@@ -4,6 +4,7 @@ import { api, errText, useApi, type AuthState, type BackupInfo, type BackupList,
 import { moment } from "../lib/format";
 import { CopyRow } from "./Connections";
 import { Card, NumberRow, ScheduleRow, SwitchRow, useSettings } from "./store";
+import { HELP } from "./help";
 
 export function CredentialsForm({ submit, action, isNew }: { submit: (username: string, password: string) => Promise<void>; action: string; isNew?: boolean }) {
   const [u, setU] = useState("");
@@ -39,7 +40,7 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
   };
   return (
     <>
-      <Card title="Login" sub="Recommended if anyone else can reach this address.">
+      <Card title="Login" help={HELP.login} sub="Recommended if anyone else can reach this address.">
         {!auth.has_users ? (
           <CredentialsForm isNew action="Create login" submit={async (username, password) => {
             await api.post("/auth/users", { username, password });
@@ -55,7 +56,7 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
           </div>
         )}
       </Card>
-      <Card title="API key" sub="For other apps that talk to TransArr. Send it as the X-Api-Key header.">
+      <Card title="API key" help={HELP.api_key} sub="For other apps that talk to TransArr. Send it as the X-Api-Key header.">
         {key ? <CopyRow label="API key" value={key} /> : <div><Button busy={busy === "show"} onClick={() => run("show", async () => setKey((await api.get<{ api_key: string }>("/settings/api-key")).api_key))}>Show key</Button></div>}
         <div>
           <Button variant="ghost" busy={busy === "new"} onClick={async () => {
@@ -76,7 +77,7 @@ export function System() {
     [status.ffprobe, status.ffprobe ? "Subtitles inside video files can be read" : "ffprobe is missing, so subtitles inside video files can't be read"],
   ];
   return (
-    <Card title={`TransArr ${status.version}`} action={<div className="flex gap-2"><LinkButton href="/tasks">Tasks</LinkButton><LinkButton href="/log">Log</LinkButton></div>}>
+    <Card title={`TransArr ${status.version}`} help={HELP.about} action={<div className="flex gap-2"><LinkButton href="/tasks">Tasks</LinkButton><LinkButton href="/log">Log</LinkButton></div>}>
       {status.update && (
         <div className="rounded-ctl bg-info-bg p-[18px]">
           <strong className="text-lg font-semibold">Version {status.update} is out</strong>
@@ -125,7 +126,7 @@ export function Backups() {
     });
   };
   return (
-    <Card title="Backups" sub="Settings, AI services, history, names and terms in one file. Keys stay encrypted with this install's secret key.">
+    <Card title="Backups" help={HELP.backups} sub="Settings, AI services, history, names and terms in one file. Keys stay encrypted with this install's secret key.">
       <SwitchRow k="backup_enabled" label="Back up on a schedule" hint="Saved in /config/backups. Backups you make yourself are never removed automatically." />
       {s.backup_enabled && <div className="grid gap-5 sm:grid-cols-[2fr_1fr]"><ScheduleRow k="backup_schedule" label="When" /><NumberRow k="backup_keep" label="Scheduled backups to keep" min={1} max={60} /></div>}
       <div className="flex flex-wrap gap-2.5">

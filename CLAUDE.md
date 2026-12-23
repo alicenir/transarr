@@ -79,6 +79,8 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
 ## UI conventions
 - Plain wording, sentence case, no jargon in errors; say what to do next.
 - Page titles state the truth ("26 titles on the way"); never "everything is done" when it isn't.
+- Every card and page in Settings has an info button (`Card` requires `help`, texts in `settings/help.ts`): what it
+  does, how to use it. Update the text when the card changes.
 - Settings save on change. Destructive actions use the in-app dialog (`useUi().ask`), never `confirm()`.
 - Live updates arrive over `/api/ws` (`lib/live.tsx`); don't poll.
 

@@ -7,6 +7,7 @@ import { LangList } from "../settings/Options";
 import { Services } from "../settings/Services";
 import { Card, SavePill, SettingsProvider, useSettings } from "../settings/store";
 import { CredentialsForm } from "../settings/System";
+import { HELP } from "../settings/help";
 
 export function Logo() {
   const grad = `logo-${useId().replace(/:/g, "")}`;
@@ -59,12 +60,12 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => void }) {
       <div className="grid gap-4">
         {step === 0 && <><h1>Connect your library</h1><p className="-mt-2 mb-1 text-mute">Connect one or both. TransArr reads your titles from them and saves new subtitles next to your videos.</p><ArrCard app="radarr" /><ArrCard app="sonarr" />{hasArr && <PathMappingCard />}</>}
         {step === 1 && <><h1>Choose the AI that translates</h1><Services onChange={() => void reload()} /></>}
-        {step === 2 && <><h1>Pick your languages</h1><Card title="Languages">
+        {step === 2 && <><h1>Pick your languages</h1><Card title="Languages" help={HELP.languages}>
           <LangList k="target_languages" label="Translate to" hint="Titles that lack a subtitle in these languages are shown as missing." />
           <LangList k="source_languages" label="Translate from" hint="The first one a title has is used." />
         </Card></>}
         {step === 3 && <><h1>Protect it with a login</h1>{auth.has_users ? <p className="text-mute">A login already exists. You can manage it in Settings.</p> : (
-          <Card title="Create a login" sub="You can skip this on a home network you trust, and add it later in Settings.">
+          <Card title="Create a login" help={HELP.login} sub="You can skip this on a home network you trust, and add it later in Settings.">
             <CredentialsForm isNew action="Create login and finish" submit={async (username, password) => {
               await api.post("/auth/users", { username, password });
               await api.post("/auth/login", { username, password });

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { CommitInput, Icon, Labeled, Loading, Problem, Spinner, Toggle } from "../components/ui";
 import { api, errText, useApi, type Settings } from "../lib/api";
+import { Help, type HelpText } from "../components/Help";
 
 /** Settings values as the API accepts them: secrets are written as plain strings and never read back. */
 export type Patch = { [K in keyof Settings]?: Settings[K] extends { set: boolean } ? string : Settings[K] };
@@ -47,12 +48,12 @@ export function SavePill() {
   );
 }
 
-export function Card({ title, sub, action, children }: { title: string; sub?: ReactNode; action?: ReactNode; children: ReactNode }) {
+export function Card({ title, help, sub, action, children }: { title: string; help: HelpText; sub?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="card">
       <div className="mb-4 flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1 basis-56">
-          <h2>{title}</h2>
+          <div className="flex items-center gap-1"><h2 className="min-w-0">{title}</h2><Help about={title} text={help} /></div>
           {sub && <div className="mt-1.5 max-w-[65ch] text-mute">{sub}</div>}
         </div>
         {action}

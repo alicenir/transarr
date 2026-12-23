@@ -1,11 +1,13 @@
 import { useState, useSyncExternalStore } from "react";
 import { Icon, PageHead, SearchField, type IconName } from "../components/ui";
+import { Help } from "../components/Help";
 import { useApi, type Service, type Settings } from "../lib/api";
 import { plural } from "../lib/format";
 import { useLangs } from "../lib/langs";
 import { Link } from "../lib/router";
 import { Connections } from "../settings/Connections";
 import { Automation, CompareCard, HalfPriceCard, ListenCard, Languages, Look, Output, Quality } from "../settings/Options";
+import { PAGE_HELP } from "../settings/help";
 import { Notifications } from "../settings/Notifications";
 import { searchSettings } from "../settings/search";
 import { Services } from "../settings/Services";
@@ -14,7 +16,7 @@ import { Backups, Security, System } from "../settings/System";
 
 type Summary = (s: Settings, x: { name: (c: string) => string; services: Service[] | null }) => { text: string; todo?: boolean };
 const THEMES = { dim: "Dim", dark: "Dark", black: "Black" } as const;
-const SECTIONS: { id: string; title: string; icon: IconName; summary: Summary }[] = [
+const SECTIONS: { id: keyof typeof PAGE_HELP; title: string; icon: IconName; summary: Summary }[] = [
   { id: "general", title: "General", icon: "globe", summary: (s, { name }) => ({ text: `${s.source_languages.map(name).join(", ")} to ${s.target_languages.map(name).join(", ")} · ${THEMES[s.ui_theme]}` }) },
   { id: "connections", title: "Connections", icon: "link", summary: (s) => {
     const on = (["radarr", "sonarr", "bazarr", "plex", "jellyfin", "overseerr"] as const).filter((k) => s[`${k}_url`] && s[`${k}_api_key`].set).map((k) => k[0].toUpperCase() + k.slice(1));
@@ -133,7 +135,7 @@ export function SettingsPage({ section, onAuthChange }: { section: string | null
             </>
           ) : (
             <>
-              <div className="lg:[&_header_a:first-child]:hidden"><PageHead title={def.title} back={{ href: "/settings", label: "Settings" }}><SavePill /></PageHead></div>
+              <div className="lg:[&_header_a:first-child]:hidden"><PageHead title={def.title} help={<Help key={def.id} about={def.title} text={PAGE_HELP[def.id]} />} back={{ href: "/settings", label: "Settings" }}><SavePill /></PageHead></div>
               <div className="grid gap-5">
                 {def.id === "general" && <><Languages /><Look /></>}
                 {def.id === "connections" && <Connections />}

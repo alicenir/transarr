@@ -5,6 +5,7 @@ import { useLangs } from "../lib/langs";
 import { Link } from "../lib/router";
 import { LEVELS } from "../lib/scope";
 import { Card, NumberRow, ScheduleRow, SelectRow, SwitchRow, useSettings } from "./store";
+import { HELP } from "./help";
 
 // ---------------------------------------------------------------- languages
 export function LangList({ k, label, hint }: { k: "source_languages" | "target_languages"; label: string; hint: string }) {
@@ -41,7 +42,7 @@ export function LangList({ k, label, hint }: { k: "source_languages" | "target_l
 export function Languages() {
   const { s } = useSettings();
   return (
-    <Card title="Languages">
+    <Card title="Languages" help={HELP.languages}>
       <LangList k="target_languages" label="Translate to" hint="Titles that lack a subtitle in these languages are shown as missing." />
       {s.target_languages.length > 1 && <SwitchRow k="first_target_only" label="Only need one of these" hint="Automatic translation stops once a title has the first language in the list." />}
       <LangList k="source_languages" label="Translate from" hint="The first language that a title has a subtitle in is used. Lines in other languages are still translated." />
@@ -57,7 +58,7 @@ export function Look() {
     { value: "black", title: "Black", text: "True black. Best on OLED screens at night.", swatch: "#000000" },
   ];
   return (
-    <Card title="Look" sub="For everyone who opens TransArr.">
+    <Card title="Look" help={HELP.look} sub="For everyone who opens TransArr.">
       <div role="group" aria-label="Theme" className="grid gap-2.5 sm:grid-cols-3">
         {options.map((o) => (
           <button key={o.value} type="button" aria-pressed={s.ui_theme === o.value} onClick={() => save({ ui_theme: o.value })}
@@ -79,7 +80,7 @@ export function Output() {
   const rtl = s.target_languages.some((c) => list.find((l) => l.code === c)?.rtl);
   return (
     <>
-      <Card title="Subtitle file" sub={<>Saved next to the video as <span className="text-text">Movie.{target}{s.subtitle_tag && `.${s.subtitle_tag}`}.{s.output_format}</span>
+      <Card title="Subtitle file" help={HELP.file} sub={<>Saved next to the video as <span className="text-text">Movie.{target}{s.subtitle_tag && `.${s.subtitle_tag}`}.{s.output_format}</span>
         {s.sdh_mode === "translate" ? <>, or <span className="text-text">Movie.{target}.hi{s.subtitle_tag && `.${s.subtitle_tag}`}.{s.output_format}</span> when it's translated from a subtitle for the hard of hearing and keeps the sound descriptions. Either one counts as having {name(target)}.</> : "."}</>}>
         <SelectRow k="output_format" label="Format" options={[["srt", "SRT, plays everywhere"], ["ass", "ASS, with built-in alignment and styling"]]} />
         <Labeled label="Extra tag in the file name" hint="Optional. Helps tell these files apart from downloaded ones.">
@@ -98,22 +99,22 @@ export function Output() {
           <NumberRow k="max_lines" label="Lines on screen" min={1} max={4} />
         </div>
       </Card>
-      <Card title="Both languages in one file" sub={<>An extra file, <span className="text-text">Movie.{target}.dual.srt</span>, with the original under each line. Handy for learning, or for watching with someone who reads the other language. The usual file is still saved.</>}>
+      <Card title="Both languages in one file" help={HELP.dual} sub={<>An extra file, <span className="text-text">Movie.{target}.dual.srt</span>, with the original under each line. Handy for learning, or for watching with someone who reads the other language. The usual file is still saved.</>}>
         <SwitchRow k="dual_enabled" label="Also save a two-language file" hint={'Finished titles get one the next time they are saved. To add it to all of them now, run "Save finished subtitles again" in Tasks.'} />
         {s.dual_enabled && <SwitchRow k="dual_original_on_top" label="Original on top" hint="Off: your language on top, the original under it, in grey." />}
       </Card>
-      <Card title="Check the files you already have" sub="Every night TransArr looks through the translated files in your library, also those it didn't make. It changes nothing. What it finds waits in Tasks, with one button to fix it.">
+      <Card title="Check the files you already have" help={HELP.checkup} sub="Every night TransArr looks through the translated files in your library, also those it didn't make. It changes nothing. What it finds waits in Tasks, with one button to fix it.">
         <SwitchRow k="checkup_enabled" label="Check for text that shows up wrong" hint="Finds files with the full stops and question marks on the wrong side. Free, no AI." />
         {s.checkup_enabled && <>
           <SwitchRow k="checkup_marks" label="Also files without direction marks" hint="They look right in most players. Switch this on if your player puts the full stop on the wrong side in subtitles you downloaded." />
           <SwitchRow k="checkup_timing" label="Also compare them with the sound" hint="Finds subtitles that come too early or too late. Up to a minute per title, so 25 titles every night until all are done." />
         </>}
       </Card>
-      <Card title="When a subtitle is replaced or deleted">
+      <Card title="When a subtitle is replaced or deleted" help={HELP.undo}>
         <SwitchRow k="undo_enabled" label="Keep the old file for a while" hint="Before TransArr replaces, fixes or deletes a subtitle for you, it saves a copy in its own config folder. Put it back from the title's page or from Tasks." />
         {s.undo_enabled && <NumberRow k="undo_days" label="Days to keep it" min={1} max={365} />}
       </Card>
-      <Card title="Source subtitles">
+      <Card title="Source subtitles" help={HELP.source}>
         <SelectRow k="sdh_mode" label="Sound descriptions" hint="Lines such as [door slams] and speaker names." options={[["translate", "Translate them"], ["strip_tags", "Remove them, keep the dialogue"], ["skip", "Skip lines that have them"]]} />
         <SwitchRow k="check_timing" label="Check the timing first" hint="Compares the subtitle with the sound of the video before anything is paid for. Uses no AI and takes up to a minute per title. If it's off, TransArr stops and offers to correct it." />
         <SwitchRow k="prefer_non_sdh_source" label="Prefer subtitles without sound descriptions" />
@@ -130,34 +131,34 @@ export function Automation() {
   const { s } = useSettings();
   return (
     <>
-      <Card title="Automatic translation" sub="Finds included titles that miss a subtitle and translates them without you asking.">
+      <Card title="Automatic translation" help={HELP.automatic} sub="Finds included titles that miss a subtitle and translates them without you asking.">
         <SwitchRow k="automation_enabled" label="Translate automatically" hint="Each translation uses your paid service, so start with a small number per run." />
         {s.automation_enabled && <ScheduleRow k="automation_schedule" label="Check for missing subtitles" />}
         <NumberRow k="max_translations_per_run" label="Translations per run, at most" min={1} max={500} />
         <SwitchRow k="skip_unmonitored" label="Skip titles that aren't monitored in Radarr or Sonarr" />
       </Card>
-      <Card title="Wait for downloaded subtitles first" sub="Gives Bazarr and others time to find a human-made subtitle before a translation is made.">
+      <Card title="Wait for downloaded subtitles first" help={HELP.wait} sub="Gives Bazarr and others time to find a human-made subtitle before a translation is made.">
         <div className="grid gap-5 sm:grid-cols-2">
           <NumberRow k="movie_delay_hours" label="Hours to wait for movies" min={0} max={1440} />
           <NumberRow k="show_delay_hours" label="Hours to wait for episodes" min={0} max={1440} />
         </div>
       </Card>
       <WatchingNext />
-      <Card title="When a person's subtitle turns up later" sub="Bazarr may find a human-made subtitle after TransArr translated the title. It can sit next to TransArr's, or be saved over it.">
+      <Card title="When a person's subtitle turns up later" help={HELP.human} sub="Bazarr may find a human-made subtitle after TransArr translated the title. It can sit next to TransArr's, or be saved over it.">
         <SelectRow k="human_arrival" label="What to do" hint="TransArr's own can always be saved again from its lines, and someone else's file is never deleted." options={[
           ["off", "Nothing, leave the files as they are"],
           ["ask", "Ask me on the title's page"],
           ["human", "Keep the one made by a person"],
         ]} />
       </Card>
-      <Card title="When a video is replaced" sub="Radarr and Sonarr swap in better copies. A different copy can start a few seconds earlier or later, so the subtitle may no longer fit.">
+      <Card title="When a video is replaced" help={HELP.upgrade} sub="Radarr and Sonarr swap in better copies. A different copy can start a few seconds earlier or later, so the subtitle may no longer fit.">
         <SelectRow k="upgrade_check" label="Check the subtitle against the new copy" hint="Listens to the sound, up to a minute per title. Uses no AI and costs nothing." options={[
           ["off", "Don't check"],
           ["check", "Check, and tell me in the Log when it's off"],
           ["fix", "Check, and correct the timing when it's off"],
         ]} />
       </Card>
-      <Card title="Monthly budget" sub="What every translation costs this month, counted together. Off: no limit.">
+      <Card title="Monthly budget" help={HELP.budget} sub="What every translation costs this month, counted together. Off: no limit.">
         <SwitchRow k="budget_enabled" label="Keep to a monthly budget" />
         {s.budget_enabled && <>
           <div className="grid gap-5 sm:grid-cols-2">
@@ -183,10 +184,10 @@ export function Quality() {
   const [text, setText] = useState(s.custom_instructions);
   return (
     <>
-      <Card title="How much to read first" sub="Used for automatic translations, and as the starting point when you translate yourself.">
+      <Card title="How much to read first" help={HELP.context} sub="Used for automatic translations, and as the starting point when you translate yourself.">
         <Choices label="Context" value={s.context_level} onChange={(context_level) => void save({ context_level })} options={LEVELS} className="grid gap-3 sm:grid-cols-3" />
       </Card>
-      <Card title="Instructions for the translator" sub="Added to every request. For one title only, use its own page in the library.">
+      <Card title="Instructions for the translator" help={HELP.instructions} sub="Added to every request. For one title only, use its own page in the library.">
         <Labeled label="Your instructions">
           {(id) => <textarea id={id} dir="auto" rows={4} className="field" placeholder="Keep it casual, the way people talk." value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text !== s.custom_instructions) void save({ custom_instructions: text }); }} />}
         </Labeled>
@@ -194,7 +195,7 @@ export function Quality() {
       </Card>
       <Learned onAdded={() => setAdded((n) => n + 1)} />
       <Glossary nonce={added} />
-      <Card title="Fine tuning" sub="The defaults suit most services.">
+      <Card title="Fine tuning" help={HELP.tuning} sub="The defaults suit most services.">
         <div className="grid gap-5 sm:grid-cols-2">
           <NumberRow k="batch_size" label="Lines per request" hint="Smaller is more accurate, larger is cheaper." min={10} max={50} />
           <NumberRow k="primary_retries" label="Retries for a failed line" min={0} max={5} />
@@ -217,7 +218,7 @@ function Learned({ onAdded }: { onAdded: () => void }) {
   const [source, setSource] = useState<Record<string, string>>({});
   const { busy, run } = useAction();
   return (
-    <Card title="Learned from your edits" sub="When you correct the same word the same way more than once, it shows up here to add to Names and terms.">
+    <Card title="Learned from your edits" help={HELP.learned} sub="When you correct the same word the same way more than once, it shows up here to add to Names and terms.">
       <SwitchRow k="learn_enabled" label="Suggest names and terms from my corrections" />
       {s.learn_enabled && <NumberRow k="learn_min_count" label="Suggest after this many matching corrections" min={2} max={20} />}
       {s.learn_enabled && !!data?.length && (
@@ -267,7 +268,7 @@ function Glossary({ nonce }: { nonce: number }) {
     await reload();
   });
   return (
-    <Card title="Names and terms" sub="Always translated the way you write them here.">
+    <Card title="Names and terms" help={HELP.glossary} sub="Always translated the way you write them here.">
       {error && <Problem message={error} retry={reload} />}
       {!!data?.length && (
         <ul className="-mx-2">
@@ -308,7 +309,7 @@ export function ListenCard() {
   const { s, save } = useSettings();
   const own = !!s.listen_url;
   return (
-    <Card title="Subtitles from the sound" sub="For a title that has no subtitle at all: TransArr listens to the video, writes down what is said, and translates that. Made by a machine from the sound, so names and quiet lines can be wrong.">
+    <Card title="Subtitles from the sound" help={HELP.listen} sub="For a title that has no subtitle at all: TransArr listens to the video, writes down what is said, and translates that. Made by a machine from the sound, so names and quiet lines can be wrong.">
       <SelectRow k="listen_mode" label="Make them" options={[
         ["off", "Never"],
         ["ask", "When I press the button on a title"],
@@ -336,7 +337,7 @@ export function ListenCard() {
 
 export function HalfPriceCard() {
   return (
-    <Card title="Half price, slower" sub="OpenAI, Anthropic and Gemini translate at half the price when the work can wait. Most titles come back within an hour, some take up to a day. Lines that fail the checks are redone right away at the usual price.">
+    <Card title="Half price, slower" help={HELP.half_price} sub="OpenAI, Anthropic and Gemini translate at half the price when the work can wait. Most titles come back within an hour, some take up to a day. Lines that fail the checks are redone right away at the usual price.">
       <SelectRow k="batch_api" label="Use half price for" hint="Only for the main service, and only when it's OpenAI, Anthropic or Gemini." options={[
         ["off", "Nothing, always translate right away"],
         ["automatic", "Automatic translations and Translate many"],
@@ -348,7 +349,7 @@ export function HalfPriceCard() {
 
 export function CompareCard() {
   return (
-    <Card title="Compare services" sub="On a title's check page, send one scene to two or more services and read the results side by side. It runs only when you press the button, and costs a few cents.">
+    <Card title="Compare services" help={HELP.compare} sub="On a title's check page, send one scene to two or more services and read the results side by side. It runs only when you press the button, and costs a few cents.">
       <SwitchRow k="compare_enabled" label="Show the compare button" />
     </Card>
   );
@@ -363,7 +364,7 @@ function WatchingNext() {
   const plex = !!(s.plex_url && s.plex_api_key.set), jelly = !!(s.jellyfin_url && s.jellyfin_api_key.set), seerr = !!(s.overseerr_url && s.overseerr_api_key.set);
   const none = !plex && !jelly && !seerr;
   return (
-    <Card title="Watching next first" sub="Each automatic run starts with what people are about to watch, or asked for. The usual rules still apply: the wait for a human subtitle, the cap per run, and files that already exist.">
+    <Card title="Watching next first" help={HELP.watching} sub="Each automatic run starts with what people are about to watch, or asked for. The usual rules still apply: the wait for a human subtitle, the cap per run, and files that already exist.">
       <SwitchRow k="next_enabled" label="Translate what's watched next first" />
       {s.next_enabled && (
         <>

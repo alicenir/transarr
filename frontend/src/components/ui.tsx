@@ -114,13 +114,13 @@ export function Problem({ message, retry }: { message: string; retry?: () => voi
 }
 export const Loading = () => <div className="grid place-items-center py-20 text-mute"><Spinner size={28} /></div>;
 
-export function PageHead({ title, sub, back, children }: { title: string; sub?: ReactNode; back?: { href: string; label: string }; children?: ReactNode }) {
+export function PageHead({ title, help, sub, back, children }: { title: string; help?: ReactNode; sub?: ReactNode; back?: { href: string; label: string }; children?: ReactNode }) {
   useEffect(() => { document.title = `${title} · TransArr`; }, [title]);
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
       <div className="min-w-0 flex-1 basis-72">
         {back && <Link back href={back.href} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-mute hover:text-text"><Icon name="back" size={18} />{back.label}</Link>}
-        <h1 className="break-words">{title}</h1>
+        {help ? <div className="flex items-center gap-2"><h1 className="min-w-0 break-words">{title}</h1>{help}</div> : <h1 className="break-words">{title}</h1>}
         {sub && <div role="status" className="mt-2.5 max-w-[760px] text-lg text-mute">{sub}</div>}
       </div>
       {children && <div className="flex flex-wrap gap-3">{children}</div>}

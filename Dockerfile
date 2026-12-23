@@ -23,6 +23,7 @@ COPY backend/pyproject.toml ./
 RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > /tmp/packages.txt \
  && pip install -r /tmp/packages.txt
 COPY backend/app ./app
+COPY CHANGELOG.md ./
 COPY --from=frontend /fe/dist ./app/static
 VOLUME ["/config", "/media"]
 EXPOSE 8787

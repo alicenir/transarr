@@ -186,10 +186,11 @@ export interface Dashboard {
     completed_at: string | null; poster_url: string | null; show_id: number | null; movie_id: number | null }[];
 }
 export interface Status {
-  version: string; update: string | null; updating: string | null; update_problem: string | null; ffprobe: boolean; media_dir: string; media_dir_exists: boolean; radarr: boolean; sonarr: boolean; bazarr: boolean;
+  version: string; update: string | null; whats_new: boolean; updating: string | null; update_problem: string | null; ffprobe: boolean; media_dir: string; media_dir_exists: boolean; radarr: boolean; sonarr: boolean; bazarr: boolean;
   services: number; active: number; paused: boolean; open_failures: number; target_languages: string[];
   budget: BudgetView | null;
 }
+export interface ReleaseNotes { version: string; date: string | null; items: { lead: string; text: string }[] }
 export interface BackupInfo { name: string; size: number; created: string; kind: "scheduled" | "manual" | "before-restore" | "before-update" | "uploaded" }
 export interface BackupList { backups: BackupInfo[]; can_restart: boolean }
 export interface RestoreResult { keys_ok: boolean; translations: number; restarting: boolean }

@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
+      contents: write # the release page
       packages: write
     steps:
       - uses: actions/checkout@v6
@@ -68,3 +68,11 @@ jobs:
         run: |
           version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' backend/app/__init__.py)
           docker buildx imagetools create -t "$IMAGE:latest" -t "$IMAGE:$version" "$IMAGE:build-amd64" "$IMAGE:build-arm64"
+      - name: Release page with the notes of this version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' backend/app/__init__.py)
+          if gh release view "v$version" >/dev/null 2>&1; then echo "v$version has a release already"; exit 0; fi
+          awk -v v="$version" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
+          gh release create "v$version" --target "$GITHUB_SHA" --title "TransAI $version" --notes-file notes.md

@@ -244,7 +244,7 @@ class Updater:
         elif asked or (failed and not newer(failed)):  # it arrived, now or by hand
             await self.store.update({"update_pending": "", "update_failed": "", "update_problem": ""})
             await self.journal.resolve("update")
-            await self.journal.note(f"TransAI was updated to {__version__}", None, "tasks")
+            await self.journal.note(f"TransAI was updated to {__version__}", "Settings, About and backups says what is new.", "tasks")
 
     async def stop(self) -> None:
         if self._watch:

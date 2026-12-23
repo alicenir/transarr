@@ -474,6 +474,9 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 - **A new version is out:** TransAI looks once a day and says so at the bottom of the menu and in
   Settings, About and backups. **Check for updates** on that page looks right away. It reads one public
   file on GitHub and sends nothing about you. The switch for the daily look is on the same page.
+- **What changed:** the release notes are on that page under **What's new**. When a newer version is out, its
+  notes are at the top, so you can read them before you update. They are also in `CHANGELOG.md` and on the
+  Releases page of the GitHub project.
 - **Update now, from TransAI itself:** set this up once under **Update with one button** on the same page.
   In Portainer, open the stack, switch on **GitOps updates**, choose **Webhook** (with **Re-pull image** and
   **Force redeployment** on, if you see them), copy the link, save the stack's settings and paste the link in

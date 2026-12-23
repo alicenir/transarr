@@ -187,6 +187,8 @@ async def lifespan(app: FastAPI):
     svc.translator.start()
     svc.tasks.start()
     await svc.updater.settle()
+    if not svc.store["onboarding_done"]:
+        await svc.store.update({"notes_seen": __version__})  # a new install: nothing is new yet
     log.info("TransAI %s ready on :%d (resumed %d request(s))", __version__, s.port, recovered)
     try:
         yield

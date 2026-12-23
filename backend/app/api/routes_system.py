@@ -15,7 +15,7 @@ from .. import __version__, languages
 from ..config import get_settings
 from ..deps import Authed, Services, get_db, get_services, ws_authorised
 from ..models import Episode, Movie, Service, Show, StatDaily, TranslationRequest
-from ..services import auth, updates
+from ..services import auth, notes, updates
 from ..services import stats as stats_mod
 from ..services.events import bus
 from ..services.journal import Journal
@@ -91,6 +91,7 @@ async def status(session: AsyncSession = Depends(get_db), services: Services = D
     return {
         "version": __version__,
         "update": updates.available(services.store),
+        "whats_new": services.store["onboarding_done"] and services.store["notes_seen"] != __version__,
         "updating": services.store["update_pending"] or None,
         "update_problem": services.store["update_problem"] or None,
         "ffprobe": shutil.which("ffprobe") is not None,
@@ -191,6 +192,19 @@ async def check_for_update(services: Services = Depends(get_services)):
         return await services.updater.check()
     except updates.CannotLook as e:
         raise HTTPException(502, f"{e}. Check that TransAI can reach the internet, then try again.") from e
+
+
+@router.get("/updates/notes", dependencies=[Authed])
+async def release_notes(services: Services = Depends(get_services)):
+    """What this version and the ones before it changed, and what a newer one brings."""
+    latest = services.store["latest_version"]
+    return {"notes": notes.ours(), "coming": await notes.coming(latest, services.updater.http) if updates.newer(latest) else []}
+
+
+@router.post("/updates/notes/seen", dependencies=[Authed])
+async def release_notes_seen(services: Services = Depends(get_services)):
+    await services.store.update({"notes_seen": __version__})
+    return {"ok": True}
 
 
 class UpdateLink(BaseModel):

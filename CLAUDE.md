@@ -36,7 +36,8 @@ backend/app/services/    library (sync + path mapping), selection (what's missin
                          subtitle turns up), learn (terms from edits), compare (services side by side),
                          watching (Plex/Jellyfin/Overseerr first), listen (subtitles from the sound),
                          undo (30 days of replaced and deleted files), checkup (nightly look at the files
-                         already there), updates (is there a new version, and installing it through Portainer's webhook)
+                         already there), updates (is there a new version, and installing it through Portainer's webhook),
+                         notes (release notes from CHANGELOG.md)
 backend/app/api/         routes_{system,settings,services,library,requests,queue,story,screens,log,
                          glossary,webhooks,notify,backup}.py
 backend/tests/           pytest, no network (httpx.MockTransport)
@@ -97,4 +98,5 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
   `TRANSARR_API`); `npm run build` type-checks and builds.
 - Container: `docker compose up -d --build` → http://localhost:8787
 - `.github/workflows/image.yml` runs the tests on every push; a push to `main` publishes
-  `ghcr.io/alicenir/transarr` (`latest` and the version). Raise the version with every release.
+  `ghcr.io/alicenir/transarr` (`latest` and the version). Raise the version with every release and write its
+  notes in `CHANGELOG.md` (plain words, for the user): the app shows them, and GitHub makes the release page from them.

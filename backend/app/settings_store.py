@@ -155,6 +155,7 @@ SPECS: dict[str, Spec] = {
     # --- a note when a newer version is on GitHub
     "update_check": Spec(True, "bool"),
     "latest_version": Spec("", "str"),  # what the last look found
+    "notes_seen": Spec("", "str"),  # internal: the version whose release notes were opened
     # --- updating from here: Portainer's webhook of this stack (empty: only a note, you update yourself)
     "update_hook": Spec("", "secret"),
     "update_auto": Spec(False, "bool"),  # also without pressing the button

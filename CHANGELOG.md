@@ -1,0 +1,68 @@
+# Release notes
+
+What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
+
+## 3.7.0 (2026-12-23)
+
+- **Release notes:** Settings, About and backups shows what's new in your version, and what a newer version brings
+  before you install it. After an update, a note in the menu takes you there.
+- **Releases on GitHub:** every new version gets its own release page with the same notes.
+
+## 3.6.0 (2026-12-23)
+
+- **Update now:** install a new version from TransAI itself. Paste the webhook of your Portainer stack once under
+  Update with one button. A backup is made first, and the page opens again when the new version is running.
+- **Install new versions by itself:** a switch that does the same every morning. Off until you switch it on.
+- **When an update doesn't arrive:** TransAI notices, says so and tells you what to do.
+
+## 3.5.0 (2026-12-23)
+
+- **New name and logo:** TransArr is now called TransAI. The GitHub project, the Docker image and your files keep the
+  old name, so nothing has to be set up again.
+- **Hebrew test clip:** making the clip again replaces the one with the old name.
+
+## 3.4.1 (2026-12-23)
+
+- **Check for updates:** a button in Settings, About and backups looks for a new version right away.
+
+## 3.4.0 (2026-12-23)
+
+- **Explanations in Settings:** the (i) beside every page and card says what it does and how to use it.
+
+## 3.3.0 (2026-12-23)
+
+- **Undo:** a subtitle that is replaced, fixed or deleted is kept for 30 days and can be put back.
+- **Nightly check:** looks through the translated files you already have, with one button to fix what looks wrong.
+- **Always up to date:** opening a movie or show checks its folder, so files changed elsewhere show up right away.
+- **Failed titles:** each one says what went wrong and has buttons with the ways to solve it. A title can also start
+  from another subtitle.
+- **Pick the AI model for one title,** with its price before you start.
+- **New versions:** TransAI tells you when one is out, and your NAS downloads it ready-made.
+
+## 3.2.1 (2026-12-23)
+
+- **A subtitle that doesn't fit the video:** the track inside the video is used instead of stopping.
+
+## 3.2.0 (2026-12-23)
+
+- **Translate again:** redo a movie or episode, fix the text direction of a file, or delete it, from one window.
+
+## 3.1.1 (2026-12-22)
+
+- **While a title is translating,** its lines are under the picture instead of beside it.
+
+## 3.1.0 (2026-12-22)
+
+- **New look:** Dim, Dark and Black themes, a side menu, and settings you can search.
+- **Stats:** how much of your library is translated, activity, models and cost.
+- **Monthly budget:** a warning, and a stop when the money for the month is spent.
+- **Backup and restore** of your settings and history.
+- **More to switch on:** subtitles from the sound, half-price batches, watching next first, comparing AI services, both
+  languages in one file, lines in a third language, learning from your corrections, a check when a video is replaced,
+  and what to do when a person's subtitle turns up later.
+- **Clear history** in the queue.
+
+## 3.0.0 (2026-12-21)
+
+- **A new app:** your library as a wall of posters, bulk translation, a live queue, a page to check lines, and Hebrew
+  that reads right on every player.

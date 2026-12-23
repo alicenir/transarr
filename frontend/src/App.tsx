@@ -37,8 +37,8 @@ function useNav() {
 }
 const Badge = ({ n, tone, hint }: { n: number; tone: string; hint: string }) => <span aria-label={hint} className={`num rounded-chip px-2 text-sm leading-6 font-semibold ${tone}`}>{n > 999 ? "999+" : n}</span>;
 
-/** A newer version, and this month's spending when a budget is set. */
-function Foot() {
+/** The version, and this month's spending when a budget is set. */
+function useFoot() {
   const { active } = useLiveStatus();
   const { data, reload } = useApi<Status>("/status");
   useEffect(() => { void reload(); }, [active, reload]);
@@ -47,9 +47,20 @@ function Foot() {
     window.addEventListener("transarr:settings", f);
     return () => window.removeEventListener("transarr:settings", f);
   }, [reload]);
-  const out = data?.update && <Link href="/settings/system" className="press rounded-ctl bg-info-bg p-3.5 text-sm font-medium text-info">Version {data.update} is out</Link>;
+  return data;
+}
+
+/** A newer version is out, or this one was just installed. */
+function VersionNote({ status }: { status: Status | null }) {
+  const text = status?.update ? `Version ${status.update} is out` : status?.whats_new ? `What's new in ${status.version}` : null;
+  return text && <Link href="/settings/system" className="press block rounded-ctl bg-info-bg p-3.5 text-sm font-medium text-info">{text}</Link>;
+}
+
+function Foot() {
+  const data = useFoot();
+  const out = <VersionNote status={data} />;
   const b = data?.budget;
-  if (!b) return out || null;
+  if (!b) return out;
   const tone = b.over ? "bg-bad" : b.near ? "bg-warn" : "bg-accent";
   return (<>
     {out}
@@ -91,6 +102,7 @@ function SideMenu({ user, onSignOut }: { user: string | null; onSignOut: () => v
 /** Phones: four places in the bar; everything else opens from More. */
 function PhoneMenu({ user, onSignOut }: { user: string | null; onSignOut: () => void }) {
   const { items } = useNav();
+  const status = useFoot();
   const ref = useRef<HTMLDialogElement>(null);
   const { path } = useLocation();
   useEffect(() => { ref.current?.close(); }, [path]);
@@ -117,6 +129,7 @@ function PhoneMenu({ user, onSignOut }: { user: string | null; onSignOut: () => 
       <dialog ref={ref} aria-label="More" onClick={(e) => e.target === ref.current && ref.current?.close()}
         className="mx-0! mt-auto! mb-0! w-full! max-w-none! rounded-b-none! bg-s1! px-4! pt-3! pb-[max(20px,env(safe-area-inset-bottom))]! md:hidden">
         <div aria-hidden className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-s4" />
+        <div className="mb-2.5 empty:hidden"><VersionNote status={status} /></div>
         <div className="grid grid-cols-3 gap-2.5">
           {rest.map((n) => (
             <Link key={n.href} href={n.href} aria-current={n.current ? "page" : undefined} className={`press relative flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-ctl text-center ${n.current ? "bg-s3" : "bg-s2"}`}>

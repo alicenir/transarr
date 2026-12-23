@@ -95,6 +95,35 @@ def scan_sidecars(video_path: str, our_tag: str, target_langs: list[str], ours: 
     return out
 
 
+def changed_on_disk(known: dict[int, tuple[str, dict[str, int | None], bool, int | None]]) -> list[int]:
+    """Which titles have other files next to the video than we know of. ``known``: id -> (video, {subtitle: size},
+    the video was missing, its size). Every folder is read once, however many episodes it has."""
+    folders: dict[Path, dict[str, int] | None] = {}
+
+    def listing(d: Path) -> dict[str, int] | None:
+        if d not in folders:
+            try:
+                with os.scandir(d) as it:
+                    folders[d] = {e.name: e.stat().st_size for e in it if e.is_file()}
+            except OSError:
+                folders[d] = None
+        return folders[d]
+
+    out = []
+    for owner_id, (video, subs, was_missing, size) in known.items():
+        vp = Path(video)
+        here = listing(vp.parent)
+        if not here:  # gone, unreachable, or empty like an unmounted disk
+            continue
+        if (vp.name not in here) != was_missing or (not was_missing and size is not None and here[vp.name] != size):
+            out.append(owner_id)
+            continue
+        found = {d / n: s for d in P.sub_folders(vp) for n, s in (listing(d) or {}).items() if P.is_sidecar(n, vp.stem)}
+        if found != {Path(p): s for p, s in subs.items()}:  # as paths: Windows does not tell Subs from subs
+            out.append(owner_id)
+    return out
+
+
 async def scan_video(
     video_path: str | None, previous_sig: str | None, use_embedded: bool, our_tag: str, target_langs: list[str],
     ours: set[str] = frozenset(),
@@ -460,7 +489,9 @@ class LibraryService:
                 hook(media_type, i)
 
     # ------------------------------------------------------------------ rescans
-    async def rescan(self, movie_id: int | None = None, episode_id: int | None = None, force: bool = False) -> None:
+    async def rescan(
+        self, movie_id: int | None = None, episode_id: int | None = None, force: bool = False, quiet: bool = False,
+    ) -> None:
         async with self.sessionmaker() as session:
             owner: Movie | Episode | None = (
                 await session.get(Movie, movie_id) if movie_id else await session.get(Episode, episode_id)
@@ -474,7 +505,23 @@ class LibraryService:
                 await hook(session, owner)
             await session.commit()
         await self._after_sync()
-        bus.publish("library.changed", {"kind": "movies" if movie_id else "shows"})
+        if not quiet:
+            bus.publish("library.changed", {"kind": "movies" if movie_id else "shows"})
+
+    async def look(self, movie_id: int | None = None, show_id: int | None = None) -> int:
+        """Someone opened this title: scan again what changed in its folders. Only lists them, so it is quick.
+        A folder that can't be read changes nothing: the NAS may be asleep, and that is for the sync to judge."""
+        async with self.sessionmaker() as session:
+            q = select(Movie).where(Movie.id == movie_id) if movie_id else select(Episode).where(Episode.show_id == show_id)
+            owners = [o for o in (await session.execute(q)).scalars() if o.file_path]
+            known = {o.id: (o.file_path, {s.path: s.size for s in o.subtitles if s.kind == "sidecar"}, o.file_missing, o.file_size)
+                     for o in owners}
+        changed = await asyncio.to_thread(changed_on_disk, known)
+        for i in changed:
+            await self.rescan(movie_id=i if movie_id else None, episode_id=None if movie_id else i, quiet=True)
+        if changed:
+            bus.publish("library.changed", {"kind": "movies" if movie_id else "shows"})
+        return len(changed)
 
     # ------------------------------------------------------------------ post-write notifications
     async def notify_written(self, movie_id: int | None, episode_id: int | None) -> None:

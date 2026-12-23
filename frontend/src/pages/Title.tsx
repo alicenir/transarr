@@ -1,5 +1,5 @@
 import { Arrivals } from "../components/Arrivals";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badges, DelayEditor, isActive, movieTitle, patchItem, Poster, StatusText, TranslateDialog, wants } from "../components/media";
 import { StoryPanel } from "../components/StoryPanel";
 import { Button, Icon, Loading, PageHead, Problem, Toggle, useAction } from "../components/ui";
@@ -32,6 +32,19 @@ function Auto({ include, delay, fallback, onInclude, onDelay }: { include: boole
   );
 }
 
+/** Check the title's folder when its page opens or comes back into view: files may have changed outside TransArr. */
+function useLook(path: string, reload: () => Promise<void>) {
+  useEffect(() => {
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      void api.post<{ changed: number }>(`${path}/look`).then((r) => { if (r.changed) void reload(); }).catch(() => undefined); // the page still shows what we know
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [path, reload]);
+}
+
 /** Queue a title that has no subtitle, to be made from its sound first. */
 async function listen(path: string, reload: () => unknown) {
   const r = await api.post<{ queued: number; reason: string | null }>(path, { source_path: "sound" });
@@ -41,6 +54,7 @@ async function listen(path: string, reload: () => unknown) {
 
 function MoviePage({ id }: { id: number }) {
   const { data: m, error, reload, setData } = useApi<Movie>(`/movies/${id}`);
+  useLook(`/movies/${id}`, reload);
   const { data: settings } = useApi<Settings>("/settings");
   const [dialog, setDialog] = useState<{ s: Sub | null } | null>(null);
   const [nonce, setNonce] = useState(0);
@@ -94,6 +108,7 @@ function MoviePage({ id }: { id: number }) {
 
 function ShowPage({ id }: { id: number }) {
   const { data: show, error, reload, setData } = useApi<ShowDetail>(`/shows/${id}`);
+  useLook(`/shows/${id}`, reload);
   const { data: settings } = useApi<Settings>("/settings");
   const { wanted } = useTarget();
   const [open, setOpen] = useState<Set<number> | null>(null);

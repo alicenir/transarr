@@ -345,6 +345,17 @@ async def rescan_movie(movie_id: int, services: Services = Depends(get_services)
     return {"ok": True}
 
 
+@router.post("/movies/{movie_id}/look")
+async def look_at_movie(movie_id: int, services: Services = Depends(get_services)):
+    """The page was opened: notice files that were added or deleted outside TransArr."""
+    return {"changed": await services.library.look(movie_id=movie_id)}
+
+
+@router.post("/shows/{show_id}/look")
+async def look_at_show(show_id: int, services: Services = Depends(get_services)):
+    return {"changed": await services.library.look(show_id=show_id)}
+
+
 @router.post("/movies/bulk")
 async def bulk_movies(body: BulkBody, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
     if body.action in ("include", "exclude"):

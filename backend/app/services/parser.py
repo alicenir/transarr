@@ -383,18 +383,25 @@ def derive_output_path(
     return base.with_name(stem + suffix)
 
 
+def sub_folders(video: Path) -> list[Path]:
+    return [video.parent] + [video.parent / d for d in ("Subs", "subs", "Subtitles", "subtitles")]
+
+
+def is_sidecar(name: str, video_stem: str) -> bool:
+    return Path(name).suffix.lower() in SUB_EXTS and name.startswith(video_stem + ".") and not name.startswith(".")
+
+
 def find_sidecar_subs(video_path: str | Path) -> list[Path]:
     """Sidecar subtitle files that belong to a video: same folder (or a Subs/ folder), same stem."""
     vp = Path(video_path)
     out: list[Path] = []
-    dirs = [vp.parent] + [vp.parent / d for d in ("Subs", "subs", "Subtitles", "subtitles")]
-    for d in dirs:
+    for d in sub_folders(vp):
         try:
             entries = list(d.iterdir())
         except OSError:
             continue
         for p in entries:
-            if p.suffix.lower() in SUB_EXTS and p.name.startswith(vp.stem + ".") and not p.name.startswith("."):
+            if is_sidecar(p.name, vp.stem):
                 out.append(p)
     return sorted(set(out))
 

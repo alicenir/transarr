@@ -145,7 +145,8 @@ The page of one title.
 - **Episodes (shows):** grouped by season. Each episode has its badges, a **Translate** button and a
   switch to include or leave it out. **Translate season** does every missing episode of that season,
   and each season has its own switch too.
-- **Look again:** reads the title's subtitles again, for example after you added a file by hand.
+- **Look again:** reads the title's subtitles again. You rarely need it: opening the page already notices files that were
+  added, changed or deleted outside TransArr.
 - **Automatic translation:** whether this title is translated on its own when automation is on, and
   how many hours to wait after a file arrives (empty uses the default).
 - **The story** (when a title has been read): what the translator knows. Correct it freely; new

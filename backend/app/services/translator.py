@@ -33,7 +33,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from .. import languages
 from ..config import decrypt_secret, get_settings, redact
 from ..connectors import probe as probe_mod
-from ..models import Batch, Episode, HumanArrival, Movie, Service, StatDaily, TranslationCache, TranslationLine, TranslationRequest, WrittenFile
+from ..models import (
+    Batch, Episode, HumanArrival, Movie, Service, StatDaily, Subtitle, TranslationCache, TranslationLine, TranslationRequest, WrittenFile,
+)
 from ..settings_store import SettingsStore
 from . import files, stats, story, sync
 from . import parser as P
@@ -866,6 +868,24 @@ class Translator:
         if best is not None and (best.kind == "sidecar" or is_sound(req.source_path)):  # a subtitle turned up meanwhile
             req.source_path, req.source_lang = best.path, best.lang
 
+    async def use_track(self, session: AsyncSession, req: TranslationRequest) -> bool:
+        """The subtitle file doesn't fit the sound: take the track inside the video in the same language, which does."""
+        state = (json.loads(req.options_json or "{}").get("timing") or {}).get("state")
+        if req.total_lines or state not in ("off", "cut") or not self.store["use_embedded_subtitles"]:
+            return False
+        if probe_mod.split_embedded_ref(req.source_path)[1] is not None or is_sound(req.source_path):
+            return False
+        column, owner = (Subtitle.movie_id, req.movie_id) if req.movie_id else (Subtitle.episode_id, req.episode_id)
+        lang = req.source_lang or req.detected_lang
+        if not owner or not lang:
+            return False
+        rows = (await session.execute(select(Subtitle).where(column == owner, Subtitle.kind == "embedded"))).scalars()
+        track = pick_source(list(rows), [lang], [req.target_lang], self.store["prefer_non_sdh_source"])
+        if track is None:
+            return False
+        req.source_path, req.source_lang = track.path, track.lang
+        return True
+
     async def _ensure_lines(self, session: AsyncSession, req: TranslationRequest) -> list[TranslationLine]:
         lines = list(
             (
@@ -919,6 +939,12 @@ class Translator:
             return []
         move = await self._timing_first(req, cues, in_video)
         if req.status == "failed":
+            if await self.use_track(session, req):
+                req.status, req.error, req.completed_at = "in_progress", None, None
+                await session.commit()
+                await self.journal.note(f"{req.title}: used the subtitle inside the video",
+                                        "The separate file doesn't fit this video.", "translate")
+                return await self._ensure_lines(session, req)
             await session.commit()
             self._publish(req)
             return []

@@ -9,7 +9,8 @@ from array import array
 import pytest
 from sqlalchemy import select
 
-from app.models import TranslationLine, TranslationRequest
+from app.models import Subtitle, TranslationLine, TranslationRequest
+from app.services import parser as P
 from app.services import sync
 from app.services.translator import render
 
@@ -164,6 +165,61 @@ async def test_a_better_subtitle_is_checked_again(services, world, sessionmaker_
     await client.post(f"/api/requests/{rid}/resume")
     assert (await services.translator.run(rid)).status == "completed" and len(calls) == 2
     assert (await _starts(sessionmaker_, rid))[0] == 4000  # the old correction isn't used for the new file
+
+
+async def _add_track(services, sessionmaker_, monkeypatch, video, lang="en"):
+    """An English track inside the video, two seconds later than the file next to it."""
+    from app.services import translator as T
+
+    await services.store.update({"use_embedded_subtitles": True})
+    m = await _movie(sessionmaker_)
+    async with sessionmaker_() as s:
+        s.add(Subtitle(movie_id=m.id, kind="embedded", path=f"{video}::stream=3", lang=lang, caption="none", fmt="subrip"))
+        await s.commit()
+    real = T.resolve_source
+
+    async def fake(path, folder):
+        if "::stream=" in path:
+            return P.parse_subtitle_text(video.with_name("Alpha.en.srt").read_text("utf-8").replace("00:00:04,000", "00:00:03,000"), "srt")
+        return await real(path, folder)
+
+    monkeypatch.setattr(T, "resolve_source", fake)
+
+
+CUT = sync.Timing("cut")
+
+
+@pytest.mark.parametrize("found", [CUT, OFF])
+async def test_a_file_that_does_not_fit_gives_way_to_the_track_in_the_video(services, world, sessionmaker_, monkeypatch, client, found):
+    video, rid, calls = await _queued(services, world, sessionmaker_, monkeypatch, found)
+    await _add_track(services, sessionmaker_, monkeypatch, video)
+    r = await services.translator.run(rid)
+    assert r.status == "completed", (r.error, r.source_path)
+    assert r.error is None and r.source_path.endswith("::stream=3") and len(calls) == 1
+    assert (await _starts(sessionmaker_, rid))[0] == 3000
+    assert video.with_name("Alpha.he.srt").exists()
+    assert "inside the video" in str((await client.get("/api/log")).json()["items"])
+
+
+@pytest.mark.parametrize("button", ["resume", "retry"])
+async def test_one_that_already_stopped_uses_the_track_too(services, world, sessionmaker_, monkeypatch, client, button):
+    video, rid, _ = await _queued(services, world, sessionmaker_, monkeypatch, CUT)
+    assert (await services.translator.run(rid)).status == "failed"
+    await _add_track(services, sessionmaker_, monkeypatch, video)
+    assert (await client.post(f"/api/requests/{rid}/{button}")).status_code == 200
+    r = await services.translator.run(rid)
+    assert r.status == "completed" and r.source_path.endswith("::stream=3")
+
+
+async def test_only_a_track_in_the_same_language_and_when_allowed(services, world, sessionmaker_, monkeypatch):
+    video, rid, _ = await _queued(services, world, sessionmaker_, monkeypatch, CUT)
+    await _add_track(services, sessionmaker_, monkeypatch, video, lang="nl")
+    assert (await services.translator.run(rid)).status == "failed"
+    await _add_track(services, sessionmaker_, monkeypatch, video)
+    await services.store.update({"use_embedded_subtitles": False})
+    await services.translator.reset_for_retry(rid)
+    assert (await services.translator.run(rid)).status == "failed"
+    assert not world.llm_calls
 
 
 async def test_the_check_can_be_turned_off(services, world, sessionmaker_, monkeypatch):

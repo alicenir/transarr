@@ -250,6 +250,9 @@ TransArr listens to twelve short moments of the video and compares them with the
 and costs nothing; it takes up to a minute.
 
 - **The lines fit the sound:** it goes ahead.
+- **The lines don't fit, but the video has a subtitle track inside in the same language:** TransArr
+  uses that track instead, because it always fits. The log says so. (Only when tracks inside the video
+  may be used: Settings, Subtitle files, Source subtitles.) The next two points are for videos without one.
 - **The lines come about 2 seconds too late** (or early, or drift): it stops before anything is paid
   and offers **Continue** (with the timing corrected) or **Continue without correcting**.
 - **Made for a different cut:** the first and last parts fit at different places, so a scene is

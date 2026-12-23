@@ -47,7 +47,7 @@ function Row({ r, paused, onAct }: { r: QueueItem; paused: boolean; onAct: (r: Q
     <li className="flex items-center gap-1">
       <Link href={waiting ? home : `/check/${r.id}`} className="flex min-h-16 min-w-0 flex-1 items-center gap-3.5 rounded-ctl hover:text-accent">
         <SmallPoster url={r.poster_url} title={r.title} />
-        <span className="min-w-0 flex-1 py-1"><span className="line-clamp-2 font-medium break-words">{r.title}</span>{r.error && r.status === "failed" && <span className="line-clamp-2 text-sm text-mute">{r.error}</span>}</span>
+        <span className="min-w-0 flex-1 py-1"><span className="line-clamp-2 font-medium break-words">{r.title}</span>{r.error && r.status === "failed" && <span className="block text-sm text-mute">{r.error}</span>}</span>
         <span className={`num whitespace-nowrap ${r.running ? "text-accent" : TONE[STATUS[r.status].tone]}`}>{say}</span>
       </Link>
       {(r.running || waiting) && <Button variant="ghost" icon="x" aria-label={`Stop ${r.title}`} onClick={() => onAct(r, "stop")} />}

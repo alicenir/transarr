@@ -185,8 +185,9 @@ async def resume_request(
     if r.status in ACTIVE:
         raise HTTPException(409, "request is already active")
     r.status, r.error, r.completed_at = "pending", None, None
-    services.translator.accept_timing(r, body.fix_timing if body else True)
-    await services.translator.prefer_file(session, r)
+    if (body and not body.fix_timing) or not await services.translator.use_track(session, r):
+        services.translator.accept_timing(r, body.fix_timing if body else True)
+        await services.translator.prefer_file(session, r)
     batch = await session.get(Batch, r.batch_id) if r.batch_id else None
     if batch is not None and batch.status != "running":
         r.batch_id = None  # on its own now, not held back by its batch

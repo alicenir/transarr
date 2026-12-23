@@ -2,6 +2,10 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.7.1 (2026-12-23)
+
+- **Bigger logo:** in the side menu and on the sign-in page, with the name below it.
+
 ## 3.7.0 (2026-12-23)
 
 - **Release notes:** Settings, About and backups shows what's new in your version, and what a newer version brings

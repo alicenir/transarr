@@ -9,10 +9,12 @@ import { Card, SavePill, SettingsProvider, useSettings } from "../settings/store
 import { CredentialsForm } from "../settings/System";
 import { HELP } from "../settings/help";
 
-export function Logo() {
+/** The name beside the logo, or below a bigger one where there is room. */
+export function Logo({ stacked = false }: { stacked?: boolean }) {
+  const size = stacked ? 88 : 48;
   return (
-    <span className="flex items-center gap-2.5 text-xl font-semibold">
-      <img src="/icon.png" alt="" width="40" height="40" className="rounded-chip" />
+    <span className={`flex items-center font-semibold ${stacked ? "flex-col gap-2 text-2xl" : "gap-3 text-xl"}`}>
+      <img src="/icon.png" alt="" width={size} height={size} className={stacked ? "rounded-card" : "rounded-chip"} />
       <span>Trans<span className="brand">AI</span></span>
     </span>
   );
@@ -22,7 +24,7 @@ export function Login({ onDone }: { onDone: () => void }) {
   useEffect(() => { document.title = "Sign in · TransAI"; }, []);
   return (
     <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-6 p-5">
-      <Logo />
+      <Logo stacked />
       <h1>Sign in</h1>
       <CredentialsForm action="Sign in" submit={async (username, password) => { await api.post("/auth/login", { username, password }); onDone(); }} />
     </main>

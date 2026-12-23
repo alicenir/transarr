@@ -82,7 +82,7 @@ function SideMenu({ user, onSignOut }: { user: string | null; onSignOut: () => v
   );
   return (
     <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col gap-6 overflow-y-auto bg-side px-3.5 py-5 shadow-[inset_-1px_0_0_rgb(255_255_255/0.06)] md:flex">
-      <Link href="/" aria-label="TransAI, your library" className="inline-flex min-h-12 items-center px-2"><Logo /></Link>
+      <Link href="/" aria-label="TransAI, your library" className="flex justify-center rounded-ctl py-1"><Logo stacked /></Link>
       <nav aria-label="Main" className="flex flex-col gap-0.5">
         {items.filter((n) => n.group === "main").map(link)}
         <p className="mt-5 mb-1.5 px-3.5 text-sm font-medium text-mute">System</p>

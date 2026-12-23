@@ -99,6 +99,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.78); }
 
 @media (prefers-reduced-motion: no-preference) {
   .spin { animation: spin 0.9s linear infinite; }
+  .blink { animation: blink 1.4s ease-in-out infinite; }
   .rise { animation: rise 0.2s ease-out; }
   .grow { transition: width 0.35s ease; }
   .press { transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, filter 0.15s ease, color 0.15s ease; }
@@ -106,6 +107,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.78); }
   .lift { transition: transform 0.2s ease, box-shadow 0.2s ease; }
   .lift:hover { transform: scale(1.02); }
 }
+@keyframes blink { 50% { opacity: 0.2; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 

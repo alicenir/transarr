@@ -15,11 +15,11 @@ const Points = ({ items }: { items: ReleaseNotes["items"] }) => (
   </ul>
 );
 
-function Version({ v, note }: { v: ReleaseNotes; note: string }) {
+function Version({ v, isNew }: { v: ReleaseNotes; isNew?: boolean }) {
   return (
     <section className="grid gap-4 rounded-ctl bg-s2 p-[18px]">
       <header className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="text-xl font-semibold">{v.version} <span className="ml-1 text-base font-medium text-info">{note}</span></h3>
+        <h3 className="text-xl font-semibold">{v.version} {isNew ? <span className="blink ml-1.5 inline-block rounded-chip bg-ok px-2.5 text-base font-semibold text-deep">New</span> : <span className="ml-1 text-base font-medium text-info">Your version</span>}</h3>
         {v.date && <span className="text-mute">{day(v.date)}</span>}
       </header>
       <Points items={v.items} />
@@ -39,8 +39,8 @@ export function ReleaseNotesWindow({ onClose }: { onClose: () => void }) {
     <Modal title="Release notes" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
       {error && !data ? <Problem message={error} retry={reload} /> : !data ? <Loading /> : (
         <div className="grid gap-3">
-          {data.coming.map((v) => <Version key={v.version} v={v} note="New" />)}
-          {now ? <Version v={now} note="Your version" /> : <p className="text-mute">The release notes could not be read.</p>}
+          {data.coming.map((v) => <Version key={v.version} v={v} isNew />)}
+          {now ? <Version v={now} /> : <p className="text-mute">The release notes could not be read.</p>}
           {before.length > 0 && <h3 className="mt-3 font-medium text-mute">Earlier versions</h3>}
           <div>
             {before.map((v) => (

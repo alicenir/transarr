@@ -2,6 +2,10 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.8.1 (2026-12-23)
+
+- **New stands out:** in the release notes, a version you don't have yet has a green, blinking New beside it.
+
 ## 3.8.0 (2026-12-23)
 
 - **Guide:** a new page in the menu that says what TransAI does and how to use every part of it, with a search.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Icon, PageHead, SearchField, type IconName } from "../components/ui";
 import { useApi, type Service, type Settings } from "../lib/api";
 import { plural } from "../lib/format";
@@ -36,6 +36,10 @@ const SECTIONS: { id: string; title: string; icon: IconName; summary: Summary }[
 ];
 const ALIASES: Record<string, string> = { languages: "general" };
 
+const WIDE = window.matchMedia("(min-width: 1024px)");
+const useWide = () => useSyncExternalStore((f) => { WIDE.addEventListener("change", f); return () => WIDE.removeEventListener("change", f); }, () => WIDE.matches);
+
+/** Only on phones and small windows, where there is no room for the side menu. */
 function Overview() {
   const { s } = useSettings();
   const { name } = useLangs();
@@ -85,7 +89,7 @@ function SideMenu({ current }: { current: string | null }) {
   );
 }
 
-function Results({ query }: { query: string }) {
+function Results({ query, onPick }: { query: string; onPick: () => void }) {
   const hits = searchSettings(query);
   if (!hits.length) return <div className="card text-mute">Nothing matches “{query.trim()}”. Try another word, like Plex, timing or Telegram.</div>;
   const bySection = SECTIONS.map((x) => ({ x, rows: hits.filter(([id]) => id === x.id) })).filter((g) => g.rows.length);
@@ -96,7 +100,7 @@ function Results({ query }: { query: string }) {
           <h2 className="flex items-center gap-2 px-3 pt-2 pb-1 text-sm! font-medium text-mute"><Icon name={x.icon} size={16} />{x.title}</h2>
           <ul>
             {rows.map(([, label]) => (
-              <li key={label}><Link href={`/settings/${x.id}`} className="flex min-h-12 items-center justify-between gap-3 rounded-ctl px-3 hover:bg-s2">{label}<Icon name="next" size={18} className="text-mute" /></Link></li>
+              <li key={label}><Link href={`/settings/${x.id}`} onClick={onPick} className="flex min-h-12 items-center justify-between gap-3 rounded-ctl px-3 hover:bg-s2">{label}<Icon name="next" size={18} className="text-mute" /></Link></li>
             ))}
           </ul>
         </section>
@@ -106,13 +110,13 @@ function Results({ query }: { query: string }) {
 }
 
 export function SettingsPage({ section, onAuthChange }: { section: string | null; onAuthChange: () => void }) {
-  const id = section ? (ALIASES[section] ?? section) : null;
+  const wide = useWide();
+  const id = section ? (ALIASES[section] ?? section) : wide ? "general" : null; // with a side menu there is always an open section
   const def = SECTIONS.find((x) => x.id === id) ?? null;
   const [query, setQuery] = useState("");
   const searching = query.trim().length > 0;
   return (
     <SettingsProvider>
-      {/* the overview already lists every section, so the side menu only comes with an open section */}
       <div className={`grid gap-8 ${def ? "lg:grid-cols-[250px_minmax(0,56rem)]" : "max-w-[56rem]"}`}>
         {def && (
           <div className="hidden flex-col gap-4 self-start lg:sticky lg:top-8 lg:flex">
@@ -125,7 +129,7 @@ export function SettingsPage({ section, onAuthChange }: { section: string | null
             <>
               <PageHead title={searching ? "Search" : "Settings"} sub={searching ? undefined : "Changes save as you make them."}><SavePill /></PageHead>
               <div className={def ? "lg:hidden" : ""}><SearchField value={query} onChange={setQuery} label="Search settings" placeholder="Search settings, like Plex or timing" wide /></div>
-              {searching ? <Results query={query} /> : <Overview />}
+              {searching ? <Results query={query} onPick={() => setQuery("")} /> : <Overview />}
             </>
           ) : (
             <>

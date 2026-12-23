@@ -28,7 +28,11 @@ export interface Show {
 }
 export type ShowDetail = Omit<Show, "seasons"> & { seasons: Season[] };
 export interface Page<T> { total: number; page: number; size: number; items: T[] }
+export type FailKind = "off" | "cut" | "language" | "no_service" | "service" | "source" | "halfway" | "other";
+export interface OtherSource { path: string; lang: string | null; lang_name: string; caption: string; kind: "sidecar" | "embedded"; title: string | null }
+export interface ModelChoice { service_id: number; service: string; model: string; usual: boolean; cost_usd: number | null }
 export interface Req {
+  problem?: FailKind | null; // only when it failed
   id: number; title: string; media_type: string; movie_id: number | null; episode_id: number | null;
   source_lang: string | null; target_lang: string; status: ReqStatus; progress: number; done_lines: number;
   total_lines: number; flagged_lines: number; error: string | null; trigger: string; cost_usd: number;

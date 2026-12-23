@@ -508,11 +508,12 @@ class LibraryService:
         if not quiet:
             bus.publish("library.changed", {"kind": "movies" if movie_id else "shows"})
 
-    async def look(self, movie_id: int | None = None, show_id: int | None = None) -> int:
+    async def look(self, movie_id: int | None = None, show_id: int | None = None, episode_id: int | None = None) -> int:
         """Someone opened this title: scan again what changed in its folders. Only lists them, so it is quick.
         A folder that can't be read changes nothing: the NAS may be asleep, and that is for the sync to judge."""
         async with self.sessionmaker() as session:
-            q = select(Movie).where(Movie.id == movie_id) if movie_id else select(Episode).where(Episode.show_id == show_id)
+            one = Episode.id == episode_id if episode_id else Episode.show_id == show_id
+            q = select(Movie).where(Movie.id == movie_id) if movie_id else select(Episode).where(one)
             owners = [o for o in (await session.execute(q)).scalars() if o.file_path]
             known = {o.id: (o.file_path, {s.path: s.size for s in o.subtitles if s.kind == "sidecar"}, o.file_missing, o.file_size)
                      for o in owners}

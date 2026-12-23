@@ -137,6 +137,9 @@ The page of one title.
 - **Translate again:** for a title that already has your language, on the movie's page and on each
   episode. Every line is asked for again and paid for again, so you get a new translation, not the
   saved one. You can start from another subtitle, for example one inside the video.
+- **AI model** (in both windows): the services from Settings with their models, each with an estimated price for
+  this title. Pick a stronger one for a difficult film. It counts for this translation only; your
+  settings stay the same, and your other services still step in if it fails.
 - **Fix the direction** (in the same window): for Hebrew and Arabic files with full stops or question
   marks on the wrong side. It rewrites the `.srt` file that is there, also one made by a person or
   downloaded by Bazarr. The words and times stay, nothing is translated, and it's free.
@@ -194,7 +197,9 @@ Every translation while it runs, with lines appearing live.
   are kept and **Continue** picks up where it stopped. When it pauses at your spending limit, raise the
   limit there to go on.
 - **To check:** titles with lines worth a look, and **Mark all as checked**.
-- **Failed:** what went wrong in plain words, with **Continue**.
+- **Failed:** what went wrong in plain words, with buttons that say what they do, for example **Correct
+  the timing and translate**, **Translate anyway**, **Use another subtitle** or **Add an AI service**. Use
+  another subtitle looks in the folder first, so a file you just added is in the list.
 - **Clear history:** removes finished, stopped and failed translations from the list. Subtitle files stay
   where they are, Stats keep their numbers, TransArr still knows which files it wrote, and titles with
   lines to check are kept. It asks first.
@@ -255,9 +260,9 @@ and costs nothing; it takes up to a minute.
   uses that track instead, because it always fits. The log says so. (Only when tracks inside the video
   may be used: Settings, Subtitle files, Source subtitles.) The next two points are for videos without one.
 - **The lines come about 2 seconds too late** (or early, or drift): it stops before anything is paid
-  and offers **Continue** (with the timing corrected) or **Continue without correcting**.
+  and offers **Correct the timing and translate** or **Translate as it is**.
 - **Made for a different cut:** the first and last parts fit at different places, so a scene is
-  missing or extra. A different subtitle is the fix.
+  missing or extra. **Use another subtitle** is the fix; **Translate anyway** is there too.
 - **No clear answer:** it never blocks a translation.
 
 For a finished title, the **Timing** box on its check page has **Check the timing**, **Correct the
@@ -501,8 +506,8 @@ is the folder that holds the files.
 picture-based one (PGS, VobSub). Let Bazarr find a text subtitle, or turn on *Use subtitles inside the
 video file*.
 
-**A title I deleted the Hebrew file from still says it has Hebrew.** Run *Sync* in Tasks, or **Look
-again** on the title's page.
+**A title I deleted the Hebrew file from still says it has Hebrew.** Open the title: that checks its
+folder. Or run *Sync* in Tasks.
 
 **Translating paused, "Your AI service stopped working".** The key was refused or the credit ran out.
 Fix it in Settings, AI services, then **Continue** in the queue. Finished lines are kept.

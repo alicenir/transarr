@@ -14,11 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import languages
 from ..config import redact
 from ..deps import Authed, Services, ensure_path_allowed, get_db, get_services
-from ..models import Batch, EditNote, Episode, Movie, TranslationLine, TranslationRequest
+from ..models import Batch, EditNote, Episode, Movie, Subtitle, TranslationLine, TranslationRequest
 from ..services.events import bus
 from ..services import files, frames, undo
 from ..services.router import ProviderError
 from ..services.translator import (
+    UNATTENDED,
     ACTIVE,
     RequestSpec,
     UserError,
@@ -196,6 +197,64 @@ async def resume_request(
     bus.publish("request.progress", request_summary(r))
     await services.translator.enqueue(r.id)
     return {"ok": True}
+
+
+class SourceIn(BaseModel):
+    path: str
+
+
+async def _stopped(session: AsyncSession, request_id: int) -> tuple[TranslationRequest, Movie | Episode]:
+    r = await _req(session, request_id)
+    if r.status not in ("failed", "cancelled"):
+        raise HTTPException(409, "Only a title that failed or was stopped can start from another subtitle.")
+    owner = await session.get(Movie, r.movie_id) if r.movie_id else await session.get(Episode, r.episode_id) if r.episode_id else None
+    if owner is None:
+        raise HTTPException(404, "That title is no longer in the library.")
+    await session.refresh(owner, ["subtitles"])
+    return r, owner
+
+
+def _others(r: TranslationRequest, owner: Movie | Episode) -> list[Subtitle]:
+    return [s for s in owner.subtitles if s.path != r.source_path and s.kind in ("sidecar", "embedded") and s.caption not in ("forced", "dual")
+            and not s.created_by_us and not (s.lang and languages.same_language(s.lang, r.target_lang))]
+
+
+@router.get("/{request_id}/sources")
+async def other_sources(request_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    """The other subtitles this title could be translated from. Looks in the folder first."""
+    r, _ = await _stopped(session, request_id)
+    await services.library.look(movie_id=r.movie_id, episode_id=r.episode_id)
+    r, owner = await _stopped(session, request_id)
+    return [{"path": s.path, "lang": s.lang, "lang_name": languages.name(s.lang) if s.lang else "Unknown language", "caption": s.caption,
+             "kind": s.kind, "title": s.title} for s in _others(r, owner)]
+
+
+@router.post("/{request_id}/source")
+async def use_other_source(
+    request_id: int, body: SourceIn, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services),
+):
+    """Translate the title from another subtitle. The failed request makes way for a new one."""
+    r, owner = await _stopped(session, request_id)
+    if not any(s.path == body.path for s in _others(r, owner)):
+        raise HTTPException(404, "That subtitle is no longer there.")
+    old = json.loads(r.options_json or "{}")
+    options = {k: old[k] for k in ("sdh_mode", "fresh", "pick") if k in old}
+    # what a person asked to replace may be replaced; what ran on its own may not
+    kw = {"targets": [r.target_lang], "respect_rules": False, "allow_overwrite": r.trigger not in UNATTENDED,
+          "source_path": body.path, "options": options or None, "context_level": r.context_level}
+    a = services.automation
+    d = await (a.queue_movie(r.movie_id, "manual", **kw) if r.movie_id else a.queue_episode(r.episode_id, "manual", **kw))
+    if not d.specs:
+        why = {"monthly budget reached": "The monthly budget is spent.", "file not found": "The video of this title can't be found."}
+        raise HTTPException(409, why.get(d.reason or "", f"This title already has a subtitle in {languages.name(r.target_lang)}."))
+    mine = TranslationRequest.movie_id == r.movie_id if r.movie_id else TranslationRequest.episode_id == r.episode_id
+    q = select(TranslationRequest.id).where(mine, TranslationRequest.source_path == body.path).order_by(TranslationRequest.id.desc())
+    new = (await session.execute(q)).scalars().first()
+    await session.delete(r)
+    await session.commit()
+    await services.translator.journal.resolve(f"request:{request_id}")
+    bus.publish("request.deleted", {"id": request_id})
+    return {"ok": True, "id": new}
 
 
 @router.post("/{request_id}/retry")

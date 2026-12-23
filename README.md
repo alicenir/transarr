@@ -4,7 +4,7 @@ Self-hosted subtitle translation for your Radarr and Sonarr library. It shows wh
 episodes lack a subtitle in your language and translates them with the AI service you choose.
 Any target language works. Hebrew and other right-to-left languages get special care.
 
-![Version 3](https://img.shields.io/badge/version-3.2.1-8ab4ff)
+![Version 3](https://img.shields.io/badge/version-3.3.0-8ab4ff)
 
 ## What it does
 

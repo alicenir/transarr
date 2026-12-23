@@ -1,3 +1,4 @@
+import { FailActions } from "../components/FailActions";
 import { useEffect, useRef, useState } from "react";
 import { Frame, SubText } from "../components/Frame";
 import { SmallPoster, STATUS } from "../components/media";
@@ -37,21 +38,23 @@ function useLiveLine(running: QueueItem[]) {
   return { item, text: item && now?.id === item.id ? now.text : null, shot: item && shot?.id === item.id ? shot : null };
 }
 
-function Row({ r, paused, onAct }: { r: QueueItem; paused: boolean; onAct: (r: QueueItem, what: "stop" | "again") => void }) {
+function Row({ r, paused, onAct, onDone }: { r: QueueItem; paused: boolean; onDone: () => Promise<unknown>; onAct: (r: QueueItem, what: "stop" | "again") => void }) {
   const waiting = r.status === "pending";
   const say = r.running ? (paused ? "Pausing" : r.phase === "listening" ? "Listening to the sound" : r.phase === "extracting" ? "Reading the video" : r.phase === "timing" ? "Checking the timing" : r.phase === "reading" ? "Reading the story" : `${Math.min(99, r.progress)}%`)
     : waiting && r.waiting_until ? "At half price, back within a day"
     : waiting ? (r.progress ? `Waiting at ${Math.min(99, r.progress)}%` : "Waiting") : r.status === "needs_review" ? `${count(r.flagged_lines)} to check` : STATUS[r.status].label;
   const home = r.movie_id ? `/movie/${r.movie_id}` : r.show_id ? `/show/${r.show_id}` : `/check/${r.id}`;
   return (
-    <li className="flex items-center gap-1">
+    <li className={r.status === "failed" ? "py-1.5" : ""}><div className="flex items-center gap-1">
       <Link href={waiting ? home : `/check/${r.id}`} className="flex min-h-16 min-w-0 flex-1 items-center gap-3.5 rounded-ctl hover:text-accent">
         <SmallPoster url={r.poster_url} title={r.title} />
         <span className="min-w-0 flex-1 py-1"><span className="line-clamp-2 font-medium break-words">{r.title}</span>{r.error && r.status === "failed" && <span className="block text-sm text-mute">{r.error}</span>}</span>
         <span className={`num whitespace-nowrap ${r.running ? "text-accent" : TONE[STATUS[r.status].tone]}`}>{say}</span>
       </Link>
       {(r.running || waiting) && <Button variant="ghost" icon="x" aria-label={`Stop ${r.title}`} onClick={() => onAct(r, "stop")} />}
-      {(r.status === "failed" || r.status === "cancelled") && <Button variant="ghost" icon="refresh" aria-label={`Continue ${r.title}`} title="Continue from where it stopped" onClick={() => onAct(r, "again")} />}
+      {r.status === "cancelled" && <Button aria-label={`Continue ${r.title}`} title="Continue from where it stopped" onClick={() => onAct(r, "again")}>Continue</Button>}
+    </div>
+      {r.status === "failed" && <div className="pt-2 pb-2 sm:pl-12"><FailActions req={r} onDone={onDone} /></div>}
     </li>
   );
 }
@@ -181,13 +184,13 @@ export function QueuePage() {
               {clearable > 0 && <Button variant="ghost" icon="trash" busy={busy === "clear"} disabled={!!busy} onClick={clearHistory}>Clear history</Button>}
             </div>
             <ul className={it ? "" : "lg:grid lg:grid-cols-2 lg:gap-x-10"}>
-              {[...data.running, ...(it ? data.finished.filter((r) => r.status === "needs_review" || r.status === "failed").slice(0, 6) : data.finished), ...data.waiting].map((r) => <Row key={r.id} r={r} paused={data.paused} onAct={act} />)}
+              {[...data.running, ...(it ? data.finished.filter((r) => r.status === "needs_review" || r.status === "failed").slice(0, 6) : data.finished), ...data.waiting].map((r) => <Row key={r.id} r={r} paused={data.paused} onAct={act} onDone={reload} />)}
             </ul>
             {more > 0 && <p className="num mt-3 text-mute">{count(more)} more waiting</p>}
             {it && data.finished.some((r) => r.status === "completed") && (
               <details className="mt-3">
                 <summary className="inline-flex min-h-11 items-center text-mute hover:text-text">Finished</summary>
-                <ul>{data.finished.filter((r) => r.status === "completed" || r.status === "cancelled").map((r) => <Row key={r.id} r={r} paused={false} onAct={act} />)}</ul>
+                <ul>{data.finished.filter((r) => r.status === "completed" || r.status === "cancelled").map((r) => <Row key={r.id} r={r} paused={false} onAct={act} onDone={reload} />)}</ul>
               </details>
             )}
             {open.map((b) => <Button key={b.id} variant="ghost" className="mt-2 text-bad!" busy={busy === "stop"} onClick={() => cancelBatch(b)}><Icon name="stop" size={18} />{open.length > 1 ? `Stop ${b.title}` : "Stop the batch"}</Button>)}

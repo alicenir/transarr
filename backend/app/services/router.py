@@ -1033,16 +1033,17 @@ class AdapterRegistry:
 
     def __init__(self, client: httpx.AsyncClient | None = None, **adapter_kw):
         self._client = client
-        self._adapters: dict[int, tuple[tuple, BaseProviderAdapter]] = {}
+        self._adapters: dict[tuple[int, str], tuple[tuple, BaseProviderAdapter]] = {}  # a title may ask for another model
         self._adapter_kw = adapter_kw
 
     def get(self, cfg: ProviderConfig) -> BaseProviderAdapter:
-        cached = self._adapters.get(cfg.id)
+        key = (cfg.id, cfg.model_name)
+        cached = self._adapters.get(key)
         if cached and cached[0] == cfg.signature():
             cached[1].cfg = cfg  # cost fields / name may change freely
             return cached[1]
         adapter = make_adapter(cfg, client=self._client, **self._adapter_kw)
-        self._adapters[cfg.id] = (cfg.signature(), adapter)
+        self._adapters[key] = (cfg.signature(), adapter)
         return adapter
 
     def router_for(self, configs: list[ProviderConfig], target_lang: str, **kw) -> ProviderRouter:

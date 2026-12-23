@@ -1,3 +1,4 @@
+import { FailActions } from "../components/FailActions";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CompareDialog } from "../components/Compare";
 import { Frame, SubText } from "../components/Frame";
@@ -231,7 +232,6 @@ export function ReviewPage({ id }: { id: number }) {
     if (path) { setForeign(!r.saved); if (r.saved) toast(path === "/fix" ? "Timing corrected and saved" : "Lines put back and saved"); }
     await reload();
   });
-  const asIs = req?.status === "failed" && !req.total_lines && req.timing?.state === "off";
   const other = queue?.check.first_id && queue.check.first_id !== id ? queue.check.first_id : null;
   const title = active ? (req.status === "pending" ? (req.waiting_until ? "Sent at half price, back within a day" : "Waiting for its turn") : req.phase === "listening" ? "Listening to the sound" : req.phase === "extracting" ? "Getting the subtitles out of the video" : req.phase === "timing" ? "Checking the timing against the sound" : req.phase === "reading" ? "Reading the story" : `${req.progress}% translated`)
     : req.status === "failed" ? "Not translated" : req.status === "cancelled" ? "Stopped" : open.length ? `${plural(open.length, "line")} to check` : "All lines checked";
@@ -240,14 +240,14 @@ export function ReviewPage({ id }: { id: number }) {
     <>
       <PageHead title={title} sub={sub} back={{ href: "/queue", label: "Queue" }}>
         {active && <Button busy={busy === "stop"} onClick={() => run("stop", async () => { await api.post(`/requests/${id}/cancel`); await reload(); })}>Stop</Button>}
-        {asIs && <Button busy={busy === "asis"} disabled={!!busy} onClick={() => run("asis", async () => { await api.post(`/requests/${id}/resume`, { fix_timing: false }); await reload(); })}>Continue without correcting</Button>}
-        {(req.status === "failed" || req.status === "cancelled") && <Button variant="primary" busy={busy === "go"} onClick={() => run("go", async () => { await api.post(`/requests/${id}/resume`); await reload(); })}>Continue</Button>}
+        {req.status === "cancelled" && <Button variant="primary" busy={busy === "go"} onClick={() => run("go", async () => { await api.post(`/requests/${id}/resume`); await reload(); })}>Continue</Button>}
         {!active && !open.length && other && <LinkButton href={`/check/${other}`} variant="primary">Check the next title</LinkButton>}
         {!active && open.some((l) => l.target) && <Button variant="primary" busy={busy === "rest"} disabled={!!busy} onClick={checkRest}>Mark all as checked</Button>}
         {!active && <LinkButton href={req.movie_id ? `/movie/${req.movie_id}` : "/"}>Done</LinkButton>}
       </PageHead>
       {active && <Bar tall label="Progress" value={req.progress} />}
       {req.error && !active && <Problem message={req.error} />}
+      {req.status === "failed" && <FailActions req={req} onDone={reload} main />}
       {foreign && (
         <div role="alert" className="card flex flex-wrap items-center gap-4 bg-warn-bg!">
           <p className="min-w-0 flex-1 basis-72">The subtitle file next to the video was changed by something else, so TransArr left it alone. Your edits are kept here.</p>

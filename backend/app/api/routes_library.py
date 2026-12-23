@@ -39,6 +39,8 @@ class TranslateBody(BaseModel):
     overwrite: bool = True
     fresh: bool = False  # do not reuse lines translated before
     context_level: Literal["quick", "scene", "full"] | None = None
+    service_id: int | None = None  # default: the first service in Settings
+    model: str | None = Field(None, max_length=200)
 
 
 class BulkBody(BaseModel):
@@ -84,6 +86,8 @@ def _matches(view: dict, flt: str) -> bool:
 
 def _options(body: TranslateBody) -> dict | None:
     out: dict = {"sdh_mode": body.sdh_mode} if body.sdh_mode else {}
+    if body.service_id:
+        out["pick"] = {"service": body.service_id, "model": body.model}
     return {**out, "fresh": True} if body.fresh else out or None
 
 
@@ -151,6 +155,28 @@ async def _delete_subtitle(services: Services, owner: Movie | Episode, path: str
         bus.publish("request.deleted", {"id": rid})
     await services.library.notify_written(owner.id if movie else None, None if movie else owner.id)
     return {"ok": True, "kept_id": kept.id if kept else None}
+
+
+async def _models(services: Services, owner: Movie | Episode | None, source_path: str | None) -> list[dict]:
+    if owner is None:
+        raise HTTPException(404, "That title is no longer in the library.")
+    source = next((s for s in owner.subtitles if s.path == source_path), None)
+    return await services.bulk.models(source, "movie" if isinstance(owner, Movie) else "episode")
+
+
+@router.get("/movies/{movie_id}/models")
+async def movie_models(
+    movie_id: int, source_path: str | None = None, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services),
+):
+    """The AI services and models for this title, with an estimated price each. Nothing is sent to them."""
+    return await _models(services, await session.get(Movie, movie_id, options=[selectinload(Movie.subtitles)]), source_path)
+
+
+@router.get("/episodes/{episode_id}/models")
+async def episode_models(
+    episode_id: int, source_path: str | None = None, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services),
+):
+    return await _models(services, await session.get(Episode, episode_id, options=[selectinload(Episode.subtitles)]), source_path)
 
 
 class CheckedPaths(BaseModel):

@@ -136,7 +136,7 @@ async def _starts(sessionmaker_, rid):
 async def test_wrong_timing_stops_before_anything_is_paid(services, world, sessionmaker_, monkeypatch, client):
     video, rid, calls = await _queued(services, world, sessionmaker_, monkeypatch, OFF)
     r = await services.translator.run(rid)
-    assert r.status == "failed" and "2.0 seconds too late" in r.error and "Continue" in r.error
+    assert r.status == "failed" and "2.0 seconds too late" in r.error and "timing corrected" in r.error
     assert not world.llm_calls and len(calls) == 1
     log = (await client.get("/api/log")).json()["items"][0]
     assert log["action"] == "retry" and log["action_ref"] == str(rid)

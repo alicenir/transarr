@@ -5,6 +5,7 @@ a batch never replaces anything.
 """
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -18,8 +19,9 @@ from ..settings_store import SettingsStore
 from .automation import Automation, episode_title, movie_title
 from .events import bus
 from .journal import Journal
+from .prices import PROVIDERS
 from .router import ProviderConfig
-from .translator import RequestSpec, Translator, create_request, load_service_configs
+from .translator import RequestSpec, Translator, chosen_first, create_request, load_service_configs
 
 log = logging.getLogger(__name__)
 
@@ -195,6 +197,27 @@ class Bulk:
             "seconds": round(seconds_for(tokens[1], titles, level, parallel)),
             "services": [{"name": c.name, "model": c.model_name} for c in configs],
         }
+
+    async def models(self, source: Subtitle | None, media_type: str, level: str | None = None) -> list[dict]:
+        """Every service and model this title could be translated with, and about what each would cost."""
+        level = level or self.store["context_level"]
+        lines = count_lines(source, media_type)
+        async with self.sessionmaker() as session:
+            configs = await load_service_configs(session)
+            if not configs:
+                return []
+            tokens = tokens_for(lines, 1, level, int(self.store["batch_size"]))
+            guess = cost_for(configs[0], tokens)
+            real = await self._real_cost_per_line(session, level, configs[0]) if guess else None
+        ratio = real * lines / guess if real and guess else 1.0  # how far the guess was off here lately
+        out = []
+        for cfg in configs:
+            known = next((p["models"] for p in PROVIDERS if p["id"] == cfg.vendor), [])
+            for model in dict.fromkeys([cfg.model_name, *known]):
+                cost = cost_for(chosen_first([cfg], json.dumps({"pick": {"service": cfg.id, "model": model}}))[0], tokens)
+                out.append({"service_id": cfg.id, "service": cfg.name, "model": model, "usual": cfg is configs[0] and model == cfg.model_name,
+                            "cost_usd": round(cost * ratio, 4) if cost is not None else None})
+        return out
 
     async def estimate(self, scope: Scope) -> dict:
         async with self.sessionmaker() as session:

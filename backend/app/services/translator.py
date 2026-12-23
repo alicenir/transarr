@@ -210,6 +210,40 @@ async def create_request(
     return req, True
 
 
+def failure(r: TranslationRequest) -> str | None:
+    """What kind of failure this is, so the page can offer the right buttons: off, cut (the timing), language,
+    no_service, service, source, halfway or other."""
+    if r.status != "failed":
+        return None
+    opts = json.loads(r.options_json or "{}")
+    if opts.get("why"):
+        return opts["why"]
+    state = (opts.get("timing") or {}).get("state")
+    if not r.total_lines and state in ("off", "cut") and not opts.get("moved") and not opts.get("timing_go"):
+        return state
+    return "halfway" if r.done_lines else "other"
+
+
+def _because(r: TranslationRequest, why: str | None) -> None:
+    opts = json.loads(r.options_json or "{}")
+    if opts.pop("why", None) or why:
+        r.options_json = json.dumps({**opts, "why": why} if why else opts)
+
+
+def chosen_first(configs: list[ProviderConfig], options_json: str | None) -> list[ProviderConfig]:
+    """The service and model picked for this title go first; the other services still step in when it fails."""
+    pick = json.loads(options_json or "{}").get("pick") or {}
+    cfg = next((c for c in configs if c.id == pick.get("service")), None)
+    if cfg is None:  # nothing picked, or the service was removed or switched off since
+        return configs
+    model = pick.get("model") or cfg.model_name
+    if model != cfg.model_name:
+        cost_in, cost_out = prices_for(cfg.vendor, model, 0, 0)
+        cfg = dataclasses.replace(cfg, model_name=model, cost_per_1m_in=cost_in, cost_per_1m_out=cost_out)
+    cfg = dataclasses.replace(cfg, position=min(c.position for c in configs) - 1)
+    return [cfg, *(c for c in configs if c.id != cfg.id)]
+
+
 def request_summary(r: TranslationRequest) -> dict:
     return {
         "id": r.id,
@@ -227,6 +261,7 @@ def request_summary(r: TranslationRequest) -> dict:
         "total_lines": r.total_lines,
         "flagged_lines": r.flagged_lines,
         "error": r.error,
+        "problem": failure(r),
         "trigger": r.trigger,
         "context_level": r.context_level,
         "batch_id": r.batch_id,
@@ -655,6 +690,7 @@ class Translator:
             title, router, money = req.title, None, None
             try:
                 req.status, req.error, req.wait_until = "in_progress", None, None
+                _because(req, None)
                 req.started_at = req.started_at or utcnow()
                 await session.commit()
                 self._publish(req)
@@ -675,7 +711,7 @@ class Translator:
 
                 episode = await session.get(Episode, req.episode_id) if req.episode_id else None
                 show_id = episode.show_id if episode else None
-                configs = await load_service_configs(session)
+                configs = chosen_first(await load_service_configs(session), req.options_json)
                 if not configs:
                     raise NoServiceError("No AI service is set up yet. Add one in Settings.")
                 usage = Usage(on_cost=money.add if money else None)
@@ -712,6 +748,8 @@ class Translator:
                     return req
                 log.warning("request %s failed: %s", request_id, redact(str(e)), exc_info=not isinstance(e, (OSError, UserError)))
                 req.status, req.error, req.completed_at = "failed", redact(plain_error(e))[:2000], utcnow()
+                _because(req, "no_service" if isinstance(e, NoServiceError) else "service" if isinstance(e, ServiceDownError)
+                         else "source" if isinstance(e, (UserError, ListenError, OSError)) else None)
                 await session.commit()
                 self._publish(req)
                 if isinstance(e, NoServiceError):
@@ -934,6 +972,7 @@ class Translator:
         if report.primary and languages.same_language(report.primary, req.target_lang):
             req.status, req.completed_at = "failed", utcnow()
             req.error = f"The source subtitle is already in {languages.name(req.target_lang)}."
+            _because(req, "language")
             await session.commit()
             self._publish(req)
             return []
@@ -997,8 +1036,8 @@ class Translator:
             req.options_json = json.dumps(opts)
         state = (opts.get("timing") or {}).get("state")
         if state in ("off", "cut") and not opts.get("moved") and not opts.get("timing_go"):
-            then = ("Continue to translate it with the timing corrected." if state == "off" else
-                    "A subtitle made for this exact video would be better. Continue to translate this one anyway.")
+            then = ("It can be translated with the timing corrected." if state == "off" else
+                    "A subtitle made for this exact video would be better.")
             req.status, req.completed_at = "failed", utcnow()
             req.error = f"{opts['timing']['text']} {then}"
         return opts.get("moved")
@@ -1331,9 +1370,11 @@ class Translator:
         foreign = await files.is_foreign(session, req.output_path)
         if req.trigger in UNATTENDED and foreign:
             return False
-        if foreign or json.loads(req.options_json or "{}").get("fresh"):  # a person's file, or the translation before this one
+        text, there = render(req, lines, self.store), Path(req.output_path)
+        before = await asyncio.to_thread(there.read_bytes) if await asyncio.to_thread(there.is_file) else None
+        if before is not None and before.replace(b"\r\n", b"\n") != text.encode("utf-8"):  # a person's file, or an earlier translation
             await self._keep(session, req)
-        await asyncio.to_thread(atomic_write, req.output_path, render(req, lines, self.store))
+        await asyncio.to_thread(atomic_write, req.output_path, text)
         await files.remember(session, req)
         await self._write_dual(session, req, lines)
         return True

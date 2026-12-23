@@ -30,7 +30,9 @@ backend/app/services/    library (sync + path mapping), selection (what's missin
                          stats (the Stats page; StatDaily and StatTally outlive cleared history),
                          budget (monthly limit), backup, upgrade (video replaced), arrivals (a person's
                          subtitle turns up), learn (terms from edits), compare (services side by side),
-                         watching (Plex/Jellyfin/Overseerr first), listen (subtitles from the sound)
+                         watching (Plex/Jellyfin/Overseerr first), listen (subtitles from the sound),
+                         undo (30 days of replaced and deleted files), checkup (nightly look at the files
+                         already there), updates (is there a new version)
 backend/app/api/         routes_{system,settings,services,library,requests,queue,story,screens,log,
                          glossary,webhooks,notify,backup}.py
 backend/tests/           pytest, no network (httpx.MockTransport)
@@ -63,6 +65,7 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
 8. **Deleting**: only files TransArr wrote, unchanged, inside the library, whose video is gone
    (`files.py`). The one exception: a person may delete a title's translation, whoever made it, from the title's
    page after confirming; never a subtitle in a source language. A sync that would drop many titles at once holds them and asks.
+   Every replace, delete and fix of an existing file goes through `undo.keep` first.
 9. **Money**: a batch stops at its spending limit and pauses when a service refuses; choosing a context
    level for one batch never changes the setting that automation uses.
 10. Pure logic (parser, validator, formatter, selection) does no I/O, so it stays unit-testable.
@@ -70,6 +73,8 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
     cost nothing and change no file. Half-price batch jobs park a request with `wait_until` and free the
     worker; a job that is out is saved in `options_json` and survives a restart. A request whose source ends
     in `::sound` is written down first (`listen.py`); the transcript is kept in `/config/transcripts`.
+12. **A failed request says what kind of failure it is** (`failure()` in `translator.py`); each kind has its named
+    buttons in `components/FailActions.tsx`. A model picked for one title lives in `options_json["pick"]`.
 
 ## UI conventions
 - Plain wording, sentence case, no jargon in errors; say what to do next.

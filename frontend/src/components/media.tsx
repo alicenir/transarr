@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { api, useApi, type KeptList, type MediaItem, type Movie, type ReqStatus, type Sub, type TargetState } from "../lib/api";
-import { plural } from "../lib/format";
+import { api, useApi, type KeptList, type MediaItem, type ModelChoice, type Movie, type ReqStatus, type Sub, type TargetState } from "../lib/api";
+import { money, plural } from "../lib/format";
 import { Link } from "../lib/router";
 import { useLangs } from "../lib/langs";
 import { KeptOfTitle, usePutBack } from "./Kept";
@@ -103,13 +103,18 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
   const [path, setPath] = useState(initial?.path ?? item.source?.path ?? sources[0]?.path ?? "");
   const [target, setTarget] = useState(targets.find(([, t]) => t.state !== "have")?.[0] ?? targets[0]?.[0] ?? "");
   const [sdh, setSdh] = useState("");
+  const { data: models } = useApi<ModelChoice[]>(path ? `/${kind}/${item.id}/models?source_path=${encodeURIComponent(path)}` : null);
+  const [picked, setPicked] = useState("");
+  const keyOf = (m: ModelChoice) => `${m.service_id}|${m.model}`;
+  const model = models?.find((m) => (picked ? keyOf(m) === picked : m.usual));
+  const price = !model ? "" : model.cost_usd === null ? "No price is known for this model." : `About ${money(model.cost_usd)} for this title.`;
   const exists = item.targets[target] && item.targets[target].state !== "missing";
   const there = item.subtitles.filter((s) => s.kind === "sidecar" && s.lang?.split("-")[0] === target.split("-")[0]);
   const theirs = there.length > 0 && !there.some((s) => s.created_by_us);
   const canFix = item.subtitles.some((s) => s.kind === "sidecar" && s.rtl && s.path.toLowerCase().endsWith(".srt"));
   const submit = async () => {
-    if (exists && !(await ask({ title: `Replace the ${name(target)} subtitle?`, body: `${theirs ? `The ${name(target)} file of ${title} was not made by TransArr. ` : ""}Every line is translated again and paid for again. A ${name(target)} file with the same name is replaced.${undo}`, confirm: "Translate and replace", danger: true }))) return;
-    if (await go(kind, item.id, title, { target_lang: target, source_path: path, sdh_mode: sdh || null, overwrite: exists, fresh: exists && !theirs })) onClose();
+    if (exists && !(await ask({ title: `Replace the ${name(target)} subtitle?`, body: `${theirs ? `The ${name(target)} file of ${title} was not made by TransArr. ` : ""}Every line is translated again and paid for again. ${price && `${price} `}A ${name(target)} file with the same name is replaced.${undo}`, confirm: "Translate and replace", danger: true }))) return;
+    if (await go(kind, item.id, title, { target_lang: target, source_path: path, sdh_mode: sdh || null, overwrite: exists, fresh: exists && !theirs, ...(picked && model && { service_id: model.service_id, model: model.model }) })) onClose();
   };
   const remove = async (s: Sub) => {
     if (!(await ask({ title: `Delete the ${name(target)} subtitle?`, body: `This deletes ${fileName(s.path)} from your library folder. The video and the other subtitles stay. Bazarr or automatic translation may add a new one later.${undo || (s.created_by_us ? "" : " TransArr did not make this file, so it can't bring it back.")}`, confirm: "Delete", danger: true }))) return;
@@ -144,6 +149,12 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
         </select>}</Labeled>
         {targets.length > 1 && <Labeled label="To">{(id) => <select id={id} className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
           {targets.map(([t, st]) => <option key={t} value={t}>{name(t)}{st.state === "have" ? " (already present)" : ""}</option>)}
+        </select>}</Labeled>}
+        {!!models?.length && <Labeled label="AI model" hint={`${price}${picked ? " Only for this translation, your settings stay the same." : ""}`}>{(id) => <select id={id} className="field" value={picked || (model ? keyOf(model) : "")} onChange={(e) => setPicked(e.target.value)}>
+          {[...new Set(models.map((m) => m.service_id))].map((sid) => {
+            const of = models.filter((m) => m.service_id === sid);
+            return <optgroup key={sid} label={of[0].service}>{of.map((m) => <option key={m.model} value={keyOf(m)}>{m.model}{m.usual ? " (the usual one)" : ""}{m.cost_usd !== null ? `, about ${money(m.cost_usd)}` : ""}</option>)}</optgroup>;
+          })}
         </select>}</Labeled>}
         <Labeled label="Sound descriptions" hint="Lines such as [door slams] and speaker names.">{(id) => <select id={id} className="field" value={sdh} onChange={(e) => setSdh(e.target.value)}>
           <option value="">Use my setting</option><option value="translate">Translate them</option><option value="strip_tags">Remove them, keep the dialogue</option><option value="skip">Skip lines that have them</option>

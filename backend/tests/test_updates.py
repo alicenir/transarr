@@ -40,6 +40,17 @@ async def test_says_it_once_and_can_be_switched_off(services, client, sessionmak
     assert (await client.get("/api/status")).json()["update"] is None
 
 
+async def test_look_now(services, client):
+    services.http = _http('__version__ = "99.2.0"\n')
+    await services.store.update({"update_check": False})  # the daily look is off; asking still works
+    assert (await client.post("/api/updates/check")).json() == {"version": __version__, "update": "99.2.0"}
+    services.http = _http(f'__version__ = "{__version__}"')
+    assert (await client.post("/api/updates/check")).json()["update"] is None
+    services.http = _http(status=503)
+    r = await client.post("/api/updates/check")
+    assert r.status_code == 502 and "did not answer" in r.json()["detail"]
+
+
 async def test_nothing_new_or_no_answer(services, client, sessionmaker_):
     assert "newest" in await updates.look(sessionmaker_, services.store, _http(f'__version__ = "{__version__}"'))
     assert "did not answer" in await updates.look(sessionmaker_, services.store, _http(status=503))

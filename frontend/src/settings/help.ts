@@ -67,6 +67,6 @@ export const HELP = {
   login: { what: "Asks for a username and password before anyone can open TransArr.", how: "Type a username and password and press Create login. Later you can switch the login on or off here." },
   api_key: { what: "A secret key that lets other apps, such as a script or a dashboard, talk to TransArr.", how: "Press Show key and copy it to the other app. Keep it private. If you make a new key, the old one stops working, also in the webhook addresses you gave Radarr and Sonarr." },
   // about
-  about: { what: "Shows your version, whether a newer one is out, and whether TransArr can reach your media folder and read videos.", how: "A red line tells you what to fix. When a new version is out, the steps to update appear here." },
+  about: { what: "Shows your version, whether a newer one is out, and whether TransArr can reach your media folder and read videos.", how: "A red line tells you what to fix. Press Check for updates to look for a new version right away. When there is one, the steps to update appear here." },
   backups: { what: "Saves your settings, AI services, history, names and terms in one file. Your subtitle files are not in it.", how: "Leave the schedule on, and press Back up now before a big change. Download a copy to keep it somewhere else. Restore replaces everything TransArr knows with that backup. Keep the .secret_key file from the config folder with it, or you'll have to type your API keys again." },
 } satisfies Record<string, HelpText>;

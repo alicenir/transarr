@@ -472,8 +472,8 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 ## 15. Updating, backups and moving
 
 - **A new version is out:** TransArr looks once a day and says so at the bottom of the menu and in
-  Settings, About and backups. It reads one public file on GitHub and sends nothing about you. The switch
-  is on the same page.
+  Settings, About and backups. **Check for updates** on that page looks right away. It reads one public
+  file on GitHub and sends nothing about you. The switch for the daily look is on the same page.
 - **Update with Portainer:** open the stack, press **Pull and redeploy**, and switch on **Re-pull image**.
   GitHub builds the image, so your NAS only downloads it. If the page still looks the same, Portainer
   reused its old image: stop the stack, remove the `transarr` image under **Images**, and deploy again.

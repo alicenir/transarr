@@ -27,7 +27,12 @@ def available(store: SettingsStore) -> str | None:
     return found if store["update_check"] and newer(found) else None
 
 
-async def look(sessionmaker: async_sessionmaker[AsyncSession], store: SettingsStore, http: httpx.AsyncClient | None = None) -> str:
+class CannotLook(RuntimeError):
+    """The message is written for people."""
+
+
+async def newest(http: httpx.AsyncClient | None = None) -> str:
+    """The version on GitHub right now."""
     try:
         if http is not None:
             r = await http.get(URL)
@@ -35,15 +40,29 @@ async def look(sessionmaker: async_sessionmaker[AsyncSession], store: SettingsSt
             async with httpx.AsyncClient(timeout=15) as client:
                 r = await client.get(URL)
         r.raise_for_status()
-    except httpx.HTTPError:
-        return "GitHub did not answer, trying again tomorrow"
+    except httpx.HTTPError as e:
+        raise CannotLook("GitHub did not answer") from e
     m = _VERSION.search(r.text)
     if not m:
-        return "The version on GitHub could not be read"
-    found = m.group(1)
+        raise CannotLook("The version on GitHub could not be read")
+    return m.group(1)
+
+
+async def look(sessionmaker: async_sessionmaker[AsyncSession], store: SettingsStore, http: httpx.AsyncClient | None = None) -> str:
+    """The daily look; a problem is not worth more than a line in Tasks."""
+    try:
+        found = await check(sessionmaker, store, http)
+        return f"Version {found} is out" if found else "You have the newest version"
+    except CannotLook as e:
+        return f"{e}, trying again tomorrow"
+
+
+async def check(sessionmaker: async_sessionmaker[AsyncSession], store: SettingsStore, http: httpx.AsyncClient | None = None) -> str | None:
+    """The newer version, or None when this is the newest. Remembers it, and notes it in the log once."""
+    found = await newest(http)
     if not newer(found):
-        return "You have the newest version"
+        return None
     if found != store["latest_version"]:
         await store.update({"latest_version": found})
         await Journal(sessionmaker).note(f"TransArr {found} is out", "Press Pull and redeploy in Portainer, or run docker compose pull and docker compose up -d.", "tasks")
-    return f"Version {found} is out"
+    return found

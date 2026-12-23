@@ -70,20 +70,28 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
 }
 
 export function System() {
-  const { data: status } = useApi<Status>("/status");
+  const { data: status, reload } = useApi<Status>("/status");
+  const { busy, run } = useAction();
+  const [looked, setLooked] = useState<{ update: string | null } | null>(null);
   if (!status) return <Loading />;
+  const update = looked ? looked.update : status.update;
+  const look = () => run("look", async () => { setLooked(null); setLooked(await api.post<{ update: string | null }>("/updates/check")); window.dispatchEvent(new Event("transarr:settings")); /* the note in the side menu */ await reload(); });
   const rows: [boolean, string][] = [
     [status.media_dir_exists, status.media_dir_exists ? `Media folder ${status.media_dir}` : `The media folder ${status.media_dir} can't be found. Check the volume in Docker.`],
     [status.ffprobe, status.ffprobe ? "Subtitles inside video files can be read" : "ffprobe is missing, so subtitles inside video files can't be read"],
   ];
   return (
     <Card title={`TransArr ${status.version}`} help={HELP.about} action={<div className="flex gap-2"><LinkButton href="/tasks">Tasks</LinkButton><LinkButton href="/log">Log</LinkButton></div>}>
-      {status.update && (
+      {update && (
         <div className="rounded-ctl bg-info-bg p-[18px]">
-          <strong className="text-lg font-semibold">Version {status.update} is out</strong>
+          <strong className="text-lg font-semibold">Version {update} is out</strong>
           <p className="mt-1 text-info">In Portainer, open the stack, press Pull and redeploy and switch on Re-pull image. With Docker Compose, run docker compose pull and docker compose up -d. Your settings and history stay.</p>
         </div>
       )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button icon="refresh" busy={busy === "look"} onClick={look}>Check for updates</Button>
+        <span role="status" className="flex items-center gap-1.5 text-ok">{looked && !looked.update && <><Icon name="check" size={18} />You have the newest version</>}</span>
+      </div>
       <ul className="grid gap-3">
         {rows.map(([ok, text]) => <li key={text} className="flex items-center gap-2.5"><Icon name={ok ? "check" : "warn"} size={18} className={`shrink-0 ${ok ? "text-ok" : "text-bad"}`} /><span className="min-w-0 wrap-anywhere">{text}</span></li>)}
       </ul>

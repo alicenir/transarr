@@ -100,7 +100,7 @@ function ServiceDialog({ service, providers, onClose, onSaved }: { service: Serv
             {(id) => <input id={id} className="field" spellCheck={false} value={f.model} onChange={set("model")} />}
           </Labeled>
         )}
-        <Labeled label="Name in TransArr">{(id) => <input id={id} className="field" value={f.name} onChange={set("name")} />}</Labeled>
+        <Labeled label="Name in TransAI">{(id) => <input id={id} className="field" value={f.name} onChange={set("name")} />}</Labeled>
         <details>
           <summary className="inline-flex min-h-11 items-center text-mute hover:text-text">Limits and cost</summary>
           <div className="mt-2 grid gap-4 sm:grid-cols-2">
@@ -158,7 +158,7 @@ export function Services({ onChange }: { onChange?: (n: number) => void }) {
     <>
       {!list.length ? (
         <Empty title="Add a service to start translating" action={<Button variant="primary" icon="plus" onClick={() => setEdit("new")}>Add a service</Button>}>
-          Use an API key from a provider such as Anthropic, OpenAI or Google, or point TransArr at your own Ollama server.
+          Use an API key from a provider such as Anthropic, OpenAI or Google, or point TransAI at your own Ollama server.
         </Empty>
       ) : (
         <>

@@ -250,7 +250,7 @@ export function ReviewPage({ id }: { id: number }) {
       {req.status === "failed" && <FailActions req={req} onDone={reload} main />}
       {foreign && (
         <div role="alert" className="card flex flex-wrap items-center gap-4 bg-warn-bg!">
-          <p className="min-w-0 flex-1 basis-72">The subtitle file next to the video was changed by something else, so TransArr left it alone. Your edits are kept here.</p>
+          <p className="min-w-0 flex-1 basis-72">The subtitle file next to the video was changed by something else, so TransAI left it alone. Your edits are kept here.</p>
           <Button busy={busy === "save"} onClick={() => run("save", async () => { await api.post(`/requests/${id}/save`); setForeign(false); toast("Saved"); })}>Replace that file</Button>
         </div>
       )}

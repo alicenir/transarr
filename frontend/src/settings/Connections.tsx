@@ -97,7 +97,7 @@ export function PathMappingCard() {
   const fresh = found?.proposals.filter((p) => !p.identity && !data?.some((m) => m.remote_prefix === p.remote_prefix && m.local_prefix === p.local_prefix)) ?? [];
   const same = found?.proposals.filter((p) => p.identity) ?? [];
   return (
-    <Card title="Path mapping" help={HELP.mapping} sub="Radarr and Sonarr may see your files under a different folder than TransArr does. Detect compares real files on both sides."
+    <Card title="Path mapping" help={HELP.mapping} sub="Radarr and Sonarr may see your files under a different folder than TransAI does. Detect compares real files on both sides."
       action={<Button busy={busy === "detect"} onClick={detect}>Detect automatically</Button>}>
       {found && (
         <div role="status" className="grid gap-3 rounded-ctl bg-s2 p-4">
@@ -135,7 +135,7 @@ export function PathMappingCard() {
           void run("add", async () => { await add(draft); setDraft({ remote_prefix: "", local_prefix: "" }); await reload(); });
         }}>
           <Labeled label="Folder in Radarr or Sonarr">{(id) => <input id={id} className="field" placeholder="/data/movies" value={draft.remote_prefix} onChange={(e) => setDraft({ ...draft, remote_prefix: e.target.value })} />}</Labeled>
-          <Labeled label="Same folder in TransArr">{(id) => <input id={id} className="field" placeholder="/media/movies" value={draft.local_prefix} onChange={(e) => setDraft({ ...draft, local_prefix: e.target.value })} />}</Labeled>
+          <Labeled label="Same folder in TransAI">{(id) => <input id={id} className="field" placeholder="/media/movies" value={draft.local_prefix} onChange={(e) => setDraft({ ...draft, local_prefix: e.target.value })} />}</Labeled>
           <Button type="submit" busy={busy === "add"} disabled={!draft.remote_prefix.trim() || !draft.local_prefix.trim()}>Add mapping</Button>
         </form>
       </details>

@@ -8,9 +8,9 @@ const MARKS = /[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g;
 const SKY = "linear-gradient(#1b2550, #5a3154 70%, #171125)";
 const RESULT: Record<Seen, string> = {
   perfect: "Perfect. This player reads the marks properly, so it gets the strongest ones.",
-  jumped: "The mark jumped to the wrong side. This player ignores direction, so TransArr will place the punctuation for it.",
-  boxes: "This player shows the marks as boxes, so TransArr will write files without them.",
-  boxes_jumped: "Boxes, and the mark jumped. TransArr will write files without marks and place the punctuation itself.",
+  jumped: "The mark jumped to the wrong side. This player ignores direction, so TransAI will place the punctuation for it.",
+  boxes: "This player shows the marks as boxes, so TransAI will write files without them.",
+  boxes_jumped: "Boxes, and the mark jumped. TransAI will write files without marks and place the punctuation itself.",
 };
 const SHORT: Record<Seen, string> = { perfect: "Reads right", jumped: "Ignores direction", boxes: "Shows boxes", boxes_jumped: "Boxes, ignores direction" };
 const MODE: Record<RtlMode, string> = { strong: "the strongest direction marks", standard: "standard direction marks", plain: "no direction marks", flipped: "no marks, with the punctuation placed by hand" };
@@ -69,7 +69,7 @@ export function ScreensPage() {
   const clip = data.clip;
   return (
     <>
-      <PageHead title={`${rtlName} that reads right on your screens`} sub="Players handle right-to-left text differently. Test each one once and TransArr writes files that suit them all." />
+      <PageHead title={`${rtlName} that reads right on your screens`} sub="Players handle right-to-left text differently. Test each one once and TransAI writes files that suit them all." />
       <section className="card">
         <h2>Play the test clip. What do you see?</h2>
         {clip.ready
@@ -105,7 +105,7 @@ export function ScreensPage() {
           <h2 className="mb-4">The same lines on a player that ignores direction</h2>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px]">
-              <thead><tr className="text-lg"><th scope="col" className="w-[22%] px-3 pb-3 text-left font-medium">Tricky line</th><th scope="col" className="w-[39%] px-3 pb-3 font-medium">Ordinary subtitle file</th><th scope="col" className="w-[39%] px-3 pb-3 font-medium">With TransArr</th></tr></thead>
+              <thead><tr className="text-lg"><th scope="col" className="w-[22%] px-3 pb-3 text-left font-medium">Tricky line</th><th scope="col" className="w-[39%] px-3 pb-3 font-medium">Ordinary subtitle file</th><th scope="col" className="w-[39%] px-3 pb-3 font-medium">With TransAI</th></tr></thead>
               <tbody>
                 {data.tricky.map((t) => (
                   <tr key={t.name} className="border-t border-line">

@@ -57,7 +57,7 @@ function LibraryCard({ kind, task, total, step, schedule, held, onSchedule, onDo
           <strong className="text-lg font-semibold">{plural(held.length, "title")} vanished at once</strong>
           <p className="mt-1 text-[#ecd9bd]">Nothing was removed here, in case your NAS or {app} was offline. {held.slice(0, 4).join(", ")}{held.length > 4 && ` and ${held.length - 4} more`}.</p>
           <Button className="mt-3" busy={busy === "held"} onClick={async () => {
-            if (await ask({ title: `Remove ${plural(held.length, "title")} from TransArr?`, body: `Do this only if you really deleted them from ${app}. No files are deleted by this.`, confirm: "Yes, I deleted them", danger: true }))
+            if (await ask({ title: `Remove ${plural(held.length, "title")} from TransAI?`, body: `Do this only if you really deleted them from ${app}. No files are deleted by this.`, confirm: "Yes, I deleted them", danger: true }))
               await run("held", async () => { toast((await api.post<{ message: string }>("/library/confirm-removed", { kind })).message); await onDone(); });
           }}>I deleted them</Button>
         </div>
@@ -99,7 +99,7 @@ function Leftovers({ items, onDone }: { items: Leftover[]; onDone: () => Promise
       </ul>
       {!asking ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3.5">
-          <span className="flex-1 basis-72 text-mute">Only {name} files that TransArr made are deleted. Videos and your other subtitles stay.</span>
+          <span className="flex-1 basis-72 text-mute">Only {name} files that TransAI made are deleted. Videos and your other subtitles stay.</span>
           <Button variant="accent" disabled={!files} onClick={() => setAsking(true)}>{files ? `Delete ${things}` : "Choose something first"}</Button>
         </div>
       ) : (
@@ -156,8 +156,8 @@ export function TasksPage() {
         <section className="card">
           <h2 className="mb-3.5">When a title is deleted</h2>
           <Choices label="When a title is deleted" value={settings.leftovers_mode} onChange={(leftovers_mode) => void save({ leftovers_mode })} options={[
-            { value: "ask", title: "Ask me about leftover files", text: `The title leaves TransArr. Its ${name} files wait here for your OK.` },
-            { value: "delete", title: `Delete its ${name} files too`, text: "TransArr removes the files it made, without asking." },
+            { value: "ask", title: "Ask me about leftover files", text: `The title leaves TransAI. Its ${name} files wait here for your OK.` },
+            { value: "delete", title: `Delete its ${name} files too`, text: "TransAI removes the files it made, without asking." },
           ]} />
           <p className="mt-4 text-mute">If your NAS is offline, or a lot of titles vanish at once, cleanup stops and asks you first.</p>
         </section>

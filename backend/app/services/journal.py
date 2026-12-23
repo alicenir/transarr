@@ -145,7 +145,7 @@ def request_problem(title: str, request_id: int, error: BaseException, lines_don
     if isinstance(error, OSError) and error.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
         if lines_done:
             detail += f"\nAll {lines_done:,} lines are translated and waiting to be saved."
-        return Problem(f"{title} was not saved", "TransArr can read this folder but not write to it. Allow writing, then try again.",
+        return Problem(f"{title} was not saved", "TransAI can read this folder but not write to it. Allow writing, then try again.",
                        "retry", ref, detail, key)
     if isinstance(error, OSError) and error.errno == errno.ENOSPC:
         return Problem(f"{title} was not saved", "The disk is full. Make some room, then try again.", "retry", ref, detail, key)

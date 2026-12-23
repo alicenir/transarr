@@ -56,7 +56,7 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
           </div>
         )}
       </Card>
-      <Card title="API key" help={HELP.api_key} sub="For other apps that talk to TransArr. Send it as the X-Api-Key header.">
+      <Card title="API key" help={HELP.api_key} sub="For other apps that talk to TransAI. Send it as the X-Api-Key header.">
         {key ? <CopyRow label="API key" value={key} /> : <div><Button busy={busy === "show"} onClick={() => run("show", async () => setKey((await api.get<{ api_key: string }>("/settings/api-key")).api_key))}>Show key</Button></div>}
         <div>
           <Button variant="ghost" busy={busy === "new"} onClick={async () => {
@@ -81,7 +81,7 @@ export function System() {
     [status.ffprobe, status.ffprobe ? "Subtitles inside video files can be read" : "ffprobe is missing, so subtitles inside video files can't be read"],
   ];
   return (
-    <Card title={`TransArr ${status.version}`} help={HELP.about} action={<div className="flex gap-2"><LinkButton href="/tasks">Tasks</LinkButton><LinkButton href="/log">Log</LinkButton></div>}>
+    <Card title={`TransAI ${status.version}`} help={HELP.about} action={<div className="flex gap-2"><LinkButton href="/tasks">Tasks</LinkButton><LinkButton href="/log">Log</LinkButton></div>}>
       {update && (
         <div className="rounded-ctl bg-info-bg p-[18px]">
           <strong className="text-lg font-semibold">Version {update} is out</strong>
@@ -112,12 +112,12 @@ export function Backups() {
   const file = useRef<HTMLInputElement>(null);
   const restarted = (r: RestoreResult) => {
     const keys = r.keys_ok ? "" : " Its keys came from another install, so type them again under AI services and Connections.";
-    toast(r.restarting ? `Restoring. TransArr restarts in a moment.${keys}` : `Ready to restore. Restart TransArr to finish.${keys}`, { tone: r.keys_ok ? undefined : "bad" });
+    toast(r.restarting ? `Restoring. TransAI restarts in a moment.${keys}` : `Ready to restore. Restart TransAI to finish.${keys}`, { tone: r.keys_ok ? undefined : "bad" });
     if (r.restarting) window.setTimeout(() => window.location.reload(), 8000);
   };
   const confirm = (what: string) => ask({
     title: `Restore ${what}?`,
-    body: "Everything TransArr knows is replaced with the backup: settings, services, history and names. What you have now is kept as a backup first, and subtitle files are not touched.",
+    body: "Everything TransAI knows is replaced with the backup: settings, services, history and names. What you have now is kept as a backup first, and subtitle files are not touched.",
     confirm: "Restore", danger: true,
   });
   const restore = async (b: BackupInfo) => {
@@ -157,7 +157,7 @@ export function Backups() {
           ))}
         </ul>
       )}
-      {data && !data.can_restart && <p className="text-sm text-mute">After a restore, restart TransArr to finish.</p>}
+      {data && !data.can_restart && <p className="text-sm text-mute">After a restore, restart TransAI to finish.</p>}
     </Card>
   );
 }

@@ -323,7 +323,7 @@ def write_ass(cues: Iterable[OutCue], target_lang: str, source: pysubs2.SSAFile 
         style.encoding = charset
     if languages.is_rtl(target_lang) and (source is None or source.format not in ("ass", "ssa")):
         default.alignment = pysubs2.Alignment.BOTTOM_CENTER
-    subs.info["Title"] = subs.info.get("Title", f"TransArr {languages.name(target_lang)}")
+    subs.info["Title"] = subs.info.get("Title", f"TransAI {languages.name(target_lang)}")
     for c in cues:
         style = c.style if c.style in subs.styles else "Default"
         subs.events.append(

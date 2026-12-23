@@ -26,7 +26,8 @@ from .rtl_formatter import OutCue, mark_line, smart_wrap, write_srt
 log = logging.getLogger(__name__)
 
 RESULTS = ("perfect", "jumped", "boxes", "boxes_jumped")
-CLIP_NAME = "TransArr Hebrew test"
+CLIP_NAME = "TransAI Hebrew test"
+OLD_CLIP_NAME = "TransArr Hebrew test"  # before 3.5.0
 CLIP_LINE = "הרכבת ל-New York יוצאת ב-7:45!"
 CLIP_SECONDS = 60
 LAYOUT_LINE = "תגידי לאבא שאנחנו בדרך, ושלא יחתום על כלום עד שנגיע לשם מחר"
@@ -86,7 +87,7 @@ async def clip_folder(session: AsyncSession) -> Path:
 
 
 def clip_files(folder: Path) -> tuple[Path, Path]:
-    return folder / f"{CLIP_NAME}.mp4", folder / f"{CLIP_NAME}.he.srt"
+    return folder / f"{folder.name}.mp4", folder / f"{folder.name}.he.srt"
 
 
 async def make_video(out: Path) -> None:
@@ -116,11 +117,18 @@ async def create_clip(folder: Path) -> None:
         folder.mkdir(exist_ok=True)
         shutil.copyfile(cached, video)
         sub.write_bytes(clip_subtitle().encode("utf-8"))
+        _remove(folder.with_name(OLD_CLIP_NAME))
 
     await asyncio.to_thread(put)
 
 
 def remove_clip(folder: Path) -> None:
+    """The clip, also one made under the app's old name."""
+    for d in (folder, folder.with_name(OLD_CLIP_NAME)):
+        _remove(d)
+
+
+def _remove(folder: Path) -> None:
     """Only our two files; the folder goes when nothing else is in it."""
     for f in clip_files(folder):
         f.unlink(missing_ok=True)

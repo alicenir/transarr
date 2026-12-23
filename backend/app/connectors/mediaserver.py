@@ -37,7 +37,7 @@ def _under(path: str, root: str) -> bool:
 def folders_to_scan(libraries: list[Library], kind: str, seen_as: list[str], tail: str) -> list[tuple[Library, str]]:
     """Where the media server keeps this title's folder.
 
-    `seen_as` is the folder as TransArr and as Radarr/Sonarr see it; one of them is often what the
+    `seen_as` is the folder as TransAI and as Radarr/Sonarr see it; one of them is often what the
     media server sees too. Otherwise the server stores it under its own folder for the library, so
     the title's folder (`tail`: "Movie (2020)", or "Show/Season 01") is tried under each of those.
     """

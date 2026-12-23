@@ -1,6 +1,6 @@
 """The monthly budget: what this month has cost, a warning before it runs out, and a stop when it has.
 
-Off by default. With "automatic" only translations TransArr starts on its own (scheduled runs and webhooks)
+Off by default. With "automatic" only translations TransAI starts on its own (scheduled runs and webhooks)
 wait for the next month; with "everything" the queue is paused too, and resumed on the first of the month.
 """
 from __future__ import annotations

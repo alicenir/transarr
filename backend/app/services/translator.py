@@ -1354,7 +1354,7 @@ class Translator:
         await self.journal.resolve(f"request:{req.id}", "services")
         if not written:
             await self.journal.note(f"{req.title}: kept the subtitle that was already there",
-                                    "It appeared while TransArr was translating.", "translate")
+                                    "It appeared while TransAI was translating.", "translate")
             return
         cost = f", ${req.cost_usd:.2f}" if req.cost_usd else ""
         check = f", {to_check} to check" if to_check else ""
@@ -1470,7 +1470,7 @@ class Translator:
     ) -> bool:
         """Write one SubRip file again with today's direction marks, nothing translated. False = it was right already.
 
-        Someone else's file stays someone else's: it is not added to the files TransArr wrote. ``move`` also corrects
+        Someone else's file stays someone else's: it is not added to the files TransAI wrote. ``move`` also corrects
         its timing (sync.py). The file as it was is kept, to put back.
         """
         async with self.sessionmaker() as session:

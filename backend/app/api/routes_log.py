@@ -47,7 +47,7 @@ async def resolve(entry_id: int, session: AsyncSession = Depends(get_db)):
 async def export(session: AsyncSession = Depends(get_db)):
     """Everything useful for a bug report. Keys and passwords are already taken out when entries are stored."""
     rows = (await session.execute(select(LogEntry).order_by(LogEntry.time.desc(), LogEntry.id.desc()).limit(300))).scalars()
-    out = [f"TransArr {__version__}, {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC", ""]
+    out = [f"TransAI {__version__}, {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC", ""]
     for e in rows:
         mark = "FAILED " if e.failure and not e.resolved else "solved " if e.failure else ""
         out.append(f"{e.time:%Y-%m-%d %H:%M} {mark}{e.title}" + (f" | {e.hint}" if e.hint else ""))

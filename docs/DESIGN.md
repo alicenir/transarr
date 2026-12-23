@@ -1,11 +1,11 @@
-# TransArr design (v3)
+# TransAI design (v3)
 
 Why the app works the way it does. For what it does, see the [README](../README.md); for commands and
 the file layout, see [CLAUDE.md](../CLAUDE.md).
 
 ## The idea
 
-Your library is the app. Radarr and Sonarr say what you own, TransArr shows which titles lack a
+Your library is the app. Radarr and Sonarr say what you own, TransAI shows which titles lack a
 subtitle in your language, and AI services translate them. Any target language works. Hebrew is the
 default, and it drives the two hardest problems: who is speaking to whom, and text that runs right to
 left.
@@ -45,7 +45,7 @@ marks as boxes. No single file suits every player, so there are four ways to wri
 | flipped | show boxes or ignore everything | no marks, punctuation placed by hand |
 
 The Hebrew page has a one-minute test clip. You say which of four pictures matches your screen, per
-player, and TransArr picks the mode that suits all of them, or says plainly when none does. 41 tricky
+player, and TransAI picks the mode that suits all of them, or says plainly when none does. 41 tricky
 lines (numbers, prices, English names, brackets, two speakers) are part of the test suite.
 
 ## Quality
@@ -88,7 +88,7 @@ the whole video, minutes on a NAS, so it is only done when there is no file.
 - Telegram (your own bot) and Discord (a channel webhook). The token and the webhook are secrets like
   the other keys. Find my chat reads the bot's recent messages, so nobody looks up a chat number.
 - A finished title brings its poster, the numbers that matter, one sample line with its original, and
-  a button back to its check page. The button needs TransArr's address as the phone sees it.
+  a button back to its check page. The button needs TransAI's address as the phone sees it.
 - Inside a bulk translation only the summary goes out, so 40 episodes aren't 40 messages.
 - Failures come from the log, so each problem is sent once while it stays open.
 - Sending never holds up translating. A channel that refuses is reported in the log, never to itself.
@@ -106,10 +106,10 @@ the whole video, minutes on a NAS, so it is only done when there is no file.
 
 ## Deleted movies and shows
 
-- A title that disappears from Radarr or Sonarr leaves TransArr on the next sync.
+- A title that disappears from Radarr or Sonarr leaves TransAI on the next sync.
 - If many titles vanish at once, the sync holds them and asks: that is usually an offline NAS or a
   reinstalled Radarr, not a big cleanup.
-- TransArr remembers each file it wrote with a fingerprint. Only those files, unchanged, inside the
+- TransAI remembers each file it wrote with a fingerprint. Only those files, unchanged, inside the
   library folders, and without their video, are ever offered for deletion.
 
 ## The log
@@ -131,7 +131,7 @@ Keys and passwords are removed before anything is written.
 
 - After a subtitle is written, Plex or Jellyfin (Emby too) is asked to look at that one folder again, so
   the subtitle shows up without waiting for the next library scan.
-- Each sees the files under its own folders. The folder is used as TransArr or Radarr/Sonarr see it when
+- Each sees the files under its own folders. The folder is used as TransAI or Radarr/Sonarr see it when
   that is inside one of the server's libraries; otherwise the title's own folder ("Movie (2020)",
   "Show/Season 01") is tried under each movie or TV library. No path mapping to set up.
 - A server that doesn't answer never holds up anything; it is noted in the server log.
@@ -148,7 +148,7 @@ Keys and passwords are removed before anything is written.
 
 The Stats page answers two questions: how much of the library has a subtitle in your language now, and
 what translating took over a period (7, 30 or 90 days, a year, all time). Coverage splits each title into
-written by TransArr, downloaded, still needed and nothing to translate from. Finished translations are
+written by TransAI, downloaded, still needed and nothing to translate from. Finished translations are
 cleared after `history_days`, so daily totals (`StatDaily`) and a tally per day, model and how it was
 started (`StatTally`) are kept for good; the tally is filled once from the history that exists when it
 first appears. The chart is drawn in plain SVG with the accent and an aqua stepped for black that were

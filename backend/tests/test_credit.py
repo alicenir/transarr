@@ -1,4 +1,4 @@
-"""The "Translated by TransArr" line at the start of a subtitle."""
+"""The "Translated by TransAI" line at the start of a subtitle."""
 from sqlalchemy import select
 
 from app.models import TranslationRequest
@@ -17,9 +17,9 @@ def test_model_names_read_like_names():
 
 
 def test_text_is_in_the_subtitles_language():
-    assert credit_text("he", "claude-haiku-5-5") == "תורגם על ידי TransArr\nבאמצעות Claude Haiku 5.5"
-    assert credit_text("pt-BR", "grok-4.7") == "Traduzido por TransArr\ncom Grok 4.7"
-    assert credit_text("ja", None) == "Translated by TransArr"
+    assert credit_text("he", "claude-haiku-5-5") == "תורגם על ידי TransAI\nבאמצעות Claude Haiku 5.5"
+    assert credit_text("pt-BR", "grok-4.7") == "Traduzido por TransAI\ncom Grok 4.7"
+    assert credit_text("ja", None) == "Translated by TransAI"
 
 
 def test_the_credit_never_covers_a_line():
@@ -41,11 +41,11 @@ async def test_only_added_when_turned_on(services, world, client, sessionmaker_)
     done = await services.translator.run(rid)
     out = video.with_name("Alpha.he.srt")
     before = out.read_text(encoding="utf-8")
-    assert "TransArr" not in before
+    assert "TransAI" not in before
     assert (await client.patch("/api/settings", json={"add_credit": True})).status_code == 200
     assert await services.translator.rewrite_all() == (1, 0)
     after = out.read_text(encoding="utf-8")
-    assert after.count("TransArr") == 1 and after.count("-->") == before.count("-->") + 1
+    assert after.count("TransAI") == 1 and after.count("-->") == before.count("-->") + 1
     starts = [b.split("\n")[1].split(" --> ")[0] for b in after.strip().split("\n\n")]
     assert starts == sorted(starts)
     assert (await client.get(f"/api/requests/{done.id}")).json()["total_lines"] == done.total_lines  # not a line to check

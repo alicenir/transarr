@@ -187,7 +187,7 @@ async def check_for_update(services: Services = Depends(get_services)):
     try:
         return {"version": __version__, "update": await updates.check(services.sessionmaker, services.store, services.http)}
     except updates.CannotLook as e:
-        raise HTTPException(502, f"{e}. Check that TransArr can reach the internet, then try again.") from e
+        raise HTTPException(502, f"{e}. Check that TransAI can reach the internet, then try again.") from e
 
 
 # ============================================================================ live updates

@@ -31,7 +31,7 @@ async def radarr_hook(request: Request, services: Services = Depends(get_service
     data = await _json(request)
     event = data.get("eventType", "")
     if event == "Test":
-        return {"ok": True, "message": "TransArr received the test"}
+        return {"ok": True, "message": "TransAI received the test"}
     if event not in HANDLED:
         return {"ok": True, "ignored": event}
     radarr_id = (data.get("movie") or {}).get("id")
@@ -54,7 +54,7 @@ async def sonarr_hook(request: Request, services: Services = Depends(get_service
     data = await _json(request)
     event = data.get("eventType", "")
     if event == "Test":
-        return {"ok": True, "message": "TransArr received the test"}
+        return {"ok": True, "message": "TransAI received the test"}
     if event not in HANDLED:
         return {"ok": True, "ignored": event}
     series_id = (data.get("series") or {}).get("id")

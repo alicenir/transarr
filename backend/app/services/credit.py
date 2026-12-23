@@ -1,4 +1,4 @@
-"""The optional "Translated by TransArr with ..." line at the start of a subtitle. Pure, no I/O."""
+"""The optional "Translated by TransAI with ..." line at the start of a subtitle. Pure, no I/O."""
 from __future__ import annotations
 
 import re
@@ -7,16 +7,16 @@ from .. import languages
 
 # {} is the model's name; without a known model only the first line is used
 TEXTS = {
-    "he": ("תורגם על ידי TransArr", "באמצעות {}"),
-    "ar": ("ترجمة TransArr", "باستخدام {}"),
-    "ru": ("Перевод: TransArr", "Модель: {}"),
-    "fr": ("Traduit par TransArr", "avec {}"),
-    "es": ("Traducido por TransArr", "con {}"),
-    "pt": ("Traduzido por TransArr", "com {}"),
-    "it": ("Tradotto da TransArr", "con {}"),
-    "de": ("Übersetzt von TransArr", "mit {}"),
+    "he": ("תורגם על ידי TransAI", "באמצעות {}"),
+    "ar": ("ترجمة TransAI", "باستخدام {}"),
+    "ru": ("Перевод: TransAI", "Модель: {}"),
+    "fr": ("Traduit par TransAI", "avec {}"),
+    "es": ("Traducido por TransAI", "con {}"),
+    "pt": ("Traduzido por TransAI", "com {}"),
+    "it": ("Tradotto da TransAI", "con {}"),
+    "de": ("Übersetzt von TransAI", "mit {}"),
 }
-ENGLISH = ("Translated by TransArr", "with {}")
+ENGLISH = ("Translated by TransAI", "with {}")
 SHORTEST, LONGEST, APART = 2500, 5000, 200  # ms on screen, and between this and a spoken line
 _NAMES = {"gpt": "GPT", "glm": "GLM", "deepseek": "DeepSeek", "ai": "AI"}
 

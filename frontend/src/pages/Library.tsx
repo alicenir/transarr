@@ -157,7 +157,7 @@ export function LibraryPage() {
           ? <Empty title="This takes a few minutes the first time" action={<Loading />}>{running.length ? `${count(running.reduce((a, [d]) => a + d, 0))} of ${count(running.reduce((a, [, t]) => a + t, 0))} titles checked for subtitles. Posters show up here as soon as it's done.` : "Titles come from Radarr and Sonarr. Posters show up here as soon as they are read."}</Empty>
           : data.connected
             ? <Empty title="No titles yet" action={<Button variant="primary" busy={busy === "sync"} onClick={doSync}>Sync now</Button>}>Radarr and Sonarr are connected. Sync to read your movies and shows from them.</Empty>
-            : <Empty title="Connect Radarr or Sonarr" action={<LinkButton href="/settings/connections" variant="primary">Connect your library</LinkButton>}>TransArr reads your movies and shows from them, and saves new subtitles next to your videos.</Empty>}
+            : <Empty title="Connect Radarr or Sonarr" action={<LinkButton href="/settings/connections" variant="primary">Connect your library</LinkButton>}>TransAI reads your movies and shows from them, and saves new subtitles next to your videos.</Empty>}
       </>
     );
   }

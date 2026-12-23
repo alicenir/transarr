@@ -1,4 +1,4 @@
-"""The subtitles TransArr wrote itself, and what to do with them when their movie or episode is deleted.
+"""The subtitles TransAI wrote itself, and what to do with them when their movie or episode is deleted.
 
 Every file we write is remembered with a fingerprint of its content. A file is only ever deleted when it
 is in this list, still has the content we gave it, its movie or episode has left the library, and no video is left beside it.

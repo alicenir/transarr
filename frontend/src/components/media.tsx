@@ -113,11 +113,11 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
   const theirs = there.length > 0 && !there.some((s) => s.created_by_us);
   const canFix = item.subtitles.some((s) => s.kind === "sidecar" && s.rtl && s.path.toLowerCase().endsWith(".srt"));
   const submit = async () => {
-    if (exists && !(await ask({ title: `Replace the ${name(target)} subtitle?`, body: `${theirs ? `The ${name(target)} file of ${title} was not made by TransArr. ` : ""}Every line is translated again and paid for again. ${price && `${price} `}A ${name(target)} file with the same name is replaced.${undo}`, confirm: "Translate and replace", danger: true }))) return;
+    if (exists && !(await ask({ title: `Replace the ${name(target)} subtitle?`, body: `${theirs ? `The ${name(target)} file of ${title} was not made by TransAI. ` : ""}Every line is translated again and paid for again. ${price && `${price} `}A ${name(target)} file with the same name is replaced.${undo}`, confirm: "Translate and replace", danger: true }))) return;
     if (await go(kind, item.id, title, { target_lang: target, source_path: path, sdh_mode: sdh || null, overwrite: exists, fresh: exists && !theirs, ...(picked && model && { service_id: model.service_id, model: model.model }) })) onClose();
   };
   const remove = async (s: Sub) => {
-    if (!(await ask({ title: `Delete the ${name(target)} subtitle?`, body: `This deletes ${fileName(s.path)} from your library folder. The video and the other subtitles stay. Bazarr or automatic translation may add a new one later.${undo || (s.created_by_us ? "" : " TransArr did not make this file, so it can't bring it back.")}`, confirm: "Delete", danger: true }))) return;
+    if (!(await ask({ title: `Delete the ${name(target)} subtitle?`, body: `This deletes ${fileName(s.path)} from your library folder. The video and the other subtitles stay. Bazarr or automatic translation may add a new one later.${undo || (s.created_by_us ? "" : " TransAI did not make this file, so it can't bring it back.")}`, confirm: "Delete", danger: true }))) return;
     await run(s.path, async () => { const r = await api.post<{ kept_id: number | null }>(`/${kind}/${item.id}/delete-subtitle`, { path: s.path }); toast(`Deleted the ${name(target)} subtitle of ${title}`, r.kept_id ? { act: () => putBack(r.kept_id!, title), actLabel: "Put it back" } : {}); onClose(); });
   };
   const fix = () => run("fix", async () => {
@@ -134,7 +134,7 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
         {there.length > 0 && <section className="grid gap-4 rounded-ctl bg-s2 p-4">
           {there.map((s) => (
             <div key={s.path} className="flex flex-wrap items-center gap-3">
-              <div className="min-w-0 flex-1 basis-60"><h3 className="font-semibold">The {name(target)} file now</h3><p className="mt-1 text-sm wrap-anywhere text-soft">{fileName(s.path)}. {s.created_by_us ? "Made by TransArr." : "Not made by TransArr."}</p></div>
+              <div className="min-w-0 flex-1 basis-60"><h3 className="font-semibold">The {name(target)} file now</h3><p className="mt-1 text-sm wrap-anywhere text-soft">{fileName(s.path)}. {s.created_by_us ? "Made by TransAI." : "Not made by TransAI."}</p></div>
               <Button className="bg-s3! text-bad!" busy={fixing === s.path} onClick={() => remove(s)}>Delete</Button>
             </div>
           ))}

@@ -92,11 +92,11 @@ async def test_restore_is_staged_then_swapped_in_at_start(services, client, here
 
 async def test_upload_checks_the_file(services, client, here):
     bad = await client.post("/api/backups/upload", content=b"not a database at all, just some text" * 10)
-    assert bad.status_code == 400 and "TransArr backup" in bad.json()["detail"]
+    assert bad.status_code == 400 and "TransAI backup" in bad.json()["detail"]
     other = here.config_dir / "other.db"
     _sql(other, "CREATE TABLE notes (x)")
     resp = await client.post("/api/backups/upload", content=other.read_bytes())
-    assert resp.status_code == 400 and "not one from TransArr" in resp.json()["detail"]
+    assert resp.status_code == 400 and "not one from TransAI" in resp.json()["detail"]
     assert not (here.config_dir / backup.STAGED).exists()
 
     info = await backup.make(get_engine(), here, "manual")

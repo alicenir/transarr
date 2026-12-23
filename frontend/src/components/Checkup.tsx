@@ -16,7 +16,7 @@ export function CheckupCard({ language, undo }: { language: string; undo: boolea
   if (!data.files.length) return (
     <section className="card">
       <h2>{data.checked ? `Your ${language} files look right` : `Your ${language} files haven't been checked yet`}</h2>
-      <p className="mt-1.5 text-mute">{data.checked ? `${plural(data.checked, "file")} checked for ${data.timing ? "direction and timing" : "text direction"}.` : "Every night TransArr looks for files that would show up wrong on screen. Press Run now below to start."}{data.waiting > 0 && ` ${count(data.waiting)} still to compare with the sound, some every night.`}</p>
+      <p className="mt-1.5 text-mute">{data.checked ? `${plural(data.checked, "file")} checked for ${data.timing ? "direction and timing" : "text direction"}.` : "Every night TransAI looks for files that would show up wrong on screen. Press Run now below to start."}{data.waiting > 0 && ` ${count(data.waiting)} still to compare with the sound, some every night.`}</p>
     </section>
   );
   const can = data.files.filter((f) => f.fixable);

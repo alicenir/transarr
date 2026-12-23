@@ -1,4 +1,4 @@
-"""Is there a newer TransArr? Reads one public file on GitHub once a day and sends nothing about this install."""
+"""Is there a newer TransAI? Reads one public file on GitHub once a day and sends nothing about this install."""
 from __future__ import annotations
 
 import re
@@ -64,5 +64,5 @@ async def check(sessionmaker: async_sessionmaker[AsyncSession], store: SettingsS
         return None
     if found != store["latest_version"]:
         await store.update({"latest_version": found})
-        await Journal(sessionmaker).note(f"TransArr {found} is out", "Press Pull and redeploy in Portainer, or run docker compose pull and docker compose up -d.", "tasks")
+        await Journal(sessionmaker).note(f"TransAI {found} is out", "Press Pull and redeploy in Portainer, or run docker compose pull and docker compose up -d.", "tasks")
     return found

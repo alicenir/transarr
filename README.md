@@ -1,10 +1,12 @@
-# TransArr
+# TransAI
+
+<img src="docs/logo.jpg" alt="TransAI, AI-powered media translation" width="320">
 
 Self-hosted subtitle translation for your Radarr and Sonarr library. It shows which movies and
 episodes lack a subtitle in your language and translates them with the AI service you choose.
 Any target language works. Hebrew and other right-to-left languages get special care.
 
-![Version 3](https://img.shields.io/badge/version-3.4.1-8ab4ff)
+![Version 3](https://img.shields.io/badge/version-3.5.0-8ab4ff)
 
 ## What it does
 
@@ -12,7 +14,7 @@ Any target language works. Hebrew and other right-to-left languages get special 
   has, including tracks inside the video file.
 - **Translate one or all.** Pick titles or take everything that's missing. You see the cost and time
   first, can set a spending limit, and can try one title before the rest.
-- **It knows the story.** English hides who speaks to whom. TransArr can read the whole film first, note
+- **It knows the story.** English hides who speaks to whom. TransAI can read the whole film first, note
   who everyone is, and use it in every line. You can correct what it learned.
 - **Checked line by line.** Lines that come back empty, in the wrong language or badly out of
   proportion are retried, then sent to a fallback service, then flagged for you. English is never
@@ -27,9 +29,9 @@ Any target language works. Hebrew and other right-to-left languages get special 
   corrects lines that come too early or too late. Uses no AI.
 - **Plex and Jellyfin.** Told to look at the title again after a subtitle is written, so it shows up right away.
 - **Telegram and Discord.** A message with the poster when a title is ready: lines, lines to check, cost,
-  model, time, timing and a sample line, with a button back to TransArr. Also failures, problems that
+  model, time, timing and a sample line, with a button back to TransAI. Also failures, problems that
   need you, and one summary per bulk translation.
-- **Credit line, if you want it.** "Translated by TransArr with Claude Haiku 5.5" at the start of each movie
+- **Credit line, if you want it.** "Translated by TransAI with Claude Haiku 5.5" at the start of each movie
   and episode, in the subtitle's language.
 - **Stats.** How much of your library has your language, who made each subtitle, what each model
   translated and cost, lines that needed a look, and activity per day, week or month.
@@ -66,7 +68,7 @@ address and API key of Radarr and/or Sonarr, and a key for a translation service
 
 **With Portainer:** Stacks, Add stack, Repository. URL `https://github.com/alicenir/transarr`, reference
 `refs/heads/main`, compose path `docker-compose.yml`. Under Environment variables set `MEDIA_PATH` (your
-media folder on the NAS) and `CONFIG_PATH` (where TransArr keeps its database), then Deploy.
+media folder on the NAS) and `CONFIG_PATH` (where TransAI keeps its database), then Deploy.
 
 `/media` has to contain the files that Radarr and Sonarr manage. If they use different folder names,
 setup detects the mapping by comparing real files.
@@ -74,7 +76,7 @@ setup detects the mapping by comparing real files.
 ## How to use it
 
 1. **Connect your library.** On first start, enter the address and API key of Radarr and/or Sonarr
-   (Settings, General in each). TransArr reads your movies and shows and finds their subtitles.
+   (Settings, General in each). TransAI reads your movies and shows and finds their subtitles.
 2. **Add an AI service.** Pick OpenAI, Anthropic, Gemini, DeepSeek, Mistral, xAI or a local model,
    paste the key and choose a model. Prices are shown next to each model.
 3. **Pick your languages.** What to translate to (Hebrew by default) and from (English by default).
@@ -96,7 +98,7 @@ for the hard of hearing with the sound descriptions kept. A title with either on
 again on its own, and an existing file is never replaced without your OK.
 
 **Updating:** in Portainer, open the stack and press **Pull and redeploy** with
-**Re-pull image** switched on. With Compose, run `docker compose pull` and `docker compose up -d`. TransArr
+**Re-pull image** switched on. With Compose, run `docker compose pull` and `docker compose up -d`. TransAI
 tells you when a new version is out. Back up the config folder: `transarr.db` and
 `.secret_key` belong together.
 
@@ -116,7 +118,7 @@ tells you when a new version is out. Back up the config folder: `transarr.db` an
 [tasks and the log](docs/USER-GUIDE.md#11-tasks-and-the-log) ·
 [every setting](docs/USER-GUIDE.md#12-settings-section-by-section) ·
 [file names](docs/USER-GUIDE.md#13-file-names) ·
-[costs](docs/USER-GUIDE.md#14-costs-and-what-transarr-never-does) ·
+[costs](docs/USER-GUIDE.md#14-costs-and-what-transai-never-does) ·
 [updating and backups](docs/USER-GUIDE.md#15-updating-backups-and-moving) ·
 [API and webhooks](docs/USER-GUIDE.md#16-other-apps-api-key-webhooks-health) ·
 [troubleshooting](docs/USER-GUIDE.md#17-troubleshooting) ·

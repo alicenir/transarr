@@ -115,7 +115,7 @@ export function Problem({ message, retry }: { message: string; retry?: () => voi
 export const Loading = () => <div className="grid place-items-center py-20 text-mute"><Spinner size={28} /></div>;
 
 export function PageHead({ title, help, sub, back, children }: { title: string; help?: ReactNode; sub?: ReactNode; back?: { href: string; label: string }; children?: ReactNode }) {
-  useEffect(() => { document.title = `${title} · TransArr`; }, [title]);
+  useEffect(() => { document.title = `${title} · TransAI`; }, [title]);
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
       <div className="min-w-0 flex-1 basis-72">

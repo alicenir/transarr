@@ -1,4 +1,4 @@
-"""TransArr FastAPI application: API + static React UI on :8787."""
+"""TransAI FastAPI application: API + static React UI on :8787."""
 from __future__ import annotations
 
 import logging
@@ -180,7 +180,7 @@ async def lifespan(app: FastAPI):
     recovered = await svc.translator.recover()
     svc.translator.start()
     svc.tasks.start()
-    log.info("TransArr %s ready on :%d (resumed %d request(s))", __version__, s.port, recovered)
+    log.info("TransAI %s ready on :%d (resumed %d request(s))", __version__, s.port, recovered)
     try:
         yield
     finally:
@@ -193,7 +193,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="TransArr", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="TransAI", version=__version__, lifespan=lifespan)
     for r in (routes_system, routes_settings, routes_services, routes_library, routes_requests, routes_glossary,
               routes_queue, routes_story, routes_log, routes_screens, routes_webhooks, routes_notify, routes_backup):
         app.include_router(r.router)
@@ -212,7 +212,7 @@ def create_app() -> FastAPI:
         index = static / "index.html"
         if index.is_file():
             return FileResponse(index, headers={"Cache-Control": "no-cache"})
-        return {"name": "TransArr", "ui": "not built", "api": "/docs"}
+        return {"name": "TransAI", "ui": "not built", "api": "/docs"}
 
     return app
 

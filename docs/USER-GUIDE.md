@@ -1,6 +1,6 @@
-# TransArr user guide
+# TransAI user guide
 
-Everything you need to install TransArr, set it up and use it day to day. For why it works the way
+Everything you need to install TransAI, set it up and use it day to day. For why it works the way
 it does, see [DESIGN.md](DESIGN.md).
 
 **Contents**
@@ -18,7 +18,7 @@ it does, see [DESIGN.md](DESIGN.md).
 11. [Tasks and the log](#11-tasks-and-the-log)
 12. [Settings, section by section](#12-settings-section-by-section)
 13. [File names](#13-file-names)
-14. [Costs, and what TransArr never does](#14-costs-and-what-transarr-never-does)
+14. [Costs, and what TransAI never does](#14-costs-and-what-transai-never-does)
 15. [Updating, backups and moving](#15-updating-backups-and-moving)
 16. [Other apps: API key, webhooks, health](#16-other-apps-api-key-webhooks-health)
 17. [Troubleshooting](#17-troubleshooting)
@@ -28,11 +28,11 @@ it does, see [DESIGN.md](DESIGN.md).
 
 ## 1. What you need
 
-- **Docker** on the computer or NAS that will run TransArr (Docker Compose, Portainer or Dockge).
-- **Radarr and/or Sonarr.** TransArr reads your movies and shows from them. You need each one's
+- **Docker** on the computer or NAS that will run TransAI (Docker Compose, Portainer or Dockge).
+- **Radarr and/or Sonarr.** TransAI reads your movies and shows from them. You need each one's
   address (for example `http://192.168.1.10:7878`) and API key (in Radarr or Sonarr: Settings,
   General).
-- **Your media folder**, mounted into TransArr, so it can read subtitles and write new ones next to
+- **Your media folder**, mounted into TransAI, so it can read subtitles and write new ones next to
   the videos.
 - **An AI service** that translates: an API key for OpenAI, Anthropic, Google Gemini, DeepSeek,
   Mistral or xAI, or a local model through anything OpenAI-compatible (Ollama, LM Studio,
@@ -63,13 +63,13 @@ Everything else is set in the web page. These go in `.env` or in Portainer's env
 | Name | What it is | Default |
 |---|---|---|
 | `MEDIA_PATH` | The folder on the host with your movies and shows. It must contain the files Radarr and Sonarr manage. Mounted as `/media`. | `./media` |
-| `CONFIG_PATH` | Where TransArr keeps its database and encryption key. Mounted as `/config`. | `./config` |
+| `CONFIG_PATH` | Where TransAI keeps its database and encryption key. Mounted as `/config`. | `./config` |
 | `TZ` | Your time zone, for schedules, for example `Asia/Jerusalem`. | `Asia/Jerusalem` |
 | `TRANSARR_SECRET_KEY` | The key that encrypts your API keys. Leave empty and one is made in `/config/.secret_key`. | empty |
 | `TRANSARR_WORKER_CONCURRENCY` | How many titles are translated at the same time. | `2` |
 | `TRANSARR_LOG_LEVEL` | How much goes into the container log: `INFO` or `DEBUG`. | `INFO` |
 
-TransArr listens on port **8787**. To reach Ollama or LM Studio on the same machine, use
+TransAI listens on port **8787**. To reach Ollama or LM Studio on the same machine, use
 `http://host.docker.internal:11434/v1` as the service address.
 
 ### From a phone or another computer
@@ -80,11 +80,11 @@ to the Home Screen from Safari's share menu. If anyone else can reach that addre
 
 ## 3. First setup
 
-The first time you open TransArr, four short steps walk you through:
+The first time you open TransAI, four short steps walk you through:
 
 1. **Connect your library.** Enter the address and API key of Radarr and/or Sonarr and press
-   **Connect**. TransArr checks them before saving. If Radarr and Sonarr see your files under other
-   folder names than TransArr does (for example `/data/movies` and `/media/movies`), the path mapping
+   **Connect**. TransAI checks them before saving. If Radarr and Sonarr see your files under other
+   folder names than TransAI does (for example `/data/movies` and `/media/movies`), the path mapping
    is detected by comparing real files.
 2. **Choose the AI that translates.** Pick a provider, paste the key, choose a model. The list shows
    prices per million tokens; larger models cost more and usually translate better.
@@ -113,7 +113,7 @@ The home page. The title says where you stand, for example "37 titles need Hebre
   | Hebrew ready | Done (named after your language). |
   | No subtitle to translate | No subtitle in a language you translate from. |
   | Labelled Hebrew, but isn't | A file is named as Hebrew but written in another language. |
-  | Video not found | Radarr or Sonarr report a file TransArr can't see. Check path mapping. |
+  | Video not found | Radarr or Sonarr report a file TransAI can't see. Check path mapping. |
   | Left out | Excluded from automatic translation. |
 
 - **Opening a title:** tap the poster or the name.
@@ -149,7 +149,7 @@ The page of one title.
   switch to include or leave it out. **Translate season** does every missing episode of that season,
   and each season has its own switch too.
 - **Look again:** reads the title's subtitles again. You rarely need it: opening the page already notices files that were
-  added, changed or deleted outside TransArr.
+  added, changed or deleted outside TransAI.
 - **Automatic translation:** whether this title is translated on its own when automation is on, and
   how many hours to wait after a file arrives (empty uses the default).
 - **The story** (when a title has been read): what the translator knows. Correct it freely; new
@@ -201,7 +201,7 @@ Every translation while it runs, with lines appearing live.
   the timing and translate**, **Translate anyway**, **Use another subtitle** or **Add an AI service**. Use
   another subtitle looks in the folder first, so a file you just added is in the list.
 - **Clear history:** removes finished, stopped and failed translations from the list. Subtitle files stay
-  where they are, Stats keep their numbers, TransArr still knows which files it wrote, and titles with
+  where they are, Stats keep their numbers, TransAI still knows which files it wrote, and titles with
   lines to check are kept. It asks first.
 - If your AI service refuses its key or runs out of credit, translating pauses instead of failing every
   title. Fix the service in Settings, then continue.
@@ -245,18 +245,18 @@ The full list is folded away behind **Show all lines**.
 lines again**, **Start over** (translates everything again and is paid again), and **Delete the
 subtitle** (only that file; the video and other subtitles stay).
 
-If something else changed the subtitle file after TransArr wrote it, your edits are kept in TransArr
+If something else changed the subtitle file after TransAI wrote it, your edits are kept in TransAI
 and the file is left alone until you press **Replace that file**.
 
 ## 9. Timing against the sound
 
 A translation keeps the timing of the subtitle it came from. If that subtitle was made for another
 release of the film, every line is early or late, and the money is wasted. So before translating,
-TransArr listens to twelve short moments of the video and compares them with the lines. It uses no AI
+TransAI listens to twelve short moments of the video and compares them with the lines. It uses no AI
 and costs nothing; it takes up to a minute.
 
 - **The lines fit the sound:** it goes ahead.
-- **The lines don't fit, but the video has a subtitle track inside in the same language:** TransArr
+- **The lines don't fit, but the video has a subtitle track inside in the same language:** TransAI
   uses that track instead, because it always fits. The log says so. (Only when tracks inside the video
   may be used: Settings, Subtitle files, Source subtitles.) The next two points are for videos without one.
 - **The lines come about 2 seconds too late** (or early, or drift): it stops before anything is paid
@@ -278,7 +278,7 @@ line. This page finds out what your players do.
 1. **Put the clip in my library** places a one-minute clip next to your movies, so your TV finds it.
    You can also download the video and subtitle.
 2. **Play it** on your TV, phone or player, and tap the picture that matches what you see.
-3. TransArr picks the direction marks that suit that player: the strongest marks, standard marks, no
+3. TransAI picks the direction marks that suit that player: the strongest marks, standard marks, no
    marks, or no marks with the punctuation placed by hand. Test every player you use; files are written
    to suit all of them.
 4. **Save them again** rewrites subtitles you already have with the new setting.
@@ -298,8 +298,8 @@ screen.
   direction marks.
 - **Clear old history:** runs at night on its own.
 
-**When a title is deleted** from Radarr or Sonarr, it leaves TransArr on the next sync. Choose whether
-its translated files are deleted too or listed under *Leftovers* for your OK. Only files TransArr wrote,
+**When a title is deleted** from Radarr or Sonarr, it leaves TransAI on the next sync. Choose whether
+its translated files are deleted too or listed under *Leftovers* for your OK. Only files TransAI wrote,
 unchanged, inside your library, whose video is gone, are ever deleted. If many titles vanish at once
 (for example your NAS was offline), cleanup stops and asks first.
 
@@ -313,7 +313,7 @@ adding many. Entries are kept for 30 days. Keys and passwords are never written 
 Pick a period at the top: 7, 30 or 90 days, a year, or all time.
 
 - **Your library now:** the share of movies and episodes that have your language, split into written by
-  TransArr, downloaded, still needed, and nothing to translate from.
+  TransAI, downloaded, still needed, and nothing to translate from.
 - **Titles, lines, spent and cost per title** for the period, next to the period before it.
 - **Translated per day** (per week for a year, per month for all time): titles, lines or cost. Hover a
   bar for its numbers, or press **Table** for every value.
@@ -338,10 +338,10 @@ sections too.
 ### Connections
 
 - **Radarr, Sonarr:** address and API key; **Test and save** checks them first.
-- **Path mapping:** when Radarr and Sonarr see your files under another folder than TransArr does.
+- **Path mapping:** when Radarr and Sonarr see your files under another folder than TransAI does.
   **Detect automatically** compares real files on both sides and proposes the mapping; you can also add
-  one by hand ("Folder in Radarr or Sonarr" and "Same folder in TransArr").
-- **Bazarr** (optional): told to rescan after TransArr writes a subtitle, so it doesn't download one
+  one by hand ("Folder in Radarr or Sonarr" and "Same folder in TransAI").
+- **Bazarr** (optional): told to rescan after TransAI writes a subtitle, so it doesn't download one
   too.
 - **Plex** (optional): told to look at that title's folder again, so the new subtitle shows up right
   away. Needs your Plex token: in Plex, open any movie, choose **Get Info**, then **View XML**; the
@@ -376,7 +376,7 @@ Move them up or down to change the order.
 - **Format:** SRT (plays everywhere) or ASS (with alignment and styling).
 - **Extra tag in the file name:** optional, for example `transarr` gives `Movie.he.transarr.srt`.
 - **Right-to-left text:** the direction marks, set by the screen test (section 10).
-- **Say who translated it:** shows "Translated by TransArr" and the model for a few seconds at the start
+- **Say who translated it:** shows "Translated by TransAI" and the model for a few seconds at the start
   of every movie and episode, in the subtitle's language. It never covers dialogue.
 - **Add a UTF-8 marker (BOM):** turn on if an older TV shows question marks instead of letters.
 - **Longest line** and **lines on screen:** how lines are split.
@@ -394,7 +394,7 @@ Move them up or down to change the order.
 
 ### Automation
 
-Off by default. When on, TransArr finds included titles that are missing your language and translates
+Off by default. When on, TransAI finds included titles that are missing your language and translates
 them on its own.
 
 - **Check for missing subtitles:** how often (a schedule).
@@ -415,7 +415,7 @@ them on its own.
 - **What to send:** a title is ready (with the poster, lines, lines to check, cost, model, time,
   timing and which subtitle it came from), a sample line, failures, problems that need you, and one
   summary per bulk translation (plus each title in it, if you want).
-- **Link in the messages:** TransArr's address as your phone reaches it, for the button that opens the
+- **Link in the messages:** TransAI's address as your phone reaches it, for the button that opens the
   title. **Use** fills in the address you're on.
 
 The test message uses your latest real translation, so you see exactly what will arrive.
@@ -436,7 +436,7 @@ The test message uses your latest real translation, so you see exactly what will
 ### Sign-in and access
 
 - **Login:** ask for a username and password. Recommended if anyone else can reach the address.
-- **API key:** for other apps that talk to TransArr (section 16).
+- **API key:** for other apps that talk to TransAI (section 16).
 
 ### About and backups
 
@@ -457,7 +457,7 @@ With an extra tag the tag comes last: `Movie.he.hi.transarr.srt`. A title that a
 `Movie.he.srt` or `Movie.he.hi.srt` counts as having Hebrew and is never translated again on its own.
 Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files are UTF-8.
 
-## 14. Costs, and what TransArr never does
+## 14. Costs, and what TransAI never does
 
 - **You see the cost first.** Every bulk translation shows an estimate; a spending limit stops it.
 - **Nothing is paid twice.** Finished lines are cached. A restart resumes where it stopped. The
@@ -471,7 +471,7 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 
 ## 15. Updating, backups and moving
 
-- **A new version is out:** TransArr looks once a day and says so at the bottom of the menu and in
+- **A new version is out:** TransAI looks once a day and says so at the bottom of the menu and in
   Settings, About and backups. **Check for updates** on that page looks right away. It reads one public
   file on GitHub and sends nothing about you. The switch for the daily look is on the same page.
 - **Update with Portainer:** open the stack, press **Pull and redeploy**, and switch on **Re-pull image**.
@@ -491,7 +491,7 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
   the `X-Api-Key` header.
 - **Webhooks:** `POST /api/webhooks/radarr` and `/api/webhooks/sonarr`. When the login is on, the
   addresses shown in Settings already carry the key.
-- **Health:** `GET /api/health` answers 200 when TransArr is up. Docker uses it for the container's
+- **Health:** `GET /api/health` answers 200 when TransAI is up. Docker uses it for the container's
   health status.
 
 ## 17. Troubleshooting
@@ -500,7 +500,7 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 movies* failed, the log says why (usually the address or API key).
 
 **"Video not found" on many titles.** Radarr or Sonarr see the files under another folder than
-TransArr. Settings, Connections, Path mapping, **Detect automatically**. Also check that `MEDIA_PATH`
+TransAI. Settings, Connections, Path mapping, **Detect automatically**. Also check that `MEDIA_PATH`
 is the folder that holds the files.
 
 **"No subtitle to translate".** The title has no subtitle in a language you translate from, or only a
@@ -524,7 +524,7 @@ player.
 
 **Plex doesn't show the new subtitle.** In Settings, Connections, test Plex: it should list your
 libraries. Plex may need a minute after the scan. In Plex, *Scan my library automatically* doesn't
-work on network folders, which is why TransArr asks it to scan.
+work on network folders, which is why TransAI asks it to scan.
 
 **Telegram says it can't find the chat.** Send your bot a message first, then **Find my chat** again.
 For a group or channel, the bot has to be a member.
@@ -549,14 +549,14 @@ only automatic translations, or everything. The Stats page shows how much is lef
 
 ### Putting a subtitle back
 
-*Settings, Subtitle files, Keep the old file for a while.* On by default. Before TransArr replaces, fixes
+*Settings, Subtitle files, Keep the old file for a while.* On by default. Before TransAI replaces, fixes
 or deletes a subtitle because you asked it to, it saves a copy in `/config/kept` for 30 days. **Put it
 back** is on the message right after, in the translate window under **Earlier files**, and in Tasks. The
 file that is there at that moment is kept in turn, so putting one back can be undone too.
 
 ### Checking the files you already have
 
-*Settings, Subtitle files, Check the files you already have.* On by default. Every night TransArr reads the
+*Settings, Subtitle files, Check the files you already have.* On by default. Every night TransAI reads the
 translated files in your library that are new or changed, also those it didn't make, and lists the ones
 that will look wrong. It uses no AI and changes nothing by itself: the list is in Tasks, with one button
 to fix them all, and **It's fine** for a file you want left alone. The words are never changed.
@@ -575,7 +575,7 @@ and **Restore** puts one back (it asks first). Keys stay encrypted with this ins
 
 ### A two-language file
 
-*Settings, Subtitle files, Also save a two-language file.* Next to `Movie.he.srt` TransArr also writes
+*Settings, Subtitle files, Also save a two-language file.* Next to `Movie.he.srt` TransAI also writes
 `Movie.he.dual.srt`, with the original line and the translation on screen together. Useful for
 learning a language, or for watching with someone who doesn't read Hebrew. **Original on top** chooses
 the order.
@@ -583,19 +583,19 @@ the order.
 ### Lines in a third language
 
 *Settings, Subtitle files, Also translate lines spoken in a third language.* Some movies come with a
-small "forced" subtitle for the scenes in another language (`Movie.en.forced.srt`). TransArr translates
+small "forced" subtitle for the scenes in another language (`Movie.en.forced.srt`). TransAI translates
 it into its own `Movie.he.forced.srt`, so players show those lines even when subtitles are off.
 
 ### When a video is replaced
 
 *Settings, Automation, When a video is replaced.* Radarr and Sonarr swap in better copies, and a new copy
-can start a few seconds earlier or later. TransArr can check its subtitle against the sound of the new
+can start a few seconds earlier or later. TransAI can check its subtitle against the sound of the new
 copy and tell you, or also correct the timing on its own.
 
 ### When a person's subtitle turns up later
 
 *Settings, Automation, When a person's subtitle turns up later.* Bazarr may find a human-made subtitle
-after TransArr translated the title. TransArr notices it, whether it was saved next to its own file or
+after TransAI translated the title. TransAI notices it, whether it was saved next to its own file or
 over it, and either asks you on the title's page (keep theirs, ours, or both) or keeps the person's
 subtitle on its own. A file that is set aside is moved to the config folder, never deleted.
 
@@ -622,7 +622,7 @@ the wait for a human subtitle, the cap per run, and files that already exist.
 ### Half price, slower
 
 *Settings, AI services, Half price, slower.* OpenAI, Anthropic and Gemini translate at half the price
-when the answer may take a while. TransArr sends the whole title as one job and does other work while
+when the answer may take a while. TransAI sends the whole title as one job and does other work while
 it waits; most titles come back within an hour, some take up to a day. The queue shows "At half price,
 back within a day". Lines that fail the checks are redone right away at the usual price. Choose
 whether this is used for automatic translations and Translate many only, or for everything. It only
@@ -630,7 +630,7 @@ applies when your first service is one of those three.
 
 ### Subtitles from the sound
 
-*Settings, AI services, Subtitles from the sound.* For a title with no subtitle at all, TransArr can
+*Settings, AI services, Subtitles from the sound.* For a title with no subtitle at all, TransAI can
 listen to the video, write down what is said, and translate that. It uses your first OpenAI service
 (about 36 cents an hour of video), or any address that answers the same way, such as a Whisper server
 on your NAS (set its price to 0). Choose **When I press the button on a title** to get a **Make

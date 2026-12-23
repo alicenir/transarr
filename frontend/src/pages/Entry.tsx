@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Icon, useAction } from "../components/ui";
 import { api, useApi, type AuthState, type Service } from "../lib/api";
 import { navigate } from "../lib/router";
@@ -10,22 +10,16 @@ import { CredentialsForm } from "../settings/System";
 import { HELP } from "../settings/help";
 
 export function Logo() {
-  const grad = `logo-${useId().replace(/:/g, "")}`;
   return (
     <span className="flex items-center gap-2.5 text-xl font-semibold">
-      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden>
-        <defs><linearGradient id={grad} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--color-accent-soft)" /><stop offset="0.55" stopColor="var(--color-accent)" /><stop offset="1" stopColor="#5b8cff" /></linearGradient></defs>
-        <rect width="34" height="34" rx="10" fill={`url(#${grad})`} />
-        <rect x="7" y="13" width="20" height="4" rx="2" className="fill-deep" />
-        <rect x="14" y="20" width="13" height="4" rx="2" className="fill-deep" />
-      </svg>
-      TransArr
+      <img src="/icon.png" alt="" width="40" height="40" className="rounded-chip" />
+      <span>Trans<span className="brand">AI</span></span>
     </span>
   );
 }
 
 export function Login({ onDone }: { onDone: () => void }) {
-  useEffect(() => { document.title = "Sign in · TransArr"; }, []);
+  useEffect(() => { document.title = "Sign in · TransAI"; }, []);
   return (
     <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-6 p-5">
       <Logo />
@@ -58,7 +52,7 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => void }) {
         {STEPS.map((x, i) => <li key={x} aria-current={i === step ? "step" : undefined} className={`flex items-center gap-1.5 ${i === step ? "font-semibold" : "text-mute"}`}>{i < step ? <Icon name="check" size={16} className="text-ok" /> : <span className="num">{i + 1}</span>}{x}</li>)}
       </ol>
       <div className="grid gap-4">
-        {step === 0 && <><h1>Connect your library</h1><p className="-mt-2 mb-1 text-mute">Connect one or both. TransArr reads your titles from them and saves new subtitles next to your videos.</p><ArrCard app="radarr" /><ArrCard app="sonarr" />{hasArr && <PathMappingCard />}</>}
+        {step === 0 && <><h1>Connect your library</h1><p className="-mt-2 mb-1 text-mute">Connect one or both. TransAI reads your titles from them and saves new subtitles next to your videos.</p><ArrCard app="radarr" /><ArrCard app="sonarr" />{hasArr && <PathMappingCard />}</>}
         {step === 1 && <><h1>Choose the AI that translates</h1><Services onChange={() => void reload()} /></>}
         {step === 2 && <><h1>Pick your languages</h1><Card title="Languages" help={HELP.languages}>
           <LangList k="target_languages" label="Translate to" hint="Titles that lack a subtitle in these languages are shown as missing." />
@@ -89,6 +83,6 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => void }) {
 }
 
 export function Onboarding({ auth, onDone }: { auth: AuthState; onDone: () => void }) {
-  useEffect(() => { document.title = "Set up · TransArr"; }, []);
+  useEffect(() => { document.title = "Set up · TransAI"; }, []);
   return <SettingsProvider><Steps auth={auth} onDone={onDone} /></SettingsProvider>;
 }

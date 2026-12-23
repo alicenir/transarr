@@ -1,4 +1,4 @@
-"""Opening a title notices what was added or deleted in its folder outside TransArr."""
+"""Opening a title notices what was added or deleted in its folder outside TransAI."""
 import shutil
 
 from .conftest import SRT_EN

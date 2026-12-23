@@ -211,7 +211,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError("Can't reach TransArr. Check that the container is running.", 0);
+    throw new ApiError("Can't reach TransAI. Check that the container is running.", 0);
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {

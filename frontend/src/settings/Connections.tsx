@@ -63,7 +63,7 @@ export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
     if (await save({ [`${app}_url`]: "", [`${app}_api_key`]: "" })) { setUrl(""); setKey(""); setResult(null); }
   };
   return (
-    <Card title={name} sub={what} action={connected && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />Set up</span>}>
+    <Card title={name} sub={what} action={connected && result?.ok !== false && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />Connected</span>}>
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         <div className="grid gap-4 md:grid-cols-2">
           <Labeled label="Address">

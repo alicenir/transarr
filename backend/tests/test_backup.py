@@ -1,4 +1,5 @@
 """Backups: made from the live database, listed, pruned, downloaded, and restored at the next start."""
+import os
 import shutil
 import sqlite3
 
@@ -54,6 +55,7 @@ async def test_scheduled_ones_are_pruned_but_yours_are_kept(services, here):
         (folder / f"transarr-2026-01-0{day}-040000.db").write_bytes(b"x")
     (folder / "transarr-2026-01-01-120000-manual.db").write_bytes(b"x")
     (folder / "transarr-2026-01-01-130000-before-restore.db").write_bytes(b"x")
+    os.utime(folder / "transarr-2026-01-01-040000.db")  # the oldest was copied last
     assert backup.prune(here, 4) == 2
     names = {i.name for i in backup.listing(here)}
     assert "transarr-2026-01-01-040000.db" not in names and "transarr-2026-01-06-040000.db" in names

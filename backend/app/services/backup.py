@@ -98,7 +98,8 @@ async def make(engine: AsyncEngine, settings: Settings, kind: str = "manual") ->
 
 def prune(settings: Settings, keep: int) -> int:
     """Keep the newest scheduled backups; ones you made yourself or before a restore are never removed here."""
-    old = [i for i in listing(settings) if i.kind == "scheduled"][keep:]
+    # by the date in the name: copying the config folder gives every file the same or a new time
+    old = sorted((i for i in listing(settings) if i.kind == "scheduled"), key=lambda i: i.name, reverse=True)[keep:]
     for i in old:
         (folder(settings) / i.name).unlink(missing_ok=True)
     return len(old)

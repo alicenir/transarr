@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type ReqStatus = "pending" | "in_progress" | "completed" | "needs_review" | "failed" | "cancelled";
 export interface Sub {
   id: number; kind: "sidecar" | "embedded" | "image"; path: string; lang: string | null; lang_name: string;
-  caption: "none" | "sdh" | "forced"; fmt: string | null; title: string | null; created_by_us: boolean; valid: boolean;
+  caption: "none" | "sdh" | "forced"; fmt: string | null; title: string | null; created_by_us: boolean; valid: boolean; rtl: boolean;
 }
 export interface TargetState {
   state: "have" | "invalid" | "forced_only" | "missing";

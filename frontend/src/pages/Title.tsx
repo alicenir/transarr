@@ -1,6 +1,6 @@
 import { Arrivals } from "../components/Arrivals";
 import { useState } from "react";
-import { Badges, DelayEditor, movieTitle, patchItem, Poster, StatusText, TranslateDialog, wants } from "../components/media";
+import { Badges, DelayEditor, isActive, movieTitle, patchItem, Poster, StatusText, TranslateDialog, wants } from "../components/media";
 import { StoryPanel } from "../components/StoryPanel";
 import { Button, Icon, Loading, PageHead, Problem, Toggle, useAction } from "../components/ui";
 import { api, useApi, type Episode, type Movie, type Season, type Settings, type ShowDetail, type Sub } from "../lib/api";
@@ -153,6 +153,7 @@ function ShowPage({ id }: { id: number }) {
                     </div>
                     {wants(e) && !e.source && e.file_path && listenOn && <Button aria-label={`Make subtitles for ${epTitle(e)} from the sound`} className="max-sm:min-h-11 max-sm:px-3.5" busy={busy === `listen${e.id}`} onClick={() => run(`listen${e.id}`, () => listen(`/episodes/${e.id}/translate`, reload))}>From the sound</Button>}
                     {wants(e) && e.source && <Button aria-label={`Translate ${epTitle(e)}`} className="max-sm:min-h-11 max-sm:px-3.5" onClick={() => (Object.values(e.targets).some((t) => t.state === "invalid" || t.state === "forced_only") ? setDialog({ e, s: null }) : translate({ episodes: [e.id] }))}>Translate</Button>}
+                    {!wants(e) && e.source && !e.file_missing && !Object.values(e.targets).some((t) => isActive(t.request?.status)) && <Button variant="ghost" aria-label={`Translate ${epTitle(e)} again`} className="max-sm:min-h-11 max-sm:px-3.5" onClick={() => setDialog({ e, s: null })}><span className="hidden sm:inline">Translate again</span><span className="sm:hidden">Again</span></Button>}
                     <Toggle label={`Include episode ${e.episode_number}`} checked={e.include} onChange={(include) => void run("inc", async () => { await api.patch(`/episodes/${e.id}`, { include }); patchEp(e.id, (x) => ({ ...x, include })); })} />
                   </li>
                 ))}

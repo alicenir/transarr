@@ -33,7 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from .. import languages
 from ..config import decrypt_secret, get_settings, redact
 from ..connectors import probe as probe_mod
-from ..models import Batch, Episode, Movie, Service, StatDaily, TranslationCache, TranslationLine, TranslationRequest
+from ..models import Batch, Episode, HumanArrival, Movie, Service, StatDaily, TranslationCache, TranslationLine, TranslationRequest, WrittenFile
 from ..settings_store import SettingsStore
 from . import files, stats, story, sync
 from . import parser as P
@@ -55,7 +55,7 @@ from .router import (
     StopWork,
     Usage,
 )
-from .rtl_formatter import OutCue, format_text, write_ass, write_srt
+from .rtl_formatter import OutCue, format_text, repair_srt, write_ass, write_srt
 from .listen import ListenError, is_sound
 from .selection import pick_source
 from .validator import SourceCue, validate_cue, without_next
@@ -1066,6 +1066,8 @@ class Translator:
                 ln.target if done else None,
             )
 
+        # "Translate again": the same lines from the cache would be the very text that was not good enough
+        fresh = bool(json.loads(req.options_json or "{}").get("fresh"))
         todo: list[TranslationLine] = []
         keys: dict[int, str] = {}
         for i, ln in enumerate(lines):
@@ -1077,7 +1079,7 @@ class Translator:
                 ln.source, ln.detected_lang or source_lang, req.target_lang, model, glossary.hash, ctx.hash, before, after
             )
             keys[ln.position] = k
-            hit = await session.get(TranslationCache, k)
+            hit = None if fresh else await session.get(TranslationCache, k)
             if hit is not None and ln.flag_reason is None and ln.retry_count == 0:
                 ln.target, ln.status, ln.cache_hit, ln.service_name = hit.translated_text, "ok", True, "cache"
                 ln.speaker, ln.addressee, ln.warnings = hit.speaker, hit.addressee, hit.warnings
@@ -1355,6 +1357,8 @@ class Translator:
                     .values(status="pending", flag_reason=None)
                 )
             else:
+                if req.status in ("completed", "needs_review"):  # one that stopped halfway may reuse what was paid for
+                    req.options_json = json.dumps({**json.loads(req.options_json or "{}"), "fresh": True})
                 await session.execute(delete(TranslationLine).where(TranslationLine.request_id == req.id))
                 req.total_lines = req.done_lines = req.flagged_lines = 0
                 req.tokens_in = req.tokens_out = 0
@@ -1385,6 +1389,36 @@ class Translator:
                 done = await self.rewrite_output(session, req)
                 written, kept = written + done, kept + (not done)
         return written, kept
+
+    async def fix_direction(self, path: str) -> bool:
+        """Write one SubRip file again with today's direction marks, nothing translated. False = it was right already.
+
+        Someone else's file stays someone else's: it is not added to the files TransArr wrote.
+        """
+        async with self.sessionmaker() as session:
+            before = await asyncio.to_thread(Path(path).read_bytes)
+            row = await session.get(WrittenFile, path)
+            ours = row is not None and not await files.is_foreign(session, path)
+            q = select(TranslationRequest).where(TranslationRequest.output_path == path).order_by(TranslationRequest.id.desc())
+            req = (await session.execute(q.where(TranslationRequest.status.in_(("completed", "needs_review"))))).scalars().first()
+            if ours and req is not None:
+                await self.rewrite_output(session, req)
+                return await asyncio.to_thread(Path(path).read_bytes) != before
+            text = repair_srt(P.decode_subtitle_bytes(before), self.store["rtl_mode"])
+            text = ("\ufeff" if self.store["write_bom"] or before.startswith(b"\xef\xbb\xbf") else "") + text
+            if text.encode("utf-8") == before.replace(b"\r\n", b"\n"):
+                return False
+            old = await asyncio.to_thread(files.file_sha, path)
+            await asyncio.to_thread(atomic_write, path, text)
+            new = await asyncio.to_thread(files.file_sha, path) or ""
+            if ours and row is not None:
+                row.sha = new
+            # a person's subtitle we already told the user about is not a new arrival
+            await session.execute(
+                update(HumanArrival).where(HumanArrival.their_path == path, HumanArrival.their_sha == old).values(their_sha=new)
+            )
+            await session.commit()
+            return True
 
     async def check_rest(self, session: AsyncSession, req: TranslationRequest) -> int:
         """The user accepts every line still marked, as it is. Lines without a translation stay marked."""

@@ -134,6 +134,14 @@ The page of one title.
 - **Translate:** asks which subtitle to start from, which language to translate to, and what to do
   with sound descriptions such as [door slams]. If a file in that language already exists, you're asked
   before it's replaced.
+- **Translate again:** for a title that already has your language, on the movie's page and on each
+  episode. Every line is asked for again and paid for again, so you get a new translation, not the
+  saved one. You can start from another subtitle, for example one inside the video.
+- **Fix the direction** (in the same window): for Hebrew and Arabic files with full stops or question
+  marks on the wrong side. It rewrites the `.srt` file that is there, also one made by a person or
+  downloaded by Bazarr. The words and times stay, nothing is translated, and it's free.
+- **Delete** (in the same window): removes the translation that is there now, whoever made it, after
+  asking. The video and the other subtitles stay. Bazarr or automatic translation may add a new one.
 - **Episodes (shows):** grouped by season. Each episode has its badges, a **Translate** button and a
   switch to include or leave it out. **Translate season** does every missing episode of that season,
   and each season has its own switch too.

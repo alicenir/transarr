@@ -1,6 +1,8 @@
 """Movies and TV shows: browse with subtitle status, include/exclude, delays, translate, rescan."""
 from __future__ import annotations
 
+import asyncio
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -12,6 +14,8 @@ from sqlalchemy.orm import selectinload
 from .. import languages
 from ..deps import Authed, Services, get_db, get_services
 from ..models import Episode, Movie, Season, Show, TranslationRequest
+from ..services import files
+from ..services.events import bus
 from ..services.selection import missing_targets, pick_source
 from ..services.translator import ACTIVE, RequestSpec, output_path_for
 from .views import episode_view, iso, movie_view, show_view
@@ -32,6 +36,7 @@ class TranslateBody(BaseModel):
     source_path: str | None = None  # default: best source
     sdh_mode: Literal["translate", "strip_tags", "skip"] | None = None
     overwrite: bool = True
+    fresh: bool = False  # do not reuse lines translated before
     context_level: Literal["quick", "scene", "full"] | None = None
 
 
@@ -74,6 +79,64 @@ def _matches(view: dict, flt: str) -> bool:
     if flt == "file_missing":
         return view["file_missing"]
     return True
+
+
+def _options(body: TranslateBody) -> dict | None:
+    out: dict = {"sdh_mode": body.sdh_mode} if body.sdh_mode else {}
+    return {**out, "fresh": True} if body.fresh else out or None
+
+
+async def _fix_direction(services: Services, owner: Movie | Episode) -> dict:
+    """Write the title's right-to-left subtitle files again with today's direction marks. Free: nothing is translated."""
+    paths = [s.path for s in owner.subtitles
+             if s.kind == "sidecar" and s.lang and languages.is_rtl(s.lang) and s.path.lower().endswith(".srt")]
+    paths = [p for p in paths if Path(p).is_file()]
+    if not paths:
+        raise HTTPException(404, "There is no right-to-left .srt file next to this video.")
+    async with services.sessionmaker() as session:
+        q = select(TranslationRequest.id).where(TranslationRequest.output_path.in_(paths), TranslationRequest.status.in_(ACTIVE))
+        if (await session.execute(q)).first():
+            raise HTTPException(409, "This title is being translated. Wait until it has finished.")
+    try:
+        fixed = sum([await services.translator.fix_direction(p) for p in paths])
+    except OSError as e:
+        raise HTTPException(409, "The file can't be changed. Check that TransArr may write to the media folder.") from e
+    if fixed:
+        movie = isinstance(owner, Movie)
+        await services.library.notify_written(owner.id if movie else None, None if movie else owner.id)
+    return {"ok": True, "fixed": fixed}
+
+
+class SubtitlePath(BaseModel):
+    path: str = Field(max_length=2000)
+
+
+async def _delete_subtitle(services: Services, owner: Movie | Episode, path: str) -> dict:
+    """The user deletes a translation, also one TransArr did not make. Never a subtitle in a source language."""
+    targets = {t.split("-")[0] for t in services.store["target_languages"]}
+    sub = next((s for s in owner.subtitles if s.path == path and s.kind == "sidecar"), None)
+    if sub is None or not sub.lang or sub.lang.split("-")[0] not in targets:
+        raise HTTPException(404, "That file is not a translation of this title. Press Look again, then try once more.")
+    async with services.sessionmaker() as session:
+        q = select(TranslationRequest).where(TranslationRequest.output_path == path)
+        reqs = list((await session.execute(q)).scalars())
+        if any(r.status in ACTIVE for r in reqs):
+            raise HTTPException(409, "This title is being translated. Stop it first, then delete the file.")
+        ours = not await files.is_foreign(session, path)
+        try:
+            await asyncio.to_thread(Path(path).unlink, missing_ok=True)
+        except OSError as e:
+            raise HTTPException(409, "The file can't be deleted. Check that TransArr may write to the media folder.") from e
+        gone = [r.id for r in reqs if ours and r.status in ("completed", "needs_review")]
+        for r in reqs:
+            if r.id in gone:
+                await session.delete(r)
+        await session.commit()
+    for rid in gone:
+        bus.publish("request.deleted", {"id": rid})
+    movie = isinstance(owner, Movie)
+    await services.library.notify_written(owner.id if movie else None, None if movie else owner.id)
+    return {"ok": True}
 
 
 def _decision_message(d) -> dict:  # noqa: ANN001
@@ -217,12 +280,30 @@ async def translate_movie(movie_id: int, body: TranslateBody, services: Services
     targets = _targets(body.target_lang)
     d = await services.automation.queue_movie(
         movie_id, "manual", respect_rules=False, targets=targets, allow_overwrite=body.overwrite,
-        source_path=body.source_path, options={"sdh_mode": body.sdh_mode} if body.sdh_mode else None,
+        source_path=body.source_path, options=_options(body),
         context_level=body.context_level,
     )
     if d.reason == "not found":
         raise HTTPException(404, "movie not found")
     return _decision_message(d)
+
+
+@router.post("/movies/{movie_id}/fix-direction")
+async def fix_movie_direction(movie_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    owner = await session.get(Movie, movie_id, options=[selectinload(Movie.subtitles)])
+    if owner is None:
+        raise HTTPException(404, "movie not found")
+    return await _fix_direction(services, owner)
+
+
+@router.post("/movies/{movie_id}/delete-subtitle")
+async def delete_movie_subtitle(
+    movie_id: int, body: SubtitlePath, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services),
+):
+    owner = await session.get(Movie, movie_id, options=[selectinload(Movie.subtitles)])
+    if owner is None:
+        raise HTTPException(404, "movie not found")
+    return await _delete_subtitle(services, owner, body.path)
 
 
 @router.post("/movies/{movie_id}/rescan")
@@ -402,12 +483,30 @@ async def patch_episode(episode_id: int, body: IncludePatch, session: AsyncSessi
 async def translate_episode(episode_id: int, body: TranslateBody, services: Services = Depends(get_services)):
     d = await services.automation.queue_episode(
         episode_id, "manual", respect_rules=False, targets=_targets(body.target_lang), allow_overwrite=body.overwrite,
-        source_path=body.source_path, options={"sdh_mode": body.sdh_mode} if body.sdh_mode else None,
+        source_path=body.source_path, options=_options(body),
         context_level=body.context_level,
     )
     if d.reason == "not found":
         raise HTTPException(404, "episode not found")
     return _decision_message(d)
+
+
+@router.post("/episodes/{episode_id}/fix-direction")
+async def fix_episode_direction(episode_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    owner = await session.get(Episode, episode_id, options=[selectinload(Episode.subtitles)])
+    if owner is None:
+        raise HTTPException(404, "episode not found")
+    return await _fix_direction(services, owner)
+
+
+@router.post("/episodes/{episode_id}/delete-subtitle")
+async def delete_episode_subtitle(
+    episode_id: int, body: SubtitlePath, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services),
+):
+    owner = await session.get(Episode, episode_id, options=[selectinload(Episode.subtitles)])
+    if owner is None:
+        raise HTTPException(404, "episode not found")
+    return await _delete_subtitle(services, owner, body.path)
 
 
 @router.post("/episodes/{episode_id}/rescan")

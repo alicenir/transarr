@@ -61,12 +61,18 @@ async def test_cache_reused_for_identical_lines(services, world, sessionmaker_):
         rid = (await s.execute(select(TranslationRequest.id))).scalar_one()
     await services.translator.run(rid)
     calls = len(world.llm_calls)
-    await services.translator.reset_for_retry(rid)  # start over: every line from cache
+    async with sessionmaker_() as s:  # one that stopped halfway gets back every line that was paid for
+        (await s.get(TranslationRequest, rid)).status = "failed"
+        await s.commit()
+    await services.translator.reset_for_retry(rid)
     r = await services.translator.run(rid)
     assert r.status == "completed" and len(world.llm_calls) == calls
     async with sessionmaker_() as s:
         lines = (await s.execute(select(TranslationLine).where(TranslationLine.request_id == rid))).scalars().all()
     assert all(ln.cache_hit and ln.service_name == "cache" for ln in lines)
+    await services.translator.reset_for_retry(rid)  # start over on a finished one: a new translation
+    r = await services.translator.run(rid)
+    assert r.status == "completed" and len(world.llm_calls) > calls
 
 
 async def test_untranslated_output_is_flagged_needs_review(services, world, sessionmaker_):

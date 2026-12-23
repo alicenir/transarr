@@ -231,6 +231,45 @@ def add_rtl_marks(text: str, mode: str = "strong") -> str:
     return "\n".join(mark_line(ln, mode) for ln in text.split("\n"))
 
 
+# ------------------------------------------------------------------ repairing a file that is already there
+_TIMECODE = re.compile(r"^\s*\d+:\d\d:\d\d[,.]\d+\s*-->")
+_OPENING = re.compile(r"^((?:\s*(?:\{[^}]*\}|<[^/>][^>]*>))*)\s*")
+_CLOSING = re.compile(r"\s*((?:</[^>]+>\s*)*)$")
+_PUNCT_BEFORE_TAG = re.compile(r"^([.?!,:;]+)((?:<[^/>][^>]*>)+)")
+_STARTS_WITH_END = re.compile(rf"^[\"'\-\u2013]*(?!\.\.)[.?!,:;][\"'\-\u2013\s]*[{_RTL_RANGE}]")
+_ENDS_WITH_END = re.compile(r"[.?!,:;\u2026][\"'\s]*$")
+
+
+def typed_backwards(lines: list[str]) -> bool:
+    """The full stops and question marks were typed at the start of the lines, for players that start from the left.
+
+    Judged over the whole file: a single line that starts with a full stop is only a slip.
+    """
+    plain = [strip_markup(strip_bidi(ln)).strip() for ln in lines]
+    starts = sum(1 for ln in plain if _STARTS_WITH_END.match(ln))
+    ends = sum(1 for ln in plain if _ENDS_WITH_END.search(ln))
+    return starts >= 3 and starts > 2 * ends
+
+
+def repair_srt(text: str, mode: str = "strong") -> str:
+    """The same SubRip file with today's direction marks. Words, line breaks, numbers and times stay as they are."""
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    spoken = [i for i, ln in enumerate(lines) if _has_rtl(ln) and not _TIMECODE.match(ln)]
+    backwards = typed_backwards([lines[i] for i in spoken])
+    for i in spoken:
+        line = _PUNCT_BEFORE_TAG.sub(r"\2\1", strip_bidi(lines[i]).strip())
+        opening = _OPENING.match(line).group(1)  # type: ignore[union-attr]
+        rest = line[_OPENING.match(line).end():]  # type: ignore[union-attr]
+        closing = _CLOSING.search(rest).group(1)  # type: ignore[union-attr]
+        core = rest[: _CLOSING.search(rest).start()]  # type: ignore[union-attr]
+        if "<" in core or "{" in core:  # a tag in the middle of the line: only the direction of the whole is safe to set
+            core = f"{RLE}{core}{PDF}" if mode == "strong" else RLM + core if mode == "standard" else core
+        else:
+            core = mark_line(_flip_line(core) if backwards else core, mode)
+        lines[i] = f"{opening}{core}{closing}"
+    return "\n".join(lines)
+
+
 def format_text(text: str, target_lang: str, mode: str = "strong", max_chars: int = 42, max_lines: int = 2) -> str:
     wrapped = smart_wrap(text, max_chars, max_lines)
     return add_rtl_marks(wrapped, mode) if languages.is_rtl(target_lang) else wrapped

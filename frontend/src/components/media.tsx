@@ -21,7 +21,7 @@ export const StatusText = ({ status, progress }: { status: ReqStatus; progress?:
 
 const badge = "inline-flex min-h-9 items-center gap-1.5 rounded-chip px-2.5 text-sm font-medium whitespace-nowrap";
 
-function TargetBadge({ lang, t, own }: { lang: string; t: TargetState; own: boolean }) {
+function TargetBadge({ lang, t, own, onOpen }: { lang: string; t: TargetState; own: boolean; onOpen: () => void }) {
   const { name } = useLangs();
   const r = t.request;
   if (r && isActive(r.status))
@@ -31,6 +31,7 @@ function TargetBadge({ lang, t, own }: { lang: string; t: TargetState; own: bool
     </Link>;
   if (r?.status === "needs_review")
     return <Link href={`/check/${r.id}`} title={`${plural(r.flagged, "line")} to check`} className={`${badge} bg-s2 text-warn`}><Icon name="warn" size={14} />{code(lang)} <span className="num">{r.flagged}</span> to check</Link>;
+  if (t.state === "have" && own) return <button type="button" title={`${name(lang)} subtitles present. Translate again, fix or delete`} onClick={onOpen} className={`${badge} bg-s2 text-ok hover:bg-s3`}>{code(lang)}<Icon name="check" size={14} /></button>;
   if (t.state === "have") return <span title={`${name(lang)} subtitles present`} className={`${badge} bg-s2 text-ok`}>{code(lang)}<Icon name="check" size={14} />{!own && t.in_video && "in the video"}</span>;
   if (t.state === "invalid") return <span title={`The file is labelled ${name(lang)} but isn't written in ${name(lang)}`} className={`${badge} bg-s2 text-bad`}><Icon name="warn" size={14} />{code(lang)} wrong language</span>;
   if (t.state === "missing" && t.in_video) return <span title={`The video has a ${name(lang)} track built in, but there is no separate ${name(lang)} file`} className={`${badge} text-mute`}>{code(lang)} only in the video</span>;
@@ -38,7 +39,7 @@ function TargetBadge({ lang, t, own }: { lang: string; t: TargetState; own: bool
 }
 
 /** Every subtitle a title has. Source badges are buttons: click one to translate from it. */
-export function Badges({ item, onPick }: { item: MediaItem; onPick: (s: Sub) => void }) {
+export function Badges({ item, onPick }: { item: MediaItem; onPick: (s: Sub | null) => void }) {
   const targets = Object.entries(item.targets);
   const isTarget = (l: string | null) => l !== null && targets.some(([t]) => t.split("-")[0] === l.split("-")[0]);
   // the same track often exists several times (sidecar + embedded): one badge per language and caption type
@@ -52,7 +53,7 @@ export function Badges({ item, onPick }: { item: MediaItem; onPick: (s: Sub) => 
   if (item.source && !shown.some((s) => s.lang === item.source!.lang && s.caption === item.source!.caption)) shown.unshift(item.source);
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      {targets.map(([l, t]) => <TargetBadge key={l} lang={l} t={t} own={item.subtitles.some((s) => s.kind === "sidecar" && s.lang?.split("-")[0] === l.split("-")[0])} />)}
+      {targets.map(([l, t]) => <TargetBadge key={l} lang={l} t={t} onOpen={() => onPick(null)} own={item.subtitles.some((s) => s.kind === "sidecar" && s.lang?.split("-")[0] === l.split("-")[0])} />)}
       {shown.map((s) => {
         const label = `${code(s.lang)}${s.caption === "none" ? "" : ` · ${s.caption === "sdh" ? "SDH" : "forced"}`}`;
         const usable = s.kind !== "image" && s.caption !== "forced";
@@ -87,26 +88,52 @@ export function useTranslate() {
   return { busy, go };
 }
 
+const fileName = (path: string) => path.split(/[\\/]/).at(-1);
 export function TranslateDialog({ kind, item, title, initial, onClose }: { kind: Kind; item: MediaItem; title: string; initial: Sub | null; onClose: () => void }) {
   const { name } = useLangs();
   const { busy, go } = useTranslate();
-  const { ask } = useUi();
+  const { busy: fixing, run } = useAction();
+  const { ask, toast } = useUi();
   const targets = Object.entries(item.targets);
   const sources = item.subtitles.filter((s) => s.kind !== "image" && s.caption !== "forced" && !targets.some(([t]) => s.lang?.split("-")[0] === t.split("-")[0]));
   const [path, setPath] = useState(initial?.path ?? item.source?.path ?? sources[0]?.path ?? "");
   const [target, setTarget] = useState(targets.find(([, t]) => t.state !== "have")?.[0] ?? targets[0]?.[0] ?? "");
   const [sdh, setSdh] = useState("");
   const exists = item.targets[target] && item.targets[target].state !== "missing";
+  const there = item.subtitles.filter((s) => s.kind === "sidecar" && s.lang?.split("-")[0] === target.split("-")[0]);
+  const theirs = there.length > 0 && !there.some((s) => s.created_by_us);
+  const canFix = item.subtitles.some((s) => s.kind === "sidecar" && s.rtl && s.path.toLowerCase().endsWith(".srt"));
   const submit = async () => {
-    if (exists && !(await ask({ title: `Replace the ${name(target)} subtitle?`, body: `If ${title} already has a ${name(target)} file with the standard name, it will be overwritten.`, confirm: "Translate and replace", danger: true }))) return;
-    if (await go(kind, item.id, title, { target_lang: target, source_path: path, sdh_mode: sdh || null, overwrite: exists })) onClose();
+    if (exists && !(await ask({ title: `Replace the ${name(target)} subtitle?`, body: `${theirs ? `The ${name(target)} file of ${title} was not made by TransArr. ` : ""}Every line is translated again and paid for again. A ${name(target)} file with the same name is overwritten.`, confirm: "Translate and replace", danger: true }))) return;
+    if (await go(kind, item.id, title, { target_lang: target, source_path: path, sdh_mode: sdh || null, overwrite: exists, fresh: exists && !theirs })) onClose();
   };
+  const remove = async (s: Sub) => {
+    if (!(await ask({ title: `Delete the ${name(target)} subtitle?`, body: `This deletes ${fileName(s.path)} from your library folder. ${s.created_by_us ? "" : "TransArr did not make this file, so it can't bring it back. "}The video and the other subtitles stay. Bazarr or automatic translation may add a new one later.`, confirm: "Delete", danger: true }))) return;
+    await run(s.path, async () => { await api.post(`/${kind}/${item.id}/delete-subtitle`, { path: s.path }); toast(`Deleted the ${name(target)} subtitle of ${title}`); onClose(); });
+  };
+  const fix = () => run("fix", async () => {
+    const r = await api.post<{ fixed: number }>(`/${kind}/${item.id}/fix-direction`);
+    if (r.fixed) { toast(`Fixed the text direction of ${title}`); onClose(); }
+    else toast("The file already has the direction from your settings. If it still looks wrong on your TV, run the player test.", { href: "/screens", hrefLabel: "Open the player test" });
+  });
   return (
-    <Modal title={`Translate ${title}`} onClose={onClose} footer={<>
+    <Modal title={`Translate ${title}${exists ? " again" : ""}`} onClose={onClose} footer={<>
       <Button onClick={onClose}>Cancel</Button>
       <Button variant="primary" busy={!!busy} disabled={!path || !target} onClick={submit}>Translate to {name(target)}</Button>
     </>}>
       <div className="grid gap-4">
+        {there.length > 0 && <section className="grid gap-4 rounded-ctl bg-s2 p-4">
+          {there.map((s) => (
+            <div key={s.path} className="flex flex-wrap items-center gap-3">
+              <div className="min-w-0 flex-1 basis-60"><h3 className="font-semibold">The {name(target)} file now</h3><p className="mt-1 text-sm wrap-anywhere text-soft">{fileName(s.path)}. {s.created_by_us ? "Made by TransArr." : "Not made by TransArr."}</p></div>
+              <Button className="bg-s3! text-bad!" busy={fixing === s.path} onClick={() => remove(s)}>Delete</Button>
+            </div>
+          ))}
+          {canFix && <div className="flex flex-wrap items-center gap-3">
+            <p className="min-w-0 flex-1 basis-60 text-sm text-soft">Full stops or question marks on the wrong side? Fixing that is free and keeps the words.</p>
+            <Button className="bg-s3!" busy={fixing === "fix"} onClick={fix}>Fix the direction</Button>
+          </div>}
+        </section>}
         <Labeled label="From">{(id) => <select id={id} className="field" value={path} onChange={(e) => setPath(e.target.value)}>
           {sources.map((s) => <option key={s.id} value={s.path}>{s.lang_name}{s.caption === "sdh" ? " (SDH)" : ""} · {s.kind === "sidecar" ? s.path.split(/[\\/]/).at(-1) : `inside the video${s.title ? `, ${s.title}` : ""}`}</option>)}
         </select>}</Labeled>

@@ -61,7 +61,8 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
 7. **Auth** is optional. When on, every API route and the WebSocket need a session or `X-Api-Key`.
    Webhooks follow the same rule; the URLs shown in Settings carry the key.
 8. **Deleting**: only files TransArr wrote, unchanged, inside the library, whose video is gone
-   (`files.py`). A sync that would drop many titles at once holds them and asks.
+   (`files.py`). The one exception: a person may delete a title's translation, whoever made it, from the title's
+   page after confirming; never a subtitle in a source language. A sync that would drop many titles at once holds them and asks.
 9. **Money**: a batch stops at its spending limit and pauses when a service refuses; choosing a context
    level for one batch never changes the setting that automation uses.
 10. Pure logic (parser, validator, formatter, selection) does no I/O, so it stays unit-testable.

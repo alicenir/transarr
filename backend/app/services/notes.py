@@ -25,9 +25,9 @@ def parse(text: str) -> list[dict]:
             points = []
             out.append({"version": m[1], "date": m[2], "items": points})
         elif line.startswith("- "):
-            points.append(line[2:].strip())
+            points.append(line[2:].strip().replace("`", ""))
         elif line.startswith("  ") and line.strip() and points:
-            points[-1] += " " + line.strip()
+            points[-1] += " " + line.strip().replace("`", "")
     for v in out:
         v["items"] = [{"lead": m[1], "text": m[2]} if (m := _LEAD.match(p)) else {"lead": "", "text": p} for p in v["items"]]
     return out

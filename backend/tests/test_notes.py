@@ -12,7 +12,7 @@ Some words.
 
 - **Big thing:** does a lot
   on two lines.
-- Small thing.
+- Small thing in `a.yml`.
 
 ## 99.0.0
 
@@ -33,7 +33,7 @@ def _http(text="", status=200):
 
 def test_reads_the_file():
     assert notes.parse(TEXT) == [
-        {"version": "99.1.0", "date": "2027-01-02", "items": [{"lead": "Big thing:", "text": "does a lot on two lines."}, {"lead": "", "text": "Small thing."}]},
+        {"version": "99.1.0", "date": "2027-01-02", "items": [{"lead": "Big thing:", "text": "does a lot on two lines."}, {"lead": "", "text": "Small thing in a.yml."}]},
         {"version": "99.0.0", "date": None, "items": [{"lead": "Only a lead", "text": ""}]},
     ]
     assert notes.parse("") == []

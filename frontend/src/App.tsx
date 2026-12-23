@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bar, Empty, Icon, LinkButton, Loading, PageHead, Problem, UiProvider, type IconName } from "./components/ui";
 import { api, useApi, type AuthState, type Settings, type Status } from "./lib/api";
 import { applyTheme } from "./lib/theme";
@@ -6,6 +6,7 @@ import { LangProvider, TargetProvider, useTarget } from "./lib/langs";
 import { LiveProvider, useLiveStatus } from "./lib/live";
 import { Link, useLocation } from "./lib/router";
 import { BulkPage } from "./pages/Bulk";
+import { ReleaseNotesWindow } from "./components/ReleaseNotes";
 import { Login, Logo, Onboarding } from "./pages/Entry";
 import { LibraryPage } from "./pages/Library";
 import { LogPage } from "./pages/Log";
@@ -52,8 +53,13 @@ function useFoot() {
 
 /** A newer version is out, or this one was just installed. */
 function VersionNote({ status }: { status: Status | null }) {
-  const text = status?.update ? `Version ${status.update} is out` : status?.whats_new ? `What's new in ${status.version}` : null;
-  return text && <Link href="/settings/system" className="press block rounded-ctl bg-info-bg p-3.5 text-sm font-medium text-info">{text}</Link>;
+  const [notes, setNotes] = useState(false);
+  const look = "press block w-full rounded-ctl bg-info-bg p-3.5 text-left text-sm font-medium text-info";
+  return (<>
+    {status?.update ? <Link href="/settings/system" className={look}>Version {status.update} is out</Link>
+      : status?.whats_new && <button type="button" aria-haspopup="dialog" onClick={() => setNotes(true)} className={look}>What's new in {status.version}</button>}
+    {notes && <ReleaseNotesWindow onClose={() => setNotes(false)} />}
+  </>);
 }
 
 function Foot() {

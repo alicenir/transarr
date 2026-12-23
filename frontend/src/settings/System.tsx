@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { ReleaseNotesWindow } from "../components/ReleaseNotes";
 import { Button, Icon, Labeled, LinkButton, Loading, Spinner, Toggle, useAction, useUi } from "../components/ui";
-import { api, errText, useApi, type AuthState, type BackupInfo, type BackupList, type ReleaseNotes, type RestoreResult, type Status } from "../lib/api";
+import { api, errText, useApi, type AuthState, type BackupInfo, type BackupList, type RestoreResult, type Status } from "../lib/api";
 import { moment } from "../lib/format";
 import { useLive } from "../lib/live";
 import { CopyRow } from "./Connections";
@@ -70,39 +71,6 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
   );
 }
 
-const day = (iso: string) => new Date(`${iso}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-
-function Points({ items }: { items: ReleaseNotes["items"] }) {
-  return (
-    <ul className="grid max-w-[70ch] list-disc gap-1.5 pl-5 text-soft marker:text-mute">
-      {items.map((x) => <li key={x.lead + x.text}>{x.lead && <strong className="font-medium text-text">{x.lead} </strong>}{x.text}</li>)}
-    </ul>
-  );
-}
-function Versions({ list }: { list: ReleaseNotes[] }) {
-  return <div className="grid gap-5">{list.map((v) => <section key={v.version} className="grid gap-2"><h3 className="font-semibold">{v.version}{v.date && <span className="ml-2 text-sm font-normal text-mute">{day(v.date)}</span>}</h3><Points items={v.items} /></section>)}</div>;
-}
-
-/** Release notes, from the file that came with this version. */
-export function WhatsNew() {
-  const { data, error } = useApi<{ notes: ReleaseNotes[] }>("/updates/notes");
-  useEffect(() => {
-    if (data) void api.post("/updates/notes/seen").then(() => window.dispatchEvent(new Event("transarr:settings"))).catch(() => undefined);
-  }, [data]);
-  const [now, ...before] = data?.notes ?? [];
-  return (
-    <Card title="What's new" help={HELP.whats_new} sub={now && `In version ${now.version}${now.date ? `, ${day(now.date)}` : ""}.`}>
-      {now ? <Points items={now.items} /> : error || data ? <p className="text-mute">The release notes could not be read.</p> : <Loading />}
-      {before.length > 0 && (
-        <details>
-          <summary className="inline-flex min-h-11 items-center text-mute hover:text-text">Earlier versions</summary>
-          <div className="mt-3"><Versions list={before} /></div>
-        </details>
-      )}
-    </Card>
-  );
-}
-
 type Looked = { version: string; update: string | null; ready: boolean | null };
 
 export function System() {
@@ -111,6 +79,7 @@ export function System() {
   const { busy, run } = useAction();
   const { ask } = useUi();
   const [looked, setLooked] = useState<Looked | null>(null);
+  const [notes, setNotes] = useState(false);
   const loaded = useRef<string | null>(null); // the version this page came from
   if (status && !loaded.current) loaded.current = status.version;
   const hook = s.update_hook.set;
@@ -130,8 +99,6 @@ export function System() {
   useEffect(() => {
     if (known && hook && !updating) void api.post<Looked>("/updates/check").then(setLooked).catch(() => undefined);
   }, [known, hook, updating]);
-  const { data: news, reload: reloadNews } = useApi<{ coming: ReleaseNotes[] }>("/updates/notes");
-  useEffect(() => { if (looked?.update) void reloadNews(); }, [looked?.update, reloadNews]);
   if (!status) return <Loading />;
   const update = looked ? looked.update : known;
   const start = async () => {
@@ -155,23 +122,19 @@ export function System() {
           {!hook ? <p className="mt-1 text-info">In Portainer, open the stack, press Pull and redeploy and switch on Re-pull image. With Docker Compose, run docker compose pull and docker compose up -d. Your settings and history stay.</p>
             : looked?.ready ? <div className="mt-3"><Button variant="primary" busy={busy === "update"} onClick={() => void start()}>Update now</Button></div>
               : <p className="mt-1 text-info">{looked?.ready === false ? "GitHub is still building it. Check for updates again in a few minutes." : "Checking whether it can be downloaded yet. If the button doesn't appear, press Check for updates."}</p>}
-          {!!news?.coming.length && (
-            <div className="mt-5 grid gap-3">
-              <h3 className="font-medium text-info">What it brings</h3>
-              {news.coming.length === 1 ? <Points items={news.coming[0].items} /> : <Versions list={news.coming} />}
-            </div>
-          )}
         </div>
       )}
       {!updating && status.update_problem && <p role="alert" className="flex items-start gap-2.5 text-warn"><Icon name="warn" size={18} className="mt-0.5 shrink-0" /><span className="min-w-0">The last update did not work. {status.update_problem}</span></p>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button icon="refresh" busy={busy === "look"} disabled={!!updating} onClick={look}>Check for updates</Button>
+        <Button icon="doc" aria-haspopup="dialog" onClick={() => setNotes(true)}>Release notes</Button>
         <span role="status" className="flex items-center gap-1.5 text-ok">{looked && !looked.update && <><Icon name="check" size={18} />You have the newest version</>}</span>
       </div>
       <ul className="grid gap-3">
         {rows.map(([ok, text]) => <li key={text} className="flex items-center gap-2.5"><Icon name={ok ? "check" : "warn"} size={18} className={`shrink-0 ${ok ? "text-ok" : "text-bad"}`} /><span className="min-w-0 wrap-anywhere">{text}</span></li>)}
       </ul>
       <SwitchRow k="update_check" label="Tell me when a new version is out" hint="Looks at the project's page on GitHub once a day. Nothing about you or your library is sent." />
+      {notes && <ReleaseNotesWindow onClose={() => setNotes(false)} />}
     </Card>
   );
 }

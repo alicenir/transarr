@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "transarr"
-version = "3.7.1"
+version = "3.7.2"
 description = "Self-hosted subtitle translator for Radarr/Sonarr libraries, with first-class Hebrew / RTL output"
 requires-python = ">=3.12"
 dependencies = [

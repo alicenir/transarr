@@ -54,7 +54,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["security", "Ask for a username and password", "login auth password"],
   ["security", "API key", "token webhook"],
   ["system", "Check for updates", "new version upgrade github"],
-  ["system", "What's new", "release notes changelog changes version history"],
+  ["system", "Release notes", "what's new changelog changes version history"],
   ["system", "Update with one button", "portainer webhook install upgrade gitops"],
   ["system", "Install new versions by itself", "automatic update auto upgrade"],
   ["system", "Tell me when a new version is out", "update upgrade version github portainer docker"],

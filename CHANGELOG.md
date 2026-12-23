@@ -2,6 +2,11 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.7.2 (2026-12-23)
+
+- **Release notes in a window:** a button in Settings, About and backups opens them in bigger text. The note in the
+  menu after an update opens them too.
+
 ## 3.7.1 (2026-12-23)
 
 - **Bigger logo:** in the side menu and on the sign-in page, with the name below it.

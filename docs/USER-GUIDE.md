@@ -474,8 +474,7 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 - **A new version is out:** TransAI looks once a day and says so at the bottom of the menu and in
   Settings, About and backups. **Check for updates** on that page looks right away. It reads one public
   file on GitHub and sends nothing about you. The switch for the daily look is on the same page.
-- **What changed:** the release notes are on that page under **What's new**. When a newer version is out, its
-  notes are at the top, so you can read them before you update. They are also in `CHANGELOG.md` and on the
+- **What changed:** press **Release notes** on that page. When a newer version is out, its notes are at the top, so you can read them before you update. They are also in `CHANGELOG.md` and on the
   Releases page of the GitHub project.
 - **Update now, from TransAI itself:** set this up once under **Update with one button** on the same page.
   In Portainer, open the stack, copy the link beside **Webhook** and paste it in TransAI. In older versions of
@@ -498,8 +497,7 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 
 ### A stack with the Update now button
 
-Portainer's free edition only has webhooks for stacks that come from GitHub, and newer versions only offer one
-while the stack is being made. If your stack has an **Editor** tab, its text was pasted in, so make it again once.
+Portainer's free edition only has webhooks for stacks that come from GitHub. If your stack has an **Editor** tab, its text was pasted in, so make it again once.
 Your settings stay, because they are in the config folder and not in the stack.
 
 1. In TransAI, open Settings, About and backups, press **Back up now** and then **Download**.
@@ -509,7 +507,8 @@ Your settings stay, because they are in the config folder and not in the stack.
 3. **Sources**, add a source of the type Git: any name, URL `https://github.com/alicenir/transarr`, with
    **Authentication** and **Enable polling** off. (Older versions have no Sources; there you enter the URL in step 5.)
 4. Open the old stack and press **Stop this stack**. Do not delete it yet: **Start this stack** brings it back if
-   something goes wrong.
+   something goes wrong. If **Containers** still lists `transarr` afterwards, remove that one container, without
+   its volumes. Otherwise the new stack says that the name is already in use.
 5. **Stacks**, **Add stack**. Name `transai`, build method **Repository**, the source from step 3, reference
    `refs/heads/main`. The compose path is `docker-compose.portainer.yml` when your old stack was on a network with
    the other apps, otherwise `docker-compose.yml`.

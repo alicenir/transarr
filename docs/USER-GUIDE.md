@@ -157,8 +157,8 @@ checked for subtitles. Posters appear when it's done.
 
 The home page. The title says where you stand, for example "37 titles need Hebrew".
 
-- **Filters:** Everything, Needs (your language), To check, Ready. Next to them: movies, TV or both,
-  A to Z or newest first, and a search.
+- **Filters:** Everything, Needs (your language), To check, Ready. On a phone the first two are called
+  All and Missing. Next to them: movies, TV or both, A to Z or newest first, and a search.
 - **Posters or list:** the two buttons next to the search. The list shows one row per title with its
   status, handy for big libraries. Your choice is remembered.
 - **What's under each poster:**

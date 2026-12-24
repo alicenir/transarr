@@ -2,6 +2,12 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.9.1 (2026-12-24)
+
+- **Better filter bars on a phone:** the bar in the Library (All, Missing, To check, Ready) now fits the screen, with
+  nothing cut off at the side. The same goes for Stats, Tasks and Log, the check page and the player test.
+- **Guide on a phone:** "On this page" is now a list you open, instead of a long row to swipe.
+
 ## 3.9.0 (2026-12-24)
 
 - **Exact timing:** when the video has a subtitle inside in the same language, every translated line now gets its exact

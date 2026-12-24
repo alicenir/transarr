@@ -182,7 +182,7 @@ export function LibraryPage() {
       </PageHead>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Chips<Filter> label="Show" value={filter} onChange={(v) => setQuery({ show: v === "all" ? null : v })} options={[
-          { value: "all", label: "Everything" }, { value: "need", label: `Needs ${name}` }, { value: "check", label: "To check", count: nCheck }, { value: "ready", label: "Ready" },
+          { value: "all", label: "Everything", short: "All" }, { value: "need", label: `Needs ${name}`, short: "Missing" }, { value: "check", label: "To check", count: nCheck }, { value: "ready", label: "Ready" },
         ]} />
         <div className="flex w-full flex-wrap gap-2 lg:w-auto">
           <select aria-label="Movies or TV" className="field min-h-12! w-auto! flex-1" value={kind} onChange={(e) => setQuery({ kind: e.target.value || null })}><option value="">Movies and TV</option><option value="movie">Movies</option><option value="show">TV shows</option></select>

@@ -83,7 +83,7 @@ export function ScreensPage() {
           <a href="/api/screens/clip/subtitle" download className="inline-flex min-h-12 items-center rounded-ctl px-4 text-mute hover:text-text">Download the subtitle</a>
         </div>
         <div className="mt-5 flex flex-wrap items-end gap-4">
-          <Chips label="Which screen are you testing?" value={who} onChange={(v) => { setWho(v); setSeen(null); }} options={[...data.players.map((p) => ({ value: String(p.id), label: p.name })), { value: "new", label: data.players.length ? "Add a player" : "New player" }]} />
+          {data.players.length > 0 && <Chips label="Which screen are you testing?" value={who} onChange={(v) => { setWho(v); setSeen(null); }} options={[...data.players.map((p) => ({ value: String(p.id), label: p.name })), { value: "new", label: "Add a player" }]} />}
           {who === "new" && <div className="w-full max-w-72"><Labeled label="Name of this screen">{(id) => <input id={id} className="field" value={fresh} onChange={(e) => setFresh(e.target.value)} />}</Labeled></div>}
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

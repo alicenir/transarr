@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CheckupCard } from "../components/Checkup";
 import { KeptCard } from "../components/Kept";
-import { Bar, btnClass, Button, Choices, Icon, LinkButton, Loading, PageHead, Problem, Spinner, useAction, useUi } from "../components/ui";
+import { Bar, Button, Choices, Icon, LinkButton, Loading, PageHead, Problem, segBar, segClass, Spinner, useAction, useUi } from "../components/ui";
 import { api, useApi, type Leftover, type Settings, type Stats, type Task } from "../lib/api";
 import { ago, count, plural } from "../lib/format";
 import { useTarget } from "../lib/langs";
@@ -14,9 +14,9 @@ const RUNS: [string, string][] = [["15 * * * *", "every hour"], ["0 */6 * * *", 
 /** Tasks and Log; on phones also Stats, which has no room in the bottom bar. */
 export function TasksTabs({ here }: { here: "tasks" | "log" }) {
   const { failures } = useLiveStatus();
-  const tab = (id: "tasks" | "log", label: string) => <Link href={`/${id}`} aria-current={here === id ? "page" : undefined} className={btnClass(here === id ? "primary" : "soft")}>{label}{id === "log" && failures > 0 && <span className={here === "log" ? "" : "text-bad"}>{count(failures)} failed</span>}</Link>;
+  const tab = (id: "tasks" | "log", label: string) => <Link href={`/${id}`} aria-current={here === id ? "page" : undefined} className={segClass(here === id)}>{label}{id === "log" && failures > 0 && <span className={`ml-2 ${here === "log" ? "" : "text-bad"}`}>{count(failures)} failed</span>}</Link>;
   return (
-    <nav aria-label="Tasks and log" className="flex gap-2">
+    <nav aria-label="Tasks and log" className={segBar}>
       {tab("tasks", "Tasks")}{tab("log", "Log")}
     </nav>
   );

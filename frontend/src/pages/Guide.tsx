@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, LinkButton, PageHead, SearchField, type IconName } from "../components/ui";
 import { guideHref, plain, searchGuide, spot, TOPICS, type Block, type Entry, type Topic } from "../lib/guide";
-import { Link, useLocation, useScrollMemory } from "../lib/router";
+import { Link, navigate, useLocation, useScrollMemory } from "../lib/router";
 import { useWide } from "../lib/wide";
 
 /** The order of the menu, and the page each topic is about. A topic that isn't listed here goes under More. */
@@ -188,7 +188,13 @@ function Reader({ row }: { row: Row }) {
   return (
     <>
       {heads.length > 2 && (
-        <nav aria-label="On this page" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:pb-0 sm:flex-wrap sm:px-0">
+        <select aria-label="On this page" className="field sm:hidden" value="" onChange={(e) => { const id = e.target.value; navigate(`/guide/${t.id}?at=${id}`); jump(id); }}>
+          <option value="" disabled>On this page</option>
+          {heads.map((p) => <option key={p.id} value={p.id!}>{plain(p.title!)}</option>)}
+        </select>
+      )}
+      {heads.length > 2 && (
+        <nav aria-label="On this page" className="hidden flex-wrap gap-2 sm:flex">
           {heads.map((p) => <Link key={p.id} href={`/guide/${t.id}?at=${p.id}`} onClick={() => jump(p.id!)} className="press inline-flex min-h-12 shrink-0 items-center rounded-ctl bg-s1 px-4 font-medium text-soft hover:bg-s2 hover:text-text">{plain(p.title!)}</Link>)}
         </nav>
       )}

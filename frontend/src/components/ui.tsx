@@ -128,13 +128,18 @@ export function PageHead({ title, help, sub, back, children }: { title: string; 
   );
 }
 
-/** Pills: pick one of a few. */
-export function Chips<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; count?: number }[]; onChange: (v: T) => void; label: string }) {
+/** A row of parts to pick one from. On a phone it's one bar as wide as the screen, and never scrolls sideways; from 640px, separate pills. */
+export const segBar = "flex w-full flex-wrap gap-1 rounded-ctl bg-s2 p-1 sm:w-auto sm:gap-1.5 sm:rounded-none sm:bg-transparent sm:p-0";
+export const segClass = (on: boolean) => `press inline-flex min-h-12 max-w-full min-w-0 flex-auto items-center justify-center rounded-chip px-2 text-sm font-medium sm:flex-none sm:rounded-ctl sm:px-[18px] sm:text-base ${on ? "bg-white text-black" : "text-soft hover:bg-s3 sm:bg-s2"}`;
+
+/** Pick one of a few. `short` is the word used on a phone. */
+export function Chips<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; short?: string; count?: number }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="group" aria-label={label} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]! sm:mx-0 sm:flex-wrap sm:px-0">
+    <div role="group" aria-label={label} className={segBar}>
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)} className={`min-h-12 shrink-0 rounded-ctl px-[18px] font-medium whitespace-nowrap press ${o.value === value ? "bg-white text-black" : "bg-s2 text-soft hover:bg-s3"}`}>
-          {o.label}{o.count ? <span className={`num ml-2 ${o.value === value ? "text-black/60" : "text-mute"}`}>{o.count.toLocaleString("en")}</span> : null}
+        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)} className={segClass(o.value === value)}>
+          {o.short ? <><span className="truncate sm:hidden">{o.short}</span><span className="hidden truncate sm:inline">{o.label}</span></> : <span className="truncate">{o.label}</span>}
+          {o.count ? <span className={`num ml-1.5 sm:ml-2 ${o.value === value ? "text-black/60" : "text-mute"}`}>{o.count.toLocaleString("en")}</span> : null}
         </button>
       ))}
     </div>

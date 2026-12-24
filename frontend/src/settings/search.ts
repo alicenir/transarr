@@ -32,6 +32,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["output", "Keep the old file for a while", "undo put back restore deleted replaced overwritten"],
   ["output", "Sound descriptions", "sdh hearing impaired hi"],
   ["output", "Check the timing first", "sync audio sound offset"],
+  ["output", "Take exact times from inside the video", "sync timing embedded track early late"],
   ["output", "Use subtitles inside the video file", "embedded tracks"],
   ["automation", "Translate automatically", "automatic schedule"],
   ["automation", "Translations per run, at most", "cap limit"],

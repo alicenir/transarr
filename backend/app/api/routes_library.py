@@ -201,6 +201,38 @@ async def dismiss_checked(body: SubtitlePath, services: Services = Depends(get_s
     return {"ok": True}
 
 
+@router.get("/matching")
+async def matching(services: Services = Depends(get_services)):
+    """Files whose timing is being corrected right now."""
+    return {"paths": list(services.retimer.busy)}
+
+
+@router.post("/movies/{movie_id}/match-timing")
+async def match_movie(movie_id: int, services: Services = Depends(get_services)):
+    return _matching(services, await services.retimer.find([movie_id], []))
+
+
+@router.post("/episodes/{episode_id}/match-timing")
+async def match_episode(
+    episode_id: int, season: bool = False, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services),
+):
+    """Correct the timing of this episode's translated file, or of every one in its ``season``."""
+    ids = [episode_id]
+    if season:
+        ep = await session.get(Episode, episode_id)
+        if ep is None:
+            raise HTTPException(404, "episode not found")
+        ids = list((await session.execute(select(Episode.id).where(
+            Episode.show_id == ep.show_id, Episode.season_number == ep.season_number))).scalars())
+    return _matching(services, await services.retimer.find([], ids))
+
+
+def _matching(services: Services, found: list) -> dict:
+    if not found:
+        raise HTTPException(409, "There is no translated SRT file to correct, or it's being translated right now.")
+    return {"started": services.retimer.start(found)}
+
+
 @router.get("/kept")
 async def kept_files(movie_id: int | None = None, episode_id: int | None = None, services: Services = Depends(get_services)):
     """Subtitle files that were replaced, changed or deleted, newest first."""

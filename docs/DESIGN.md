@@ -72,10 +72,18 @@ the whole video, minutes on a NAS, so it is only done when there is no file.
 
 - A translation keeps the timing of its source, so a source made for another release wastes the money.
   Before a separate subtitle file is translated, its lines are compared with the sound of the video.
-- Twelve samples of 20 seconds, spread over the video, become a loudness curve of the voice range. The
+- When the video has a text track in the same language with the same words, that is better than the sound:
+  `align.py` matches the two word by word (runs of three words first, then what is left between them), and
+  every line that starts or ends with a cue of the track takes its time exactly. Other lines follow their
+  neighbours; at a cut, the side their words are on. A translated file without history borrows the words of
+  the source with the same times. The track is first held against the sound, because a file with its own
+  wrong times can have been put into the video. If it doesn't fit, it isn't used at all.
+- This reads the whole video, against the rule above. A wrong timing spoils the whole translation, so it
+  is worth the minutes; there is a switch.
+- Otherwise the sound decides. Twelve samples of 20 seconds, spread over the video, become a loudness curve of the voice range. The
   shift and speed at which it agrees best with the lines is the right timing. No AI, and no more than
   about 1 GB read from a big file, so it takes up to a minute on a NAS.
-- It is about half a second exact, so less than a second is never called wrong.
+- The sound is about half a second exact, so less than a second is never called wrong by it.
 - When the first and last parts fit at different shifts, a scene is missing or extra. That can't be
   corrected by moving everything, so it is only reported.
 - No clear answer never blocks a translation. A clear mismatch stops it before anything is paid, and

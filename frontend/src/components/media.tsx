@@ -3,6 +3,7 @@ import { api, useApi, type KeptList, type MediaItem, type ModelChoice, type Movi
 import { money, plural } from "../lib/format";
 import { Link } from "../lib/router";
 import { useLangs } from "../lib/langs";
+import { useLive } from "../lib/live";
 import { KeptOfTitle, usePutBack } from "./Kept";
 import { Button, Icon, Labeled, Modal, Spinner, TONE, useAction, useUi, type Tone } from "./ui";
 
@@ -125,6 +126,21 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
     if (r.fixed) { toast(`Fixed the text direction of ${title}`); onClose(); }
     else toast("The file already has the direction from your settings. If it still looks wrong on your TV, run the player test.", { href: "/screens", hrefLabel: "Open the player test" });
   });
+  const { data: matching, reload: reloadMatching } = useApi<{ paths: string[] }>("/matching");
+  const [answer, setAnswer] = useState<string | null>(null);
+  const srt = there.filter((s) => s.path.toLowerCase().endsWith(".srt"));
+  const timing = srt.some((s) => matching?.paths.includes(s.path));
+  useLive({
+    "timing.match": (r) => { if (srt.some((s) => s.path === r.path)) setAnswer(r.text); void reloadMatching(); },
+    reconnected: () => void reloadMatching(),
+  });
+  const retime = (season: boolean) => run(season ? "season" : "time", async () => {
+    if (kept && !kept.enabled && !(await ask({ title: "Correct the timing?", body: "Only the times change, every word stays. Keeping old files is switched off, so a file without a history in TransAI can't be put back.", confirm: "Correct it" }))) return;
+    setAnswer(null);
+    const r = await api.post<{ started: number }>(`/${kind}/${item.id}/match-timing${season ? "?season=true" : ""}`);
+    if (season) toast(r.started ? `Correcting the timing of ${plural(r.started, "file")}, one after the other. The Log shows each result.` : "These files are already being corrected.");
+    await reloadMatching();
+  });
   return (
     <Modal title={`Translate ${title}${exists ? " again" : ""}`} onClose={onClose} footer={<>
       <Button onClick={onClose}>Cancel</Button>
@@ -141,6 +157,13 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
           {canFix && <div className="flex flex-wrap items-center gap-3">
             <p className="min-w-0 flex-1 basis-60 text-sm text-soft">Full stops or question marks on the wrong side? Fixing that is free and keeps the words.</p>
             <Button className="bg-s3!" busy={fixing === "fix"} onClick={fix}>Fix the direction</Button>
+          </div>}
+          {srt.length > 0 && <div className="flex flex-wrap items-center gap-3">
+            <p aria-live="polite" className="min-w-0 flex-1 basis-60 text-sm text-soft">{timing ? "Correcting the timing. This reads the whole video, so it can take a few minutes. You can close this window." : answer ?? "Do the lines come too early or too late? Correcting that is free and keeps the words."}</p>
+            <span className="flex flex-wrap gap-2.5">
+              <Button className="bg-s3!" busy={timing || fixing === "time"} disabled={timing || !!fixing} onClick={() => retime(false)}>Correct the timing</Button>
+              {kind === "episodes" && <Button className="bg-s3!" busy={fixing === "season"} disabled={!!fixing} onClick={() => retime(true)}>Whole season</Button>}
+            </span>
           </div>}
         </section>}
         <KeptOfTitle kind={kind} id={item.id} onDone={onClose} />

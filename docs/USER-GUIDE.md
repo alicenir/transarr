@@ -309,9 +309,18 @@ and the file is left alone until you press **Replace that file**.
 ## 9. Timing against the sound
 
 A translation keeps the timing of the subtitle it came from. If that subtitle was made for another
-release of the film, every line is early or late, and the money is wasted. So before translating,
-TransAI listens to twelve short moments of the video and compares them with the lines. It uses no AI
-and costs nothing; it takes up to a minute.
+release of the film, every line is early or late. So before translating, TransAI checks the timing. It
+uses no AI and costs nothing.
+
+**When the video has a subtitle inside in the same language,** its times are the right ones: it was
+made with the video. TransAI finds the same words in both and gives every line its exact time. This
+also repairs lines that are off by less than a second, lines that drift, and scenes that are missing
+or extra. Lines of a scene that isn't in your video are not shown. TransAI has to read the whole video
+for it, which takes a few minutes for a big film. Turn it off with **Take exact times from inside the
+video** in Settings, Subtitle files, Source subtitles.
+
+**Without one,** or when it has other words, TransAI listens to twelve short moments of the video and
+compares them with the lines. That takes up to a minute and is about half a second exact:
 
 - **The lines fit the sound:** it goes ahead.
 - **The lines don't fit, but the video has a subtitle track inside in the same language:** TransAI
@@ -323,9 +332,14 @@ and costs nothing; it takes up to a minute.
   missing or extra. **Use another subtitle** is the fix; **Translate anyway** is there too.
 - **No clear answer:** it never blocks a translation.
 
+**Correct a subtitle you already have:** open the movie or episode, press **Translate again**, then
+**Correct the timing**. For an episode, **Whole season** does all its translated files, one after the
+other. Nothing is translated again and every word stays. It also works for files whose history you
+cleared, and for files TransAI didn't make. The result is in the window and in the Log, and the old
+file can be put back.
+
 For a finished title, the **Timing** box on its check page has **Check the timing**, **Correct the
 timing** and **Put the lines back**. Turn the check off in Settings, Subtitle files, Source subtitles.
-Subtitle tracks inside the video are not checked: they were made with it.
 
 ## 10. Right-to-left screens
 
@@ -443,7 +457,8 @@ Move them up or down to change the order.
 
 - **Sound descriptions** (lines like [door slams] and speaker names): translate them, remove them and
   keep the dialogue, or skip lines that have them.
-- **Check the timing first:** see [Timing against the sound](#9-timing-against-the-sound).
+- **Check the timing first** and **Take exact times from inside the video:** see
+  [Timing against the sound](#9-timing-against-the-sound).
 - **Prefer subtitles without sound descriptions:** when a title has both `en.srt` and `en.hi.srt`.
 - **Use subtitles inside the video file:** when there is no separate file, the text track is
   extracted.
@@ -614,8 +629,8 @@ Fix it in Settings, AI services, then **Continue** in the queue. Finished lines 
 **Punctuation on the wrong side, or boxes around words.** Run the screen test (see [Right-to-left screens](#10-right-to-left-screens)) for that
 player.
 
-**The lines are a few seconds early or late.** Open the title's check page, **Check the timing**, then
-**Correct the timing**.
+**The lines are early or late.** Open the movie or episode, press **Translate again**, then **Correct the
+timing**. It's free and nothing is translated again.
 
 **Plex doesn't show the new subtitle.** In Settings, Connections, test Plex: it should list your
 libraries. Plex may need a minute after the scan. In Plex, *Scan my library automatically* doesn't

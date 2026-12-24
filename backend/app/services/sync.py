@@ -79,8 +79,16 @@ def _stamp(ms: int) -> str:
 
 
 def shift_srt(text: str, move: dict) -> str:
-    """The same SubRip text with every time corrected. A subtitle that would end before the video starts is dropped."""
+    """The same SubRip text with every time corrected. A subtitle that would end before the video starts is dropped.
+    ``move`` is one shift and speed for all, or a ``map`` of old to new times (align.py)."""
     out: list[str] = []
+    places = move.get("map")
+
+    def place(start: int, end: int) -> tuple[int, int]:
+        if places is None:
+            return moved(start, move), moved(end, move)
+        return places.get(f"{start}-{end}", (start, end))
+
     for block in re.split(r"\n[ \t]*\n+", text.replace("\r\n", "\n")):
         lines, drop = block.split("\n"), False
         for i, ln in enumerate(lines):
@@ -88,8 +96,8 @@ def shift_srt(text: str, move: dict) -> str:
             if not m:
                 continue
             h1, m1, s1, f1, h2, m2, s2, f2 = (m.group(k) for k in (2, 3, 4, 5, 7, 8, 9, 10))
-            start, end = (moved((int(h) * 60 + int(mi)) * 60000 + int(s) * 1000 + int(f.ljust(3, "0")), move)
-                          for h, mi, s, f in ((h1, m1, s1, f1), (h2, m2, s2, f2)))
+            start, end = place(*((int(h) * 60 + int(mi)) * 60000 + int(s) * 1000 + int(f.ljust(3, "0"))
+                                 for h, mi, s, f in ((h1, m1, s1, f1), (h2, m2, s2, f2))))
             drop = end <= 0
             lines[i] = f"{m.group(1)}{_stamp(start)}{m.group(6)}{_stamp(end)}{m.group(11)}"
             break
@@ -105,6 +113,7 @@ def combine(first: dict | None, then: dict) -> dict:
 
 
 Span = tuple[int, int]
+Line = tuple[int, int, str]
 Sample = tuple[int, list[float]]  # where it starts in the video (ms), and its loudness curve
 
 

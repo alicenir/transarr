@@ -28,7 +28,7 @@ backend/app/connectors/  radarr, sonarr, bazarr, mediaserver (Plex, Jellyfin), p
 backend/app/services/    library (sync + path mapping), selection (what's missing, best source),
                          automation (scheduled runs), bulk (estimate + batches), tasks (cron),
                          translator (queue + workers), router (AI services), story (context),
-                         validator, parser, rtl_formatter, screens (player test), frames (stills), sync (timing against the sound),
+                         validator, parser, rtl_formatter, screens (player test), frames (stills), sync (timing against the sound), align (exact times from the track inside the video), retime (the Correct the timing button),
                          files (what we wrote, leftovers), journal (the log people read),
                          lang_detect, glossary, auth, events (WebSocket bus), notify (Telegram, Discord),
                          stats (the Stats page; StatDaily and StatTally outlive cleared history),

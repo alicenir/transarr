@@ -31,6 +31,7 @@ from .db import dispose_db, get_engine, init_db, session_factory
 from .deps import Services
 from .models import TranslationRequest
 from .services.checkup import Checkup
+from .services.retime import Retimer
 from .services.automation import Automation
 from .services import stats as stats_mod
 from .services.bulk import Bulk
@@ -166,7 +167,7 @@ async def build_services(
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
     return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer, Undo(sm, store),
-                    checkup, updater)
+                    checkup, updater, Retimer(sm, store, translator, library.notify_written))
 
 
 @asynccontextmanager
@@ -196,6 +197,7 @@ async def lifespan(app: FastAPI):
         await svc.tasks.stop()
         await svc.upgrades.stop()
         await svc.updater.stop()
+        await svc.retimer.stop()
         await svc.translator.stop()
         await svc.notifier.aclose()
         await svc.registry.aclose()

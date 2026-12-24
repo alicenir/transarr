@@ -39,6 +39,7 @@ from ..models import (
 from ..settings_store import SettingsStore
 from . import files, stats, story, sync, undo
 from . import parser as P
+from .align import Fit, align
 from .credit import credit_text, free_slot
 from .events import bus
 from .glossary import GlossaryContext, load_glossary
@@ -908,8 +909,9 @@ class Translator:
 
     async def use_track(self, session: AsyncSession, req: TranslationRequest) -> bool:
         """The subtitle file doesn't fit the sound: take the track inside the video in the same language, which does."""
-        state = (json.loads(req.options_json or "{}").get("timing") or {}).get("state")
-        if req.total_lines or state not in ("off", "cut") or not self.store["use_embedded_subtitles"]:
+        opts = json.loads(req.options_json or "{}")
+        state = (opts.get("timing") or {}).get("state")
+        if req.total_lines or state not in ("off", "cut") or opts.get("track_off") or not self.store["use_embedded_subtitles"]:
             return False
         if probe_mod.split_embedded_ref(req.source_path)[1] is not None or is_sound(req.source_path):
             return False
@@ -1016,23 +1018,70 @@ class Translator:
         )
 
     # ------------------------------------------------------------------ timing
+    async def track_lines(self, video: str, movie_id: int | None, episode_id: int | None, lang: str | None) -> list[sync.Line] | None:
+        """The subtitle inside the video in this language. Its times are the right ones: it was made with the video."""
+        s = self.store
+        if not s["match_track"] or not s["use_embedded_subtitles"] or not lang or not (movie_id or episode_id):
+            return None
+        q = select(Subtitle).where(Subtitle.movie_id == movie_id if movie_id else Subtitle.episode_id == episode_id,
+                                   Subtitle.kind == "embedded")
+        async with self.sessionmaker() as session:
+            rows = [r for r in (await session.execute(q)).scalars() if Path(probe_mod.split_embedded_ref(r.path)[0]) == Path(video)]
+        track = pick_source(rows, [lang], [], s["prefer_non_sdh_source"])
+        if track is None:
+            return None
+        try:
+            with tempfile.TemporaryDirectory(prefix="transarr-") as td:
+                cues = (await resolve_source(track.path, Path(td))).cues
+        except Exception as e:  # noqa: BLE001  the sound can still tell
+            log.warning("could not read the subtitle inside the video for its timing: %s", type(e).__name__)
+            return None
+        return [(c.start_ms, c.end_ms, c.text) for c in cues]
+
+    async def compare_timing(
+        self, video: str, lines: list[sync.Line], movie_id: int | None, episode_id: int | None, lang: str | None,
+    ) -> tuple[Fit | sync.Timing, bool]:
+        """Do these lines fit the video? To the millisecond when it has a subtitle inside with the same words, else by the sound.
+        Also says whether that subtitle itself turned out not to fit the sound, so nobody takes its times."""
+        track = await self.track_lines(video, movie_id, episode_id, lang)
+        fit = await asyncio.to_thread(align, lines, track) if track else None
+        if fit is None:
+            return await sync.check(video, lines), False
+        log.info("timing compared with the track in the video: %s, %d of %d lines, usually %d ms, %d at most, %.0f%% of the words",
+                 fit.state, fit.changed, len(lines), fit.typical_ms, fit.most_ms, fit.share * 100)
+        heard = await sync.check(video, track if fit.state == "off" else lines)
+        if heard.state not in ("off", "cut"):
+            return fit, False
+        return (heard if fit.state == "ok" else await sync.check(video, lines)), True
+
     async def _timing_first(self, req: TranslationRequest, cues: list, in_video: bool) -> dict | None:
         """Before anything is paid for: does this subtitle fit the sound? Returns the correction to apply, if any.
         A subtitle that doesn't fit fails the request with the choice explained; continuing accepts it."""
         opts = json.loads(req.options_json or "{}")
         stamp = await asyncio.to_thread(source_stamp, req.source_path)
-        if opts.get("timing_src") != stamp:  # never checked, or another file is there now
-            for k in ("timing", "moved", "timing_go"):
+        # never checked, another file is there now, or the lines had times of their own and are read again
+        if opts.get("timing_src") != stamp or "lines" in (opts.get("moved") or {}):
+            for k in ("timing", "moved", "timing_go", "track_off"):
                 opts.pop(k, None)
             if self.store["check_timing"] and req.video_path and not in_video:  # a track inside the video always fits
                 self._phase[req.id] = "timing"
                 self._publish(req)
                 try:
-                    found = await sync.check(req.video_path, [(c.start_ms, c.end_ms, c.text) for c in cues])
+                    found, opts["track_off"] = await self.compare_timing(
+                        req.video_path, [(c.start_ms, c.end_ms, c.text) for c in cues], req.movie_id, req.episode_id,
+                        req.source_lang or req.detected_lang)
                 finally:
                     self._phase.pop(req.id, None)
                     self._publish(req)
-                opts.update(timing=found.view(), timing_src=stamp)
+                view = found.view()
+                if isinstance(found, Fit):
+                    if found.state == "off":  # nothing to ask: these are the right times
+                        opts["moved"] = {"lines": [[c.start_ms, c.end_ms] for c in cues]}
+                        for c, at in zip(cues, found.lines):
+                            c.start_ms, c.end_ms = at
+                        view.update(state="ok", text="The lines have the exact times of the subtitle inside the video.")
+                    view.pop("lines")
+                opts.update(timing=view, timing_src=stamp)
             req.options_json = json.dumps(opts)
         state = (opts.get("timing") or {}).get("state")
         if state in ("off", "cut") and not opts.get("moved") and not opts.get("timing_go"):
@@ -1040,7 +1089,8 @@ class Translator:
                     "A subtitle made for this exact video would be better.")
             req.status, req.completed_at = "failed", utcnow()
             req.error = f"{opts['timing']['text']} {then}"
-        return opts.get("moved")
+        moved = opts.get("moved")
+        return None if moved and "lines" in moved else moved
 
     @staticmethod
     def accept_timing(req: TranslationRequest, fix: bool = True) -> None:
@@ -1076,10 +1126,13 @@ class Translator:
                 rows = (
                     await session.execute(
                         select(TranslationLine.start_ms, TranslationLine.end_ms, TranslationLine.source)
-                        .where(TranslationLine.request_id == request_id)
+                        .where(TranslationLine.request_id == request_id).order_by(TranslationLine.position)
                     )
                 ).all()
-            found = await sync.check(req.video_path or "", [tuple(r) for r in rows]) if req else None
+            found = None
+            if req:
+                found, _ = await self.compare_timing(req.video_path or "", [tuple(r) for r in rows], req.movie_id, req.episode_id,
+                                                     req.source_lang or req.detected_lang)
         finally:
             self._checks.pop(request_id, None)
             self._phase.pop(request_id, None)
@@ -1099,10 +1152,21 @@ class Translator:
         move = before if back else found
         if move is None or not back and found["state"] != "off":
             raise UserError("There is nothing to correct. Check the timing first.")
-        for ln in (await session.execute(select(TranslationLine).where(TranslationLine.request_id == req.id))).scalars():
-            ln.start_ms, ln.end_ms = sync.moved(ln.start_ms, move, back), sync.moved(ln.end_ms, move, back)
-        if not back:
-            opts["moved"] = sync.combine(before, found)
+        q = select(TranslationLine).where(TranslationLine.request_id == req.id).order_by(TranslationLine.position)
+        lines = list((await session.execute(q)).scalars())
+        places = move.get("lines")
+        if places is not None and len(places) != len(lines):
+            raise UserError("The lines changed since the timing was checked. Check it again first.")
+        if not back:  # with times of its own for every line there is no sum to go back with, so the old times are kept
+            if "lines" in (before or {}):
+                opts["moved"] = before
+            elif places is not None:
+                opts["moved"] = {"lines": [[sync.moved(t, before, True) if before else t for t in (ln.start_ms, ln.end_ms)] for ln in lines]}
+            else:
+                opts["moved"] = sync.combine(before, found)
+        for n, ln in enumerate(lines):
+            ln.start_ms, ln.end_ms = places[n] if places is not None else (
+                sync.moved(ln.start_ms, move, back), sync.moved(ln.end_ms, move, back))
         req.options_json = json.dumps(opts)
         return await self.rewrite_output(session, req)
 

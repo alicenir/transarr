@@ -317,9 +317,9 @@ class Notifier:
                 facts.append(("Took", took((_aware(req.completed_at) - _aware(req.started_at)).total_seconds())))
             timing = json.loads(req.options_json or "{}")
             if timing.get("moved"):
-                facts.append(("Timing", "corrected to the sound"))
+                facts.append(("Timing", "corrected to fit the video"))
             elif (timing.get("timing") or {}).get("state") == "ok":
-                facts.append(("Timing", "fits the sound"))
+                facts.append(("Timing", "fits the video"))
             facts.append(("From", source_kind(req.source_path)))
             line = sample(lines) if self.store["notify_sample_line"] else None
             return Message(

@@ -2,6 +2,14 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.9.0 (2026-12-24)
+
+- **Exact timing:** when the video has a subtitle inside in the same language, every translated line now gets its exact
+  time from it. Before, TransAI only listened to the sound and let up to a second pass.
+- **Correct the timing of subtitles you already have:** open an episode or movie, press Translate again, then Correct
+  the timing. Whole season does all its episodes. It's free, keeps every word, and can be put back.
+- **A new switch** in Settings, Subtitle files, Source subtitles: Take exact times from inside the video.
+
 ## 3.8.1 (2026-12-23)
 
 - **New stands out:** in the release notes, a version you don't have yet has a green, blinking New beside it.

@@ -65,6 +65,7 @@ SPECS: dict[str, Spec] = {
     "subtitle_tag": Spec("", "str"),
     "add_credit": Spec(False, "bool"),  # "Translated by TransAI with <model>" at the start
     "check_timing": Spec(True, "bool"),  # compare the source subtitle with the sound before paying for a translation
+    "match_track": Spec(True, "bool"),  # take exact times from a track inside the video in the same language (align.py)
     "sdh_mode": Spec("translate", "choice", ("translate", "strip_tags", "skip")),
     "prefer_non_sdh_source": Spec(True, "bool"),
     "use_embedded_subtitles": Spec(True, "bool"),

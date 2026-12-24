@@ -168,7 +168,7 @@ async def test_a_better_subtitle_is_checked_again(services, world, sessionmaker_
 
 
 async def _add_track(services, sessionmaker_, monkeypatch, video, lang="en"):
-    """An English track inside the video, two seconds later than the file next to it."""
+    """An English track inside the video, with other words than the file next to it, so only the sound can compare them."""
     from app.services import translator as T
 
     await services.store.update({"use_embedded_subtitles": True})
@@ -180,7 +180,8 @@ async def _add_track(services, sessionmaker_, monkeypatch, video, lang="en"):
 
     async def fake(path, folder):
         if "::stream=" in path:
-            return P.parse_subtitle_text(video.with_name("Alpha.en.srt").read_text("utf-8").replace("00:00:04,000", "00:00:03,000"), "srt")
+            return P.parse_subtitle_text(video.with_name("Alpha.en.srt").read_text("utf-8")
+                                         .replace("00:00:04,000", "00:00:03,000").replace("This is English sentence", "Some wholly other words for line"), "srt")
         return await real(path, folder)
 
     monkeypatch.setattr(T, "resolve_source", fake)

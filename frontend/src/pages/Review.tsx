@@ -119,8 +119,8 @@ function Strip({ open, lines, cur, onPick }: { open: Line[]; lines: Line[]; cur:
 function TimingCard({ req, onAct, busy }: { req: ReqDetail; onAct: (path: "" | "/fix" | "/undo") => void; busy: string | null }) {
   const t = req.timing, checking = req.phase === "timing";
   const wrong = !checking && (t?.state === "off" || t?.state === "cut");
-  const text = checking ? "Listening to a few moments of the video. This takes up to a minute."
-    : t?.state ? t.text : t?.moved ? "The lines were moved to fit the sound." : "Compare the lines with the sound of the video. This uses no AI, so it's free.";
+  const text = checking ? "Comparing the lines with the video. This can take a few minutes."
+    : t?.state ? t.text : t?.moved ? "The lines were moved to fit the video." : "Compare the lines with the subtitle inside the video, or with its sound. This uses no AI, so it's free.";
   return (
     <section aria-live="polite" className={`card flex flex-wrap items-center gap-4 ${wrong ? "bg-warn-bg!" : ""}`}>
       <div className="min-w-0 flex-1 basis-72"><h2 className="text-lg font-medium">{checking ? "Checking the timing" : "Timing"}</h2><p className={`mt-0.5 max-w-[70ch] ${wrong ? "" : "text-mute"}`}>{text}</p></div>

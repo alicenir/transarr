@@ -15,6 +15,7 @@ export interface LiveEvents {
   "leftovers.changed": object;
   "checkup.changed": { found: number };
   "arrivals.changed": object;
+  "timing.match": { path: string; movie_id: number | null; episode_id: number | null; title: string; ok: boolean; changed: boolean; text: string; kept_id?: number | null; request_id?: number };
   "log.entry": LogEntry & { open_failures: number };
   "log.resolved": { open_failures: number };
   /** Sent locally after a dropped connection comes back: anything may have changed meanwhile. */

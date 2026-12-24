@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from .config import get_settings
 from .services import auth
 from .services.checkup import Checkup
+from .services.retime import Retimer
 from .services.arrivals import ArrivalWatch
 from .services.compare import Comparer
 from .services.automation import Automation
@@ -49,6 +50,7 @@ class Services:
     undo: Undo | None = None
     checkup: Checkup | None = None
     updater: Updater | None = None
+    retimer: Retimer | None = None
 
 
 def get_services(request: Request) -> Services:

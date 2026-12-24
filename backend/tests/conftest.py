@@ -221,6 +221,7 @@ async def services(sessionmaker_, world, tmp_path):
         await s.commit()
     svc.media = media  # type: ignore[attr-defined]
     yield svc
+    await svc.retimer.stop()
     await svc.translator.stop()
     await svc.tasks.stop()
     await svc.notifier.aclose()

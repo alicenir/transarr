@@ -26,8 +26,8 @@ from .rtl_formatter import OutCue, mark_line, smart_wrap, write_srt
 log = logging.getLogger(__name__)
 
 RESULTS = ("perfect", "jumped", "boxes", "boxes_jumped")
-CLIP_NAME = "TransAI Hebrew test"
-OLD_CLIP_NAME = "TransArr Hebrew test"  # before 3.5.0
+CLIP_NAME = "TransArr Hebrew test"
+OLD_CLIP_NAME = "TransAI Hebrew test"  # 3.5.0 to 3.10.4
 CLIP_LINE = "הרכבת ל-New York יוצאת ב-7:45!"
 CLIP_SECONDS = 60
 LAYOUT_LINE = "תגידי לאבא שאנחנו בדרך, ושלא יחתום על כלום עד שנגיע לשם מחר"
@@ -123,7 +123,7 @@ async def create_clip(folder: Path) -> None:
 
 
 def remove_clip(folder: Path) -> None:
-    """The clip, also one made under the app's old name."""
+    """The clip, also one made while the app was called TransAI."""
     for d in (folder, folder.with_name(OLD_CLIP_NAME)):
         _remove(d)
 

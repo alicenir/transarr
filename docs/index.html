@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TransAI subtitle translator</title>
-<meta name="description" content="TransAI finds the movies and episodes in your Radarr and Sonarr library that have no subtitle in your language, and translates them with the AI service you choose. It runs on your own server.">
+<title>TransArr subtitle translator</title>
+<meta name="description" content="TransArr finds the movies and episodes in your Radarr and Sonarr library that have no subtitle in your language, and translates them with the AI service you choose. It runs on your own server.">
 <meta name="theme-color" content="#14123a">
-<meta property="og:title" content="TransAI: subtitles in your language for your whole library">
+<meta property="og:title" content="TransArr: subtitles in your language for your whole library">
 <meta property="og:description" content="Self-hosted subtitle translation for Radarr and Sonarr, with special care for Hebrew and other right-to-left languages.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://alicenir.github.io/transarr/">
@@ -132,15 +132,15 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <header class="hero">
 <img src="site/scene.svg" alt="Two people on a pier at night, with a lighthouse behind them" width="1600" height="900">
 <nav aria-label="Main">
-<a class="brand" href="#top"><img src="site/logo.webp" alt="" width="44" height="44">TransAI</a>
+<a class="brand" href="#top"><img src="site/logo.webp" alt="" width="44" height="44">TransArr</a>
 <a href="#how">How it works</a><a href="#install">Install</a><a href="#questions">Questions</a>
 <a href="https://github.com/alicenir/transarr/blob/main/docs/USER-GUIDE.md">Guide</a>
 <a class="keep" href="https://github.com/alicenir/transarr">GitHub</a>
 </nav>
 <div class="pitch" id="top">
 <h1>Subtitles in your language, for your whole library</h1>
-<p class="lead">TransAI finds the movies and episodes in Radarr and Sonarr that have no subtitle you can read, and translates them with the AI service you choose. It runs on your own server.</p>
-<div class="row"><a class="btn main" href="#install">Install TransAI</a><a class="btn quiet" href="https://github.com/alicenir/transarr">View on GitHub</a></div>
+<p class="lead">TransArr finds the movies and episodes in Radarr and Sonarr that have no subtitle you can read, and translates them with the AI service you choose. It runs on your own server.</p>
+<div class="row"><a class="btn main" href="#install">Install TransArr</a><a class="btn quiet" href="https://github.com/alicenir/transarr">View on GitHub</a></div>
 </div>
 <div class="film">
 <p class="sub" id="sub" lang="es" dir="ltr" aria-live="polite">No me esperes despierta esta noche.</p>
@@ -155,7 +155,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <div class="in two">
 <div>
 <h2>English doesn't say who “you” is</h2>
-<p class="lead">Many languages do. TransAI can read the whole film first, note who everyone is, and use that in every line. If it got someone wrong, you correct it once.</p>
+<p class="lead">Many languages do. TransArr can read the whole film first, note who everyone is, and use that in every line. If it got someone wrong, you correct it once.</p>
 <div class="chips" id="who" role="group" aria-label="Who the line is said to"><button type="button" data-w="0" aria-pressed="true">Said to a woman</button><button type="button" data-w="1">Said to a man</button></div>
 </div>
 <div class="lines" id="lines" aria-live="polite">
@@ -171,11 +171,11 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <div class="in">
 <h2>Three steps, then it's just your library</h2>
 <ol class="steps">
-<li><h3>Connect Radarr and Sonarr</h3><p>TransAI reads your movies and shows and finds the subtitles they have, also the ones inside the video files.</p></li>
+<li><h3>Connect Radarr and Sonarr</h3><p>TransArr reads your movies and shows and finds the subtitles they have, also the ones inside the video files.</p></li>
 <li><h3>Add an AI service</h3><p>OpenAI, Anthropic, Google Gemini, DeepSeek, Mistral, xAI, or a model on your own computer with Ollama or LM Studio.</p></li>
 <li><h3>Translate one title, or all of them</h3><p>You see the cost and time first. Set a spending limit, or try one title before the rest.</p></li>
 </ol>
-<figure class="shot"><picture><source media="(max-width:600px)" srcset="site/show-phone.webp" width="800" height="1504"><img src="site/show.webp" alt="A show in TransAI: every episode with its subtitles, and how many lines are worth a look" width="2160" height="1350" loading="lazy"></picture><figcaption>Every episode shows which subtitles it has. The titles in these pictures are made up.</figcaption></figure>
+<figure class="shot"><picture><source media="(max-width:600px)" srcset="site/show-phone.webp" width="800" height="1504"><img src="site/show.webp" alt="A show in TransArr: every episode with its subtitles, and how many lines are worth a look" width="2160" height="1350" loading="lazy"></picture><figcaption>Every episode shows which subtitles it has. The titles in these pictures are made up.</figcaption></figure>
 </div>
 </section>
 
@@ -192,7 +192,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <h2>Made for watching at home</h2>
 <div class="list">
 <div><h3>Right to left, done properly</h3><p>Punctuation, numbers and English names stay where they belong. A one-minute test clip shows how your TV and phone behave, and files are written to suit them.</p></div>
-<div><h3>Timing that fits the sound</h3><p>The subtitle is compared with the sound of the video before you pay for anything. If the lines come too early or too late, TransAI stops and offers to correct them.</p></div>
+<div><h3>Timing that fits the sound</h3><p>The subtitle is compared with the sound of the video before you pay for anything. If the lines come too early or too late, TransArr stops and offers to correct them.</p></div>
 <div><h3>Shows up in Plex and Jellyfin</h3><p>Your media server is told about each new subtitle. Telegram or Discord can tell you too.</p></div>
 <div><h3>Automatic, if you want it</h3><p>New titles can be translated by themselves, after a waiting time in which Bazarr can still find a subtitle made by a person. It's off until you switch it on.</p></div>
 <div><h3>Your files are safe</h3><p>An existing subtitle is never replaced without your OK, and what was replaced can be brought back for 30 days.</p></div>
@@ -210,7 +210,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <div><b>The episode you started</b><div class="bar"><span class="a">First 10 minutes, ready first</span><span class="b">The rest follows while you watch</span></div></div>
 <div><b>The next episode</b><div class="bar"><span class="c">Translated while you watch this one</span></div></div>
 </div>
-<p class="lead">A player reads a subtitle when the video starts. If you want, TransAI stops Plex with a message when the subtitle is ready, and you press play to go on. Not every player has been tried yet.</p>
+<p class="lead">A player reads a subtitle when the video starts. If you want, TransArr stops Plex with a message when the subtitle is ready, and you press play to go on. Not every player has been tried yet.</p>
 </div>
 </section>
 
@@ -223,7 +223,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <li>Run <code>docker compose up -d</code>.</li>
 <li>Open <code>http://your-server:8787</code> and follow the setup. You need the address and API key of Radarr or Sonarr, and a key for an AI service or a model of your own.</li>
 </ol>
-<p class="lead soft">Using Portainer or a NAS? The guide has the steps, and shows how to get an Update now button inside TransAI.</p>
+<p class="lead soft">Using Portainer or a NAS? The guide has the steps, and shows how to get an Update now button inside TransArr.</p>
 <div class="row"><a class="btn main" href="https://github.com/alicenir/transarr/blob/main/docs/USER-GUIDE.md#2-install">Read the install guide</a></div>
 </div>
 <div class="code">
@@ -239,7 +239,6 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
       - ./config:/config
       - /path/to/your/media:/media</pre>
 <button class="btn" type="button" id="copy">Copy</button>
-<p class="soft">The app was called TransArr at first. The download keeps that name.</p>
 </div>
 </div>
 </section>
@@ -247,12 +246,12 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <section class="band faq" id="questions">
 <div class="in">
 <h2 style="margin-bottom:32px">Questions</h2>
-<details open><summary>What does it cost?</summary><p>TransAI itself is free and open source. You pay your AI service for what it translates, and TransAI shows the expected price before it starts. With a model on your own computer there is no service to pay.</p></details>
+<details open><summary>What does it cost?</summary><p>TransArr itself is free and open source. You pay your AI service for what it translates, and TransArr shows the expected price before it starts. With a model on your own computer there is no service to pay.</p></details>
 <details><summary>Which languages work?</summary><p>You can translate to any language your AI service knows. Hebrew is the starting choice, and right-to-left languages get extra care. The app itself is in English.</p></details>
-<details><summary>What leaves my server?</summary><p>The subtitle text goes to the AI service you chose, with the title and notes about the story. Your videos stay where they are. The exception is making a subtitle from the sound, which is off until you switch it on. With a model of your own, the text stays at home too. Once a day TransAI looks on GitHub for a new version, and you can switch that off.</p></details>
+<details><summary>What leaves my server?</summary><p>The subtitle text goes to the AI service you chose, with the title and notes about the story. Your videos stay where they are. The exception is making a subtitle from the sound, which is off until you switch it on. With a model of your own, the text stays at home too. Once a day TransArr looks on GitHub for a new version, and you can switch that off.</p></details>
 <details><summary>Are my API keys safe?</summary><p>They are stored encrypted on your server, are never shown again in the app, and are removed from the log.</p></details>
-<details><summary>Does it replace Bazarr?</summary><p>No, they work well together. Bazarr looks for subtitles made by people. TransAI translates what's still missing, and can wait for Bazarr first.</p></details>
-<details><summary>How good is the translation?</summary><p>That depends on the model you choose. TransAI recommends one of yours for quality, value or price. In a blind test you compare the same lines without seeing which model wrote them.</p></details>
+<details><summary>Does it replace Bazarr?</summary><p>No, they work well together. Bazarr looks for subtitles made by people. TransArr translates what's still missing, and can wait for Bazarr first.</p></details>
+<details><summary>How good is the translation?</summary><p>That depends on the model you choose. TransArr recommends one of yours for quality, value or price. In a blind test you compare the same lines without seeing which model wrote them.</p></details>
 </div>
 </section>
 </main>
@@ -263,7 +262,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <a href="https://github.com/alicenir/transarr/blob/main/CHANGELOG.md">Release notes</a>
 <a href="https://github.com/alicenir/transarr/issues">Report a problem</a>
 <a href="https://github.com/alicenir/transarr/blob/main/LICENSE.md">License</a>
-<p>TransAI is an independent project. It isn't made by or connected with Radarr, Sonarr, Bazarr, Plex, Jellyfin or the AI services named here.</p>
+<p>TransArr is an independent project. It isn't made by or connected with Radarr, Sonarr, Bazarr, Plex, Jellyfin or the AI services named here.</p>
 </div></footer>
 
 <script>

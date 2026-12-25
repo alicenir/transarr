@@ -59,7 +59,7 @@ export function Look() {
     { value: "black", title: "Black", text: "True black. Best on OLED screens at night.", swatch: "#000000" },
   ];
   return (
-    <Card title="Look" help={HELP.look} sub="For everyone who opens TransAI.">
+    <Card title="Look" help={HELP.look} sub="For everyone who opens TransArr.">
       <div role="group" aria-label="Theme" className="grid gap-2.5 sm:grid-cols-3">
         {options.map((o) => (
           <button key={o.value} type="button" aria-pressed={s.ui_theme === o.value} onClick={() => save({ ui_theme: o.value })}
@@ -89,11 +89,11 @@ export function Output() {
         </Labeled>
         {rtl && (
           <div className="flex flex-wrap items-center gap-3">
-            <div className="min-w-0 flex-1 basis-64"><div className="font-medium">Right-to-left text</div><div className="mt-0.5 max-w-[60ch] text-sm text-mute">How punctuation, numbers and English words stay in place. Test your players and TransAI picks what suits them.</div></div>
+            <div className="min-w-0 flex-1 basis-64"><div className="font-medium">Right-to-left text</div><div className="mt-0.5 max-w-[60ch] text-sm text-mute">How punctuation, numbers and English words stay in place. Test your players and TransArr picks what suits them.</div></div>
             <LinkButton href="/screens">Test your screens</LinkButton>
           </div>
         )}
-        <SwitchRow k="add_credit" label="Say who translated it" hint={'Shows "Translated by TransAI" and the AI model for a few seconds at the start of every movie and episode, in the subtitle\'s language. It never covers a spoken line. To change finished subtitles too, run "Save finished subtitles again" in Tasks.'} />
+        <SwitchRow k="add_credit" label="Say who translated it" hint={'Shows "Translated by TransArr" and the AI model for a few seconds at the start of every movie and episode, in the subtitle\'s language. It never covers a spoken line. To change finished subtitles too, run "Save finished subtitles again" in Tasks.'} />
         <SwitchRow k="write_bom" label="Add a UTF-8 marker (BOM)" hint="Turn on if an older TV or player shows question marks instead of letters." />
         <div className="grid gap-5 sm:grid-cols-2">
           <NumberRow k="max_line_chars" label="Longest line, in characters" min={20} max={80} />
@@ -104,7 +104,7 @@ export function Output() {
         <SwitchRow k="dual_enabled" label="Also save a two-language file" hint={'Finished titles get one the next time they are saved. To add it to all of them now, run "Save finished subtitles again" in Tasks.'} />
         {s.dual_enabled && <SwitchRow k="dual_original_on_top" label="Original on top" hint="Off: your language on top, the original under it, in grey." />}
       </Card>
-      <Card title="Check the files you already have" help={HELP.checkup} sub="Every night TransAI looks through the translated files in your library, also those it didn't make. It changes nothing. What it finds waits in Tasks, with one button to fix it.">
+      <Card title="Check the files you already have" help={HELP.checkup} sub="Every night TransArr looks through the translated files in your library, also those it didn't make. It changes nothing. What it finds waits in Tasks, with one button to fix it.">
         <SwitchRow k="checkup_enabled" label="Check for text that shows up wrong" hint="Finds files with the full stops and question marks on the wrong side. Free, no AI." />
         {s.checkup_enabled && <>
           <SwitchRow k="checkup_marks" label="Also files without direction marks" hint="They look right in most players. Switch this on if your player puts the full stop on the wrong side in subtitles you downloaded." />
@@ -112,15 +112,15 @@ export function Output() {
         </>}
       </Card>
       <Card title="When a subtitle is replaced or deleted" help={HELP.undo}>
-        <SwitchRow k="undo_enabled" label="Keep the old file for a while" hint="Before TransAI replaces, fixes or deletes a subtitle for you, it saves a copy in its own config folder. Put it back from the title's page or from Tasks." />
+        <SwitchRow k="undo_enabled" label="Keep the old file for a while" hint="Before TransArr replaces, fixes or deletes a subtitle for you, it saves a copy in its own config folder. Put it back from the title's page or from Tasks." />
         {s.undo_enabled && <NumberRow k="undo_days" label="Days to keep it" min={1} max={365} />}
       </Card>
       <Card title="Source subtitles" help={HELP.source}>
         <SelectRow k="sdh_mode" label="Sound descriptions" hint="Lines such as [door slams] and speaker names." options={[["translate", "Translate them"], ["strip_tags", "Remove them, keep the dialogue"], ["skip", "Skip lines that have them"]]} />
-        <SwitchRow k="check_timing" label="Check the timing first" hint="Compares the subtitle with the sound of the video before anything is paid for. Uses no AI and takes up to a minute per title. If it's off, TransAI stops and offers to correct it." />
+        <SwitchRow k="check_timing" label="Check the timing first" hint="Compares the subtitle with the sound of the video before anything is paid for. Uses no AI and takes up to a minute per title. If it's off, TransArr stops and offers to correct it." />
         {s.check_timing && s.use_embedded_subtitles && <SwitchRow k="match_track" label="Take exact times from inside the video" hint="When the video has a subtitle inside in the same language, every line gets its exact time from it. It's free, but reads the whole video, which takes a few minutes for a big film." />}
         <SwitchRow k="prefer_non_sdh_source" label="Prefer subtitles without sound descriptions" />
-        <SwitchRow k="forced_enabled" label="Also translate lines spoken in a third language" hint={<>Some movies come with a small extra subtitle, such as <span className="text-text">en.forced.srt</span>, that only has the lines spoken in another language. TransAI makes <span className="text-text">{target}.forced.srt</span> from it, which players show on their own. It's a few lines, so it costs little.</>} />
+        <SwitchRow k="forced_enabled" label="Also translate lines spoken in a third language" hint={<>Some movies come with a small extra subtitle, such as <span className="text-text">en.forced.srt</span>, that only has the lines spoken in another language. TransArr makes <span className="text-text">{target}.forced.srt</span> from it, which players show on their own. It's a few lines, so it costs little.</>} />
         <SwitchRow k="use_embedded_subtitles" label="Use subtitles inside the video file" hint="When there's no separate subtitle file, the text track is extracted from the video." />
         <SwitchRow k="count_embedded_targets" label="Count a translation inside the video as done" hint="Some videos come with your language built in. When this is off, only a separate file such as he.srt counts." />
       </Card>
@@ -147,8 +147,8 @@ export function Automation() {
       </Card>
       <WatchCard />
       <WatchingNext />
-      <Card title="When a person's subtitle turns up later" help={HELP.human} sub="Bazarr may find a human-made subtitle after TransAI translated the title. It can sit next to TransAI's, or be saved over it.">
-        <SelectRow k="human_arrival" label="What to do" hint="TransAI's own can always be saved again from its lines, and someone else's file is never deleted." options={[
+      <Card title="When a person's subtitle turns up later" help={HELP.human} sub="Bazarr may find a human-made subtitle after TransArr translated the title. It can sit next to TransArr's, or be saved over it.">
+        <SelectRow k="human_arrival" label="What to do" hint="TransArr's own can always be saved again from its lines, and someone else's file is never deleted." options={[
           ["off", "Nothing, leave the files as they are"],
           ["ask", "Ask me on the title's page"],
           ["human", "Keep the one made by a person"],
@@ -312,7 +312,7 @@ export function ListenCard() {
   const { s, save } = useSettings();
   const own = !!s.listen_url;
   return (
-    <Card title="Subtitles from the sound" help={HELP.listen} sub="For a title that has no subtitle at all: TransAI listens to the video, writes down what is said, and translates that. Made by a machine from the sound, so names and quiet lines can be wrong.">
+    <Card title="Subtitles from the sound" help={HELP.listen} sub="For a title that has no subtitle at all: TransArr listens to the video, writes down what is said, and translates that. Made by a machine from the sound, so names and quiet lines can be wrong.">
       <SelectRow k="listen_mode" label="Make them" options={[
         ["off", "Never"],
         ["ask", "When I press the button on a title"],
@@ -371,7 +371,7 @@ function WatchingNext() {
       <SwitchRow k="next_enabled" label="Translate what's watched next first" />
       {s.next_enabled && (
         <>
-          {none && <p className="text-warn">Connect Plex, Jellyfin or Overseerr in Settings, Connections, so TransAI can see what's next.</p>}
+          {none && <p className="text-warn">Connect Plex, Jellyfin or Overseerr in Settings, Connections, so TransArr can see what's next.</p>}
           {plex && <SwitchRow k="next_plex" label="Plex On Deck" />}
           {jelly && <SwitchRow k="next_jellyfin" label="Jellyfin Next Up and Continue watching" />}
           {seerr && <SwitchRow k="next_requests" label="Overseerr or Jellyseerr requests" />}

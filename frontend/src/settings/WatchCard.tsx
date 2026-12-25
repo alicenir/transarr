@@ -18,7 +18,7 @@ export function WatchCard() {
         ["ask", "When I press the button on a title"],
         ["auto", "By itself when something plays"],
       ]} hint={s.watch_mode !== "auto" ? undefined : plex || jelly ? "When something without a subtitle plays in Plex or Jellyfin, its translation starts. Each one uses your paid service, whoever is watching. Titles you left out of automatic translation are skipped, and the monthly budget counts." : undefined} />
-      {s.watch_mode === "auto" && !plex && !jelly && <p className="text-warn">Connect Plex or Jellyfin in Settings, <Link href="/settings/connections" className="underline">Connections</Link>, so TransAI can see what is playing.</p>}
+      {s.watch_mode === "auto" && !plex && !jelly && <p className="text-warn">Connect Plex or Jellyfin in Settings, <Link href="/settings/connections" className="underline">Connections</Link>, so TransArr can see what is playing.</p>}
       {s.watch_mode !== "off" && (
         <>
           <div className="grid gap-5 sm:grid-cols-2">

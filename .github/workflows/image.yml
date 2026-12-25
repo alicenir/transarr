@@ -75,4 +75,4 @@ jobs:
           version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' backend/app/__init__.py)
           if gh release view "v$version" >/dev/null 2>&1; then echo "v$version has a release already"; exit 0; fi
           awk -v v="$version" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
-          gh release create "v$version" --target "$GITHUB_SHA" --title "TransAI $version" --notes-file notes.md
+          gh release create "v$version" --target "$GITHUB_SHA" --title "TransArr $version" --notes-file notes.md

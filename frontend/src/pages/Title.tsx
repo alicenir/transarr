@@ -33,7 +33,7 @@ function Auto({ include, delay, fallback, onInclude, onDelay }: { include: boole
   );
 }
 
-/** Check the title's folder when its page opens or comes back into view: files may have changed outside TransAI. */
+/** Check the title's folder when its page opens or comes back into view: files may have changed outside TransArr. */
 function useLook(path: string, reload: () => Promise<void>) {
   useEffect(() => {
     const look = () => {
@@ -90,7 +90,7 @@ function MoviePage({ id }: { id: number }) {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2>Subtitles</h2><Button busy={busy === "rescan"} onClick={() => run("rescan", async () => { await api.post(`/movies/${id}/rescan`); await reload(); })}>Look again</Button></div>
           <Badges item={m} onPick={(s) => setDialog({ s })} />
           <p className="mt-4 text-sm wrap-anywhere text-mute">{m.file_path}</p>
-          {m.file_missing && <p className="mt-2 text-bad">Radarr reports this file, but TransAI can't see it at that path. <Link href="/settings/connections" className="underline">Check path mapping</Link></p>}
+          {m.file_missing && <p className="mt-2 text-bad">Radarr reports this file, but TransArr can't see it at that path. <Link href="/settings/connections" className="underline">Check path mapping</Link></p>}
           {!!m.requests?.length && (
             <ul className="mt-4">
               {m.requests.map((r) => (

@@ -59,7 +59,7 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
           </div>
         )}
       </Card>
-      <Card title="API key" help={HELP.api_key} sub="For other apps that talk to TransAI. Send it as the X-Api-Key header.">
+      <Card title="API key" help={HELP.api_key} sub="For other apps that talk to TransArr. Send it as the X-Api-Key header.">
         {key ? <CopyRow label="API key" value={key} /> : <div><Button busy={busy === "show"} onClick={() => run("show", async () => setKey((await api.get<{ api_key: string }>("/settings/api-key")).api_key))}>Show key</Button></div>}
         <div>
           <Button variant="ghost" busy={busy === "new"} onClick={async () => {
@@ -103,7 +103,7 @@ export function System() {
   if (!status) return <Loading />;
   const update = looked ? looked.update : known;
   const start = async () => {
-    if (!(await ask({ title: `Update to ${update}?`, body: "Your settings and history are backed up first. TransAI is away for a few minutes while Portainer installs the new version. A translation that is running continues afterwards.", confirm: "Update now" }))) return;
+    if (!(await ask({ title: `Update to ${update}?`, body: "Your settings and history are backed up first. TransArr is away for a few minutes while Portainer installs the new version. A translation that is running continues afterwards.", confirm: "Update now" }))) return;
     await run("update", async () => { await api.post("/updates/start"); await reload(); });
   };
   const rows: [boolean, string][] = [
@@ -111,11 +111,11 @@ export function System() {
     [status.ffprobe, status.ffprobe ? "Subtitles inside video files can be read" : "ffprobe is missing, so subtitles inside video files can't be read"],
   ];
   return (
-    <Card title={`TransAI ${status.version}`} help={HELP.about} action={<div className="flex gap-2"><LinkButton href="/tasks">Tasks</LinkButton><LinkButton href="/log">Log</LinkButton></div>}>
+    <Card title={`TransArr ${status.version}`} help={HELP.about} action={<div className="flex gap-2"><LinkButton href="/tasks">Tasks</LinkButton><LinkButton href="/log">Log</LinkButton></div>}>
       {updating ? (
         <div role="status" className="rounded-ctl bg-info-bg p-[18px]">
           <strong className="flex items-center gap-2.5 text-lg font-semibold"><Spinner size={18} />Updating to {updating}</strong>
-          <p className="mt-1 text-info">Portainer is downloading it. TransAI goes away for a moment and this page then opens again by itself. On a slow connection this can take several minutes.</p>
+          <p className="mt-1 text-info">Portainer is downloading it. TransArr goes away for a moment and this page then opens again by itself. On a slow connection this can take several minutes.</p>
         </div>
       ) : update && (
         <div className="rounded-ctl bg-info-bg p-[18px]">
@@ -140,7 +140,7 @@ export function System() {
   );
 }
 
-/** The webhook Portainer makes for this stack, so TransAI can ask it for the new version. */
+/** The webhook Portainer makes for this stack, so TransArr can ask it for the new version. */
 export function UpdateLink() {
   const { s, save, reload } = useSettings();
   const { busy, run } = useAction();
@@ -161,14 +161,14 @@ export function UpdateLink() {
     <Card title="Update with one button" help={HELP.update_link} sub="For installs in Portainer that come from GitHub." action={saved && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />On</span>}>
       {!saved && (
         <ol className="grid max-w-[65ch] list-decimal gap-1 pl-5 text-sm text-mute marker:text-mute">
-          <li>In Portainer, open the stack of TransAI.</li>
+          <li>In Portainer, open the stack of TransArr.</li>
           <li>If it shows <span className="text-text">Webhook</span>, press <span className="text-text">Copy link</span> beside it. In older versions, switch on <span className="text-text">GitOps updates</span> first and choose <span className="text-text">Webhook</span>.</li>
           <li>Paste the link here.</li>
         </ol>
       )}
       {!saved && <p className="max-w-[65ch] text-sm text-mute">No webhook there, or an <span className="text-text">Editor</span> tab? Then the stack has to be made again from GitHub once. Your settings stay. <Link href="/guide/updating-backups-and-moving?at=a-stack-with-the-update-now-button" className="text-accent underline">Follow these steps</Link></p>}
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-        <Labeled label="Link from Portainer" error={error} hint="Keep it private. Anyone who has it can restart TransAI.">
+        <Labeled label="Link from Portainer" error={error} hint="Keep it private. Anyone who has it can restart TransArr.">
           {(id) => <input id={id} type="password" className="field" autoComplete="new-password" spellCheck={false} placeholder={saved ? `Saved (${s.update_hook.masked})` : "https://192.168.1.10:9443/api/stacks/webhooks/…"} value={link} onChange={(e) => setLink(e.target.value)} />}
         </Labeled>
         <div className="flex flex-wrap items-center gap-3">
@@ -193,12 +193,12 @@ export function Backups() {
   const file = useRef<HTMLInputElement>(null);
   const restarted = (r: RestoreResult) => {
     const keys = r.keys_ok ? "" : " Its keys came from another install, so type them again under AI services and Connections.";
-    toast(r.restarting ? `Restoring. TransAI restarts in a moment.${keys}` : `Ready to restore. Restart TransAI to finish.${keys}`, { tone: r.keys_ok ? undefined : "bad" });
+    toast(r.restarting ? `Restoring. TransArr restarts in a moment.${keys}` : `Ready to restore. Restart TransArr to finish.${keys}`, { tone: r.keys_ok ? undefined : "bad" });
     if (r.restarting) window.setTimeout(() => window.location.reload(), 8000);
   };
   const confirm = (what: string) => ask({
     title: `Restore ${what}?`,
-    body: "Everything TransAI knows is replaced with the backup: settings, services, history and names. What you have now is kept as a backup first, and subtitle files are not touched.",
+    body: "Everything TransArr knows is replaced with the backup: settings, services, history and names. What you have now is kept as a backup first, and subtitle files are not touched.",
     confirm: "Restore", danger: true,
   });
   const restore = async (b: BackupInfo) => {
@@ -238,7 +238,7 @@ export function Backups() {
           ))}
         </ul>
       )}
-      {data && !data.can_restart && <p className="text-sm text-mute">After a restore, restart TransAI to finish.</p>}
+      {data && !data.can_restart && <p className="text-sm text-mute">After a restore, restart TransArr to finish.</p>}
     </Card>
   );
 }

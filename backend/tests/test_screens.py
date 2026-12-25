@@ -68,15 +68,15 @@ async def test_clip_goes_next_to_the_movies_and_leaves_no_trace(client, services
     make_video(services.media / "movies" / "A", "A", {"en": SRT_EN})
     world.add_movie(1, "A", "/movies/A/A.mkv")
     await services.library.sync_movies()
-    old = services.media / "movies" / "TransArr Hebrew test"  # made before the app got its new name
+    old = services.media / "movies" / "TransAI Hebrew test"  # made while the app had its other name
     old.mkdir()
     for ext in ("mp4", "he.srt"):
         (old / f"{old.name}.{ext}").write_text("old")
     r = (await client.post("/api/screens/clip")).json()
     assert not old.exists()
-    folder = services.media / "movies" / "TransAI Hebrew test"
-    assert r["ready"] and {f.name for f in folder.iterdir()} == {"TransAI Hebrew test.mp4", "TransAI Hebrew test.he.srt"}
-    assert "\u202b" in (folder / "TransAI Hebrew test.he.srt").read_text(encoding="utf-8")
+    folder = services.media / "movies" / "TransArr Hebrew test"
+    assert r["ready"] and {f.name for f in folder.iterdir()} == {"TransArr Hebrew test.mp4", "TransArr Hebrew test.he.srt"}
+    assert "\u202b" in (folder / "TransArr Hebrew test.he.srt").read_text(encoding="utf-8")
     assert (await client.get("/api/screens/clip/subtitle")).status_code == 200
     assert (await client.get("/api/screens/clip/video")).headers["content-type"] == "video/mp4"
     (folder / "mine.txt").write_text("keep")

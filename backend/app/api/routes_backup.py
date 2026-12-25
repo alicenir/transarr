@@ -27,7 +27,7 @@ def in_container() -> bool:
 
 
 def _restart_soon() -> None:
-    """Docker starts TransAI again (restart: unless-stopped); a running translation resumes."""
+    """Docker starts TransArr again (restart: unless-stopped); a running translation resumes."""
     loop = asyncio.get_running_loop()
     loop.call_later(1.5, os.kill, os.getpid(), signal.SIGTERM)
 
@@ -104,7 +104,7 @@ async def restore_upload(request: Request):
             async for chunk in request.stream():
                 size += len(chunk)
                 if size > MAX_UPLOAD:
-                    raise HTTPException(413, "That file is too big to be a TransAI backup.")
+                    raise HTTPException(413, "That file is too big to be a TransArr backup.")
                 fh.write(chunk)
         if not size:
             raise HTTPException(400, "The file was empty.")

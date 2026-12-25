@@ -51,7 +51,7 @@ export function StatsPage() {
     <>
       <PageHead
         title={total ? `${name} for ${count(have)} of ${plural(total, "title")}` : "Stats"}
-        sub={total ? <>{count(ours)} written by TransAI, {count(have - ours)} downloaded or made by someone else.{" "}
+        sub={total ? <>{count(ours)} written by TransArr, {count(have - ours)} downloaded or made by someone else.{" "}
           {movies.missing + episodes.missing ? `${count(movies.missing + episodes.missing)} still ${movies.missing + episodes.missing === 1 ? "needs" : "need"} ${wanted}.` : ""}</> : "Sync your library to see how much of it has a subtitle."}
       />
       <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -68,7 +68,7 @@ export function StatsPage() {
             <CoverageRow label="Movies" c={movies} />
             <CoverageRow label="Episodes" c={episodes} />
           </div>
-          <Legend items={[["bg-viz-1", "Written by TransAI"], ["bg-viz-2", "Downloaded"], ["bg-s4", `Needs ${wanted}`], ["bg-s3 edge", "Nothing to translate from"]]} />
+          <Legend items={[["bg-viz-1", "Written by TransArr"], ["bg-viz-2", "Downloaded"], ["bg-s4", `Needs ${wanted}`], ["bg-s3 edge", "Nothing to translate from"]]} />
         </section>
 
         <section className="grid grid-cols-2 gap-3 sm:gap-5 lg:col-span-7" aria-label={`Translated ${span}`}>
@@ -174,7 +174,7 @@ function Legend({ items }: { items: [string, string][] }) {
 /** One whole split into parts: a tall segmented bar with the share printed where it fits. */
 function CoverageRow({ label, c }: { label: string; c: Coverage }) {
   const parts: [string, number, string, string][] = [
-    ["Written by TransAI", c.ours, "bg-viz-1", "text-ink"],
+    ["Written by TransArr", c.ours, "bg-viz-1", "text-ink"],
     ["Downloaded", c.theirs, "bg-viz-2", "text-ink"],
     ["Needs a subtitle", c.missing, "bg-s4", "text-text"],
     ["Nothing to translate from", c.cant, "bg-s3", "text-soft"],
@@ -379,12 +379,12 @@ function Languages({ rows }: { rows: Dashboard["languages"] }) {
           <li key={r.lang} className="grid grid-cols-[minmax(6rem,9rem)_1fr_auto] items-center gap-3">
             <span className="truncate">{name(r.lang)}</span>
             <div className="h-2 rounded-full bg-s2"><div className="h-full rounded-full bg-viz-1" style={{ width: `${(r.files / top) * 100}%` }} /></div>
-            <span className="num min-w-16 text-right font-semibold" title={r.ours ? `${count(r.ours)} written by TransAI` : undefined}>{count(r.files)}</span>
+            <span className="num min-w-16 text-right font-semibold" title={r.ours ? `${count(r.ours)} written by TransArr` : undefined}>{count(r.files)}</span>
           </li>
         ))}
       </ul>
       {rows.length > 8 && <button type="button" onClick={() => setAll(!all)} className="press mt-4 min-h-12 rounded-ctl px-4 text-mute hover:bg-s2 hover:text-text">{all ? "Show fewer" : `Show all ${rows.length} languages`}</button>}
-      {rows.some((r) => r.ours) && <p className="mt-3 text-sm text-mute">Of these, {count(rows.reduce((a, r) => a + r.ours, 0))} were written by TransAI.</p>}
+      {rows.some((r) => r.ours) && <p className="mt-3 text-sm text-mute">Of these, {count(rows.reduce((a, r) => a + r.ours, 0))} were written by TransArr.</p>}
     </>
   );
 }

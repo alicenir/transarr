@@ -133,7 +133,7 @@ export function Notifications() {
         {s.notify_batches && <SwitchRow k="notify_batch_titles" label="Also each title in a bulk translation" hint="Off: only the summary, so 40 episodes don't mean 40 messages." />}
       </Card>
       <Card title="Link in the messages" help={HELP.link} sub="Messages have a button that opens the title here. Use an address your phone can reach.">
-        <Labeled label="TransAI's address">
+        <Labeled label="TransArr's address">
           {(id) => <CommitInput id={id} inputMode="url" spellCheck={false} className="max-w-md" placeholder="http://192.168.1.10:8787" value={s.public_url} onCommit={(v) => { const t = v.trim().replace(/\/+$/, ""); void save({ public_url: t && !/^https?:\/\//.test(t) ? `http://${t}` : t }); }} />}
         </Labeled>
         {s.public_url !== here && !local && <div><Button onClick={() => save({ public_url: here })}>Use {here}</Button></div>}

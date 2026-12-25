@@ -25,7 +25,7 @@ function Rows({ files, withTitle, onDone }: { files: KeptFile[]; withTitle?: boo
         <li key={f.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
           <span className="min-w-0 flex-1 basis-60">
             {withTitle && <span className="block text-lg font-medium break-words">{f.title}</span>}
-            <span className="block text-sm wrap-anywhere text-soft">{WHAT[f.action]} {ago(f.kept_at)}. {f.file}{f.by_us ? ", made by TransAI" : ""}</span>
+            <span className="block text-sm wrap-anywhere text-soft">{WHAT[f.action]} {ago(f.kept_at)}. {f.file}{f.by_us ? ", made by TransArr" : ""}</span>
           </span>
           <Button className={withTitle ? "" : "bg-s3!"} aria-label={`Put back ${f.file}`} busy={busy === `kept${f.id}`} disabled={!!busy} onClick={() => putBack(f.id, f.title, onDone)}>Put it back</Button>
         </li>

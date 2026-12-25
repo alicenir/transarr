@@ -66,7 +66,7 @@ async def backfill(session: AsyncSession) -> int:
 
 # ---------------------------------------------------------------------------- the library
 def _coverage(owners: list[Movie] | list[Episode], store: SettingsStore) -> dict:
-    """ours = a subtitle TransAI wrote; theirs = downloaded or made by someone; missing; cant = nothing to translate from."""
+    """ours = a subtitle TransArr wrote; theirs = downloaded or made by someone; missing; cant = nothing to translate from."""
     targets = store["target_languages"]
     out = {"total": 0, "ours": 0, "theirs": 0, "missing": 0, "cant": 0}
     for o in owners:

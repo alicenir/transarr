@@ -7,7 +7,7 @@ import { useWide } from "../lib/wide";
 /** The order of the menu, and the page each topic is about. A topic that isn't listed here goes under More. */
 const GROUPS: { label: string; topics: { id: string; icon: IconName; open?: [href: string, label: string] }[] }[] = [
   { label: "Start here", topics: [
-    { id: "what-transai-does", icon: "spark" },
+    { id: "what-transarr-does", icon: "spark" },
     { id: "what-you-need", icon: "check" },
     { id: "install", icon: "download" },
     { id: "first-setup", icon: "bolt" },
@@ -26,7 +26,7 @@ const GROUPS: { label: string; topics: { id: string; icon: IconName; open?: [hre
     { id: "timing-against-the-sound", icon: "mic" },
     { id: "right-to-left-screens", icon: "tv", open: ["/screens", "Open the test"] },
     { id: "file-names", icon: "doc" },
-    { id: "costs-and-what-transai-never-does", icon: "money", open: ["/stats", "Open Stats"] },
+    { id: "costs-and-what-transarr-never-does", icon: "money", open: ["/stats", "Open Stats"] },
   ] },
   { label: "Keep it running", topics: [
     { id: "troubleshooting", icon: "warn", open: ["/log", "Open the log"] },
@@ -232,7 +232,7 @@ export function GuidePage({ topic }: { topic: string | null }) {
       <div className="flex min-w-0 flex-col gap-5">
         {searching ? <PageHead title="Search the guide" /> : row ? (
           <PageHead title={row.topic.title} back={wide ? undefined : { href: "/guide", label: "Guide" }}>{row.open && <LinkButton href={row.open[0]}>{row.open[1]}</LinkButton>}</PageHead>
-        ) : <PageHead title="Guide" sub="What TransAI does and how to use it." />}
+        ) : <PageHead title="Guide" sub="What TransArr does and how to use it." />}
         {(searching || !row) && <div className={row ? "lg:hidden" : ""}>{field}</div>}
         {searching ? <Results query={query} onPick={() => setQuery("")} /> : row ? <Reader row={row} /> : <Overview />}
       </div>

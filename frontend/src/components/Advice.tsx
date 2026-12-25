@@ -73,7 +73,7 @@ export function BlindTestDialog({ advice, onUse, onClose }: { advice: Advice; on
   const choose = (choice: string) => attempt(choice, async () => setTold(await api.post<Told>(`/models/blind/${test!.id}/choose`, { choice })));
   const close = async () => {
     if (busy === "start" && !(await ask({ title: "Close while the test is running?", body: "The models are already translating and are paid for. You won't see the result.", confirm: "Close" }))) return;
-    if (test && !told && !(await ask({ title: "Close without choosing?", body: "The test is paid for, but without your choice TransAI learns nothing from it.", confirm: "Close" }))) return;
+    if (test && !told && !(await ask({ title: "Close without choosing?", body: "The test is paid for, but without your choice TransArr learns nothing from it.", confirm: "Close" }))) return;
     onClose();
   };
   const best = told?.models.find((m) => m.winner);
@@ -84,7 +84,7 @@ export function BlindTestDialog({ advice, onUse, onClose }: { advice: Advice; on
       {!bestIsUsual && <Button busy={busy === "use"} onClick={() => run("use", async () => { if (await onUse(best)) onClose(); })}>Use {best.name} from now on</Button>}
       <Button variant="primary" onClick={onClose}>Done</Button>
     </>}>
-      {told.same && <p className="mb-4 text-soft">Then the cheapest of them, {best.name}, is the better buy. That is what TransAI remembers.</p>}
+      {told.same && <p className="mb-4 text-soft">Then the cheapest of them, {best.name}, is the better buy. That is what TransArr remembers.</p>}
       <ul className="grid gap-2">
         {told.models.map((m) => (
           <li key={m.letter} className={`flex items-center gap-4 rounded-ctl px-4 py-3 ${m.winner ? "bg-s2" : ""}`}>
@@ -130,7 +130,7 @@ export function BlindTestDialog({ advice, onUse, onClose }: { advice: Advice; on
       {!!done?.items.length && (
         <div className="grid gap-5">
           <p className="text-soft">Each model translates the same {advice.test_lines} lines. You read them without knowing which model wrote what, and pick the one that sounds best. Your subtitle files don't change.</p>
-          <Labeled label="Lines from" hint="A title you know well works best. TransAI takes a part with a lot of talking.">
+          <Labeled label="Lines from" hint="A title you know well works best. TransArr takes a part with a lot of talking.">
             {(id) => <select id={id} className="field" value={from} onChange={(e) => setTitle(e.target.value)}>{titles.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}</select>}
           </Labeled>
           <fieldset>

@@ -1,13 +1,13 @@
-# TransAI — CLAUDE.md
+# TransArr — CLAUDE.md
 
 Single-container, self-hosted subtitle translator for Radarr/Sonarr libraries. Library first: movies
 and shows with the subtitles they have, one-click translation, optional automation. Any target
 language; Hebrew is the default and right-to-left output gets special care. The UI is English only.
 Why it works this way: `docs/DESIGN.md`. User-facing overview: `README.md`.
 
-The app was called TransArr until 3.5.0. People see **TransAI** everywhere. These keep the old name on purpose, so
-existing installs find their data and updates: the GitHub repository and image, the container, `TRANSARR_` variables,
-`transarr.db`, backup file names, the session cookie and the browser's saved settings.
+The app is called **TransArr**, also in everything hidden: the GitHub repository and image, the container, `TRANSARR_`
+variables, `transarr.db`, backup file names. From 3.5.0 to 3.10.4 it was called TransAI, a name that another company
+uses; don't use it again. Subtitles and test clips from that time still carry it.
 
 ## Runtime
 - Backend: Python 3.12+, FastAPI, SQLAlchemy 2.0 async (aiosqlite), SQLite WAL with foreign keys on
@@ -71,7 +71,7 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
    respects a per-run cap, and rotates through the library with a saved cursor.
 7. **Auth** is optional. When on, every API route and the WebSocket need a session or `X-Api-Key`.
    Webhooks follow the same rule; the URLs shown in Settings carry the key.
-8. **Deleting**: only files TransAI wrote, unchanged, inside the library, whose video is gone
+8. **Deleting**: only files TransArr wrote, unchanged, inside the library, whose video is gone
    (`files.py`). The one exception: a person may delete a title's translation, whoever made it, from the title's
    page after confirming; never a subtitle in a source language. A sync that would drop many titles at once holds them and asks.
    Every replace, delete and fix of an existing file goes through `undo.keep` first.

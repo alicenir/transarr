@@ -321,7 +321,7 @@ class EditNote(Base):
 
 
 class HumanArrival(Base):
-    """A subtitle made by a person turned up for a title TransAI already translated. Ours can always be written
+    """A subtitle made by a person turned up for a title TransArr already translated. Ours can always be written
     again from its lines, so whichever one is kept, nothing is lost."""
 
     __tablename__ = "human_arrivals"
@@ -343,7 +343,7 @@ class HumanArrival(Base):
 
 # ============================================================================ system
 class WrittenFile(Base):
-    """A subtitle file TransAI wrote. Kept apart from the history, so ownership is never forgotten."""
+    """A subtitle file TransArr wrote. Kept apart from the history, so ownership is never forgotten."""
 
     __tablename__ = "written_files"
     path: Mapped[str] = mapped_column(String(1000), primary_key=True)

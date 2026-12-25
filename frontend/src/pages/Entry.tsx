@@ -15,13 +15,13 @@ export function Logo({ stacked = false }: { stacked?: boolean }) {
   return (
     <span className={`flex items-center font-semibold ${stacked ? "flex-col gap-2 text-2xl" : "gap-3 text-xl"}`}>
       <img src="/icon.png" alt="" width={size} height={size} className={stacked ? "rounded-card" : "rounded-chip"} />
-      <span>Trans<span className="brand">AI</span></span>
+      <span>Trans<span className="brand">Arr</span></span>
     </span>
   );
 }
 
 export function Login({ onDone }: { onDone: () => void }) {
-  useEffect(() => { document.title = "Sign in · TransAI"; }, []);
+  useEffect(() => { document.title = "Sign in · TransArr"; }, []);
   return (
     <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-6 p-5">
       <Logo stacked />
@@ -54,7 +54,7 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => void }) {
         {STEPS.map((x, i) => <li key={x} aria-current={i === step ? "step" : undefined} className={`flex items-center gap-1.5 ${i === step ? "font-semibold" : "text-mute"}`}>{i < step ? <Icon name="check" size={16} className="text-ok" /> : <span className="num">{i + 1}</span>}{x}</li>)}
       </ol>
       <div className="grid gap-4">
-        {step === 0 && <><h1>Connect your library</h1><p className="-mt-2 mb-1 text-mute">Connect one or both. TransAI reads your titles from them and saves new subtitles next to your videos.</p><ArrCard app="radarr" /><ArrCard app="sonarr" />{hasArr && <PathMappingCard />}</>}
+        {step === 0 && <><h1>Connect your library</h1><p className="-mt-2 mb-1 text-mute">Connect one or both. TransArr reads your titles from them and saves new subtitles next to your videos.</p><ArrCard app="radarr" /><ArrCard app="sonarr" />{hasArr && <PathMappingCard />}</>}
         {step === 1 && <><h1>Choose the AI that translates</h1><Services onChange={() => void reload()} /></>}
         {step === 2 && <><h1>Pick your languages</h1><Card title="Languages" help={HELP.languages}>
           <LangList k="target_languages" label="Translate to" hint="Titles that lack a subtitle in these languages are shown as missing." />
@@ -85,6 +85,6 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => void }) {
 }
 
 export function Onboarding({ auth, onDone }: { auth: AuthState; onDone: () => void }) {
-  useEffect(() => { document.title = "Set up · TransAI"; }, []);
+  useEffect(() => { document.title = "Set up · TransArr"; }, []);
   return <SettingsProvider><Steps auth={auth} onDone={onDone} /></SettingsProvider>;
 }

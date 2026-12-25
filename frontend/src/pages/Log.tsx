@@ -64,10 +64,10 @@ export function LogPage() {
     const text = await r.text();
     if (await copyText(text)) return toast("Copied. Paste it wherever you ask for help.");
     // copying needs https or localhost: hand over a file instead
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "transai-log.txt" });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "transarr-log.txt" });
     a.click();
     URL.revokeObjectURL(a.href);
-    toast("Saved as transai-log.txt");
+    toast("Saved as transarr-log.txt");
   });
   return (
     <>

@@ -21,7 +21,7 @@ export function AdviceCard({ onChange }: { onChange: () => void }) {
     return true;
   };
   return (
-    <Card title="Which model to use" help={HELP.recommend} sub="Picked from the services you added. TransAI only recommends, it never changes your model by itself.">
+    <Card title="Which model to use" help={HELP.recommend} sub="Picked from the services you added. TransArr only recommends, it never changes your model by itself.">
       {error && <Problem message={error} retry={reload} />}
       {s.recommend_enabled && data && (data.picks.length ? (
         <>

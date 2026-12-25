@@ -122,7 +122,7 @@ class Undo:
                            movie_id=r.movie_id, episode_id=r.episode_id)
                 await asyncio.to_thread(write_bytes, r.path, data)
             except OSError as e:
-                raise CannotUndo("The file can't be written. Check that TransAI may write to the media folder.") from e
+                raise CannotUndo("The file can't be written. Check that TransArr may write to the media folder.") from e
             sha = await asyncio.to_thread(files.file_sha, r.path) or ""
             row = await session.get(WrittenFile, r.path)
             if r.by_us:

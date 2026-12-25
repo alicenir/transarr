@@ -37,7 +37,7 @@ def _under(path: str, root: str) -> bool:
 def folders_to_scan(libraries: list[Library], kind: str, seen_as: list[str], tail: str) -> list[tuple[Library, str]]:
     """Where the media server keeps this title's folder.
 
-    `seen_as` is the folder as TransAI and as Radarr/Sonarr see it; one of them is often what the
+    `seen_as` is the folder as TransArr and as Radarr/Sonarr see it; one of them is often what the
     media server sees too. Otherwise the server stores it under its own folder for the library, so
     the title's folder (`tail`: "Movie (2020)", or "Show/Season 01") is tried under each of those.
     """
@@ -204,7 +204,7 @@ class Playing:
     media: str | None = None  # Jellyfin: which copy of the video
     audio: int | None = None  # the how-manieth sound track is on, counted from 0
     subtitle: int | None = None  # Jellyfin: number of the subtitle that is on
-    mine: bool = False  # Plex: the server's owner is watching, whose account TransAI is connected with
+    mine: bool = False  # Plex: the server's owner is watching, whose account TransArr is connected with
 
 
 def _nth(streams: list[dict], kind: str, index: int | None) -> int | None:
@@ -252,12 +252,12 @@ async def plex_look_again(client: PlexClient, item: str) -> None:
 
 
 async def plex_choose(client: PlexClient, part: str, stream: str) -> None:
-    """Remember this subtitle for the video. Counts for the Plex account that TransAI is connected with."""
+    """Remember this subtitle for the video. Counts for the Plex account that TransArr is connected with."""
     await client.request("PUT", f"/library/parts/{part}", params={"subtitleStreamID": stream, "allParts": 1})
 
 
 async def plex_place(client: PlexClient, item: str) -> int:
-    """Where the video would go on for the account TransAI is connected with, in milliseconds. 0: from the beginning."""
+    """Where the video would go on for the account TransArr is connected with, in milliseconds. 0: from the beginning."""
     data = await client.get(f"/library/metadata/{item}")
     return next((int(m.get("viewOffset") or 0) for m in (data or {}).get("MediaContainer", {}).get("Metadata", [])), 0)
 
@@ -300,7 +300,7 @@ async def jellyfin_look_again(client: JellyfinClient, item: str) -> None:
 
 
 async def jellyfin_say(client: JellyfinClient, session: str, text: str) -> None:
-    await client.request("POST", f"/Sessions/{session}/Message", json={"Header": "TransAI", "Text": text, "TimeoutMs": 10_000})
+    await client.request("POST", f"/Sessions/{session}/Message", json={"Header": "TransArr", "Text": text, "TimeoutMs": 10_000})
 
 
 async def jellyfin_restart(client: JellyfinClient, p: Playing, streams: list[dict], subtitle: int) -> None:

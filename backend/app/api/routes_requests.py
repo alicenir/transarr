@@ -303,7 +303,7 @@ async def edit_line(
     saved = True
     if r.status in ("completed", "needs_review"):
         saved = await services.translator.rewrite_output(session, r)
-    # saved = False: the subtitle file was replaced or changed outside TransAI and was left alone
+    # saved = False: the subtitle file was replaced or changed outside TransArr and was left alone
     return {"ok": True, "saved": saved, "line": _line_view(ln), "request": request_summary(r)}
 
 
@@ -429,13 +429,13 @@ async def delete_request(
     if delete_file:
         p = ensure_path_allowed(r.output_path)
         if await files.is_foreign(session, r.output_path):
-            raise HTTPException(409, "This file was not made by TransAI, or was changed since. Delete it yourself if you want it gone.")
+            raise HTTPException(409, "This file was not made by TransArr, or was changed since. Delete it yourself if you want it gone.")
         try:
             await undo.keep(session, services.store, r.output_path, "deleted", title=r.title, lang=r.target_lang,
                             movie_id=r.movie_id, episode_id=r.episode_id)
             p.unlink(missing_ok=True)
         except OSError as e:
-            raise HTTPException(409, "The file can't be deleted. Check that TransAI may write to the media folder.") from e
+            raise HTTPException(409, "The file can't be deleted. Check that TransArr may write to the media folder.") from e
         if r.movie_id or r.episode_id:
             await services.library.rescan(movie_id=r.movie_id, episode_id=r.episode_id)
     await session.delete(r)

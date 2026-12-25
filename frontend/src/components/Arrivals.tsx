@@ -3,7 +3,7 @@ import { useLangs } from "../lib/langs";
 import { useLive } from "../lib/live";
 import { Button, Icon, useAction, useUi } from "./ui";
 
-/** A subtitle made by a person turned up after TransAI's: keep theirs, ours, or both. */
+/** A subtitle made by a person turned up after TransArr's: keep theirs, ours, or both. */
 export function Arrivals({ movieId, showId }: { movieId?: number; showId?: number }) {
   const q = movieId ? `movie_id=${movieId}` : `show_id=${showId}`;
   const { data, reload } = useApi<Arrival[]>(`/arrivals?${q}`);
@@ -14,14 +14,14 @@ export function Arrivals({ movieId, showId }: { movieId?: number; showId?: numbe
   if (!data?.length) return null;
   const keep = async (a: Arrival, choice: "human" | "ours" | "both") => {
     if (choice === "ours" && !(await ask({
-      title: "Keep TransAI's subtitle?",
-      body: `${a.theirs} is moved out of the library to /config/set-aside, so you can still get it back. TransAI's subtitle is saved again as ${a.ours}.`,
-      confirm: "Keep TransAI's", danger: true,
+      title: "Keep TransArr's subtitle?",
+      body: `${a.theirs} is moved out of the library to /config/set-aside, so you can still get it back. TransArr's subtitle is saved again as ${a.ours}.`,
+      confirm: "Keep TransArr's", danger: true,
     }))) return;
     await run(`${a.id}:${choice}`, async () => {
       await api.post(`/arrivals/${a.id}`, { keep: choice });
       await reload();
-      toast(choice === "human" ? "Kept the one made by a person" : choice === "ours" ? "Kept TransAI's" : "Kept both");
+      toast(choice === "human" ? "Kept the one made by a person" : choice === "ours" ? "Kept TransArr's" : "Kept both");
     });
   };
   return (
@@ -34,13 +34,13 @@ export function Arrivals({ movieId, showId }: { movieId?: number; showId?: numbe
               {showId && <strong className="block font-medium">{a.title}</strong>}
               <span className="text-soft">
                 {a.overwritten
-                  ? `${a.theirs} was saved over TransAI's ${name(a.lang)} subtitle. TransAI's can be saved again from its lines.`
-                  : `${a.theirs} appeared next to TransAI's ${a.ours}. Players may pick either one.`}
+                  ? `${a.theirs} was saved over TransArr's ${name(a.lang)} subtitle. TransArr's can be saved again from its lines.`
+                  : `${a.theirs} appeared next to TransArr's ${a.ours}. Players may pick either one.`}
               </span>
             </p>
             <div className="flex flex-wrap gap-2.5">
               <Button variant="primary" busy={busy === `${a.id}:human`} onClick={() => void keep(a, "human")}>Keep the one made by a person</Button>
-              <Button busy={busy === `${a.id}:ours`} onClick={() => void keep(a, "ours")}>Keep TransAI's</Button>
+              <Button busy={busy === `${a.id}:ours`} onClick={() => void keep(a, "ours")}>Keep TransArr's</Button>
               {!a.overwritten && <Button variant="ghost" busy={busy === `${a.id}:both`} onClick={() => void keep(a, "both")}>Keep both</Button>}
             </div>
           </li>

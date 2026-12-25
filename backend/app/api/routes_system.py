@@ -191,7 +191,7 @@ async def check_for_update(services: Services = Depends(get_services)):
     try:
         return await services.updater.check()
     except updates.CannotLook as e:
-        raise HTTPException(502, f"{e}. Check that TransAI can reach the internet, then try again.") from e
+        raise HTTPException(502, f"{e}. Check that TransArr can reach the internet, then try again.") from e
 
 
 @router.get("/updates/notes", dependencies=[Authed])

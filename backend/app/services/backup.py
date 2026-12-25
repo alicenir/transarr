@@ -2,7 +2,7 @@
 
 A backup is a plain SQLite copy made with VACUUM INTO, kept in /config/backups. Keys inside stay encrypted with
 this install's secret key, so a backup restored on another install needs the same key or the keys typed again.
-A restore is staged next to the database and swapped in when TransAI starts, so nothing is replaced under a
+A restore is staged next to the database and swapped in when TransArr starts, so nothing is replaced under a
 running app; the database it replaces is kept as a backup of its own.
 """
 from __future__ import annotations
@@ -46,7 +46,7 @@ def folder(settings: Settings) -> Path:
 
 
 def _db_file(settings: Settings) -> Path | None:
-    """The SQLite file, if TransAI uses the default one in /config."""
+    """The SQLite file, if TransArr uses the default one in /config."""
     url = settings.db_url
     prefix = "sqlite+aiosqlite:///"
     return Path(url[len(prefix):]) if url.startswith(prefix) else None
@@ -64,7 +64,7 @@ def _kind(name: str) -> str:
 
 def path_of(settings: Settings, name: str) -> Path:
     if not NAME.match(name):
-        raise BackupError("That is not a backup TransAI made.")
+        raise BackupError("That is not a backup TransArr made.")
     p = folder(settings) / name
     if not p.is_file():
         raise BackupError("That backup is gone.")
@@ -106,19 +106,19 @@ def prune(settings: Settings, keep: int, kind: str = "scheduled") -> int:
 
 
 def check(path: Path) -> dict:
-    """Is this a TransAI database, and can this install read the keys inside it?"""
+    """Is this a TransArr database, and can this install read the keys inside it?"""
     try:
         con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
     except sqlite3.Error as e:
-        raise BackupError("That file can't be opened as a TransAI backup.") from e
+        raise BackupError("That file can't be opened as a TransArr backup.") from e
     try:
         tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not {"settings", "services", "translation_requests"} <= tables:
-            raise BackupError("That file is a database, but not one from TransAI.")
+            raise BackupError("That file is a database, but not one from TransArr.")
         token = con.execute("SELECT api_key_enc FROM services WHERE api_key_enc IS NOT NULL LIMIT 1").fetchone()
         titles = con.execute("SELECT count(*) FROM translation_requests").fetchone()[0]
     except sqlite3.DatabaseError as e:
-        raise BackupError("That file can't be opened as a TransAI backup.") from e
+        raise BackupError("That file can't be opened as a TransArr backup.") from e
     finally:
         con.close()
     keys_ok = True

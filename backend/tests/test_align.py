@@ -149,7 +149,7 @@ def test_a_translation_takes_the_words_of_its_source():
     ep = _episode(8)
     source = _other(ep, lambda t: t + 800)
     hebrew = [(s, e, "שלום") for s, e, _ in source]
-    lines = borrow([(0, 1500, "TransAI"), *hebrew], source)
+    lines = borrow([(0, 1500, "TransArr"), *hebrew], source)
     fit = align(lines, _track(ep))
     assert _errors(type(fit)("off", fit.lines[1:]), ep)[int(len(ep) * 0.97)] == 0
     assert borrow([(s + 5000, e, t) for s, e, t in hebrew], [(s + 77, e, t) for s, e, t in source]) is None

@@ -1,4 +1,4 @@
-# For Portainer with TransAI on a network it shares with Radarr, Sonarr and the others.
+# For Portainer with TransArr on a network it shares with Radarr, Sonarr and the others.
 # The same as docker-compose.yml, plus the network. It only downloads the image, it never builds one.
 # Set these under Environment variables in Portainer: CONFIG_PATH, MEDIA_PATH and DOCKER_NETWORK.
 services:
@@ -16,7 +16,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway" # reach Ollama etc. on the Docker host
     volumes:
-      - ${CONFIG_PATH:?Set CONFIG_PATH to the folder with the settings of TransAI}:/config
+      - ${CONFIG_PATH:?Set CONFIG_PATH to the folder with the settings of TransArr}:/config
       - ${MEDIA_PATH:?Set MEDIA_PATH to the folder with your movies and shows}:/media
     networks:
       - shared

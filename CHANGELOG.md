@@ -1,11 +1,21 @@
 # Release notes
 
-What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
+What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
+
+## 3.10.5 (2026-12-25)
+
+- **The name is TransArr again:** another company sells translators called TransAI, so the app has its first name back.
+  You see it in the menu, messages, the guide and the credit line of new translations. Your settings, subtitles and
+  updates stay as they are, and nothing has to be set up again.
+- Subtitles you already have keep the name in their credit line. Translate a title again if you want it changed.
+- **Hebrew test clip:** making the clip again replaces the one with the other name.
+- **License:** TransArr is free and open source, under the MIT license.
+- **Website:** the app has its own page now, at alicenir.github.io/transarr
 
 ## 3.10.4 (2026-12-25)
 
-- **Watch now in Plex goes on from the same place:** after the video stops for the new subtitle, TransAI checks the place
-  Plex saved and corrects it, so play doesn't start from the beginning. This works for the Plex account TransAI is
+- **Watch now in Plex goes on from the same place:** after the video stops for the new subtitle, TransArr checks the place
+  Plex saved and corrects it, so play doesn't start from the beginning. This works for the Plex account TransArr is
   connected with.
 - **A clearer message on the TV:** it now says "Not an error: the Hebrew subtitle is ready. Press play to continue
   watching." Some Plex players show "Playback error" above it. That title is Plex's own.
@@ -13,16 +23,16 @@ What changed in TransAI, newest first. The app shows these notes too: Settings, 
 ## 3.10.3 (2026-12-25)
 
 - **Watch now sees a deleted subtitle right away:** if you delete a subtitle in the folder and press play, its
-  translation starts. Before, TransAI went by the last sync, thought the subtitle was still there, and did nothing.
+  translation starts. Before, TransArr went by the last sync, thought the subtitle was still there, and did nothing.
 - **It says why nothing happened:** in Settings, Automation, Watch now, press Look now. Under each video that is playing
   you see whether its translation started, and if not, why. Reasons you can do something about are in the Log too.
 - A video that Plex has to convert for the TV is recognised as well when Plex leaves out its file name.
 
 ## 3.10.2 (2026-12-25)
 
-More for Watch now (beta), so nobody has to open TransAI. Both are off until you switch them on in Settings, Automation.
+More for Watch now (beta), so nobody has to open TransArr. Both are off until you switch them on in Settings, Automation.
 
-- **The next episode is ready before you press play:** while an episode is on in Plex or Jellyfin, TransAI translates the
+- **The next episode is ready before you press play:** while an episode is on in Plex or Jellyfin, TransArr translates the
   next one. You can choose up to 3 ahead.
 - **A message on the TV in Plex:** when the first part is ready, the video stops and says so. Press play and it goes on
   from the same place with the subtitle. "Try it" shows you for free whether your Plex allows this.
@@ -49,8 +59,8 @@ More for Watch now (beta), so nobody has to open TransAI. Both are off until you
   sounds best, and the recommendation follows your choice. You see the price before it starts.
 - **Your own numbers count:** how many lines of each model needed a look on your library is part of the reason.
 - **Same model for a show:** when you choose another model than the one the other episodes were translated with,
-  TransAI says so.
-- TransAI never changes your model by itself.
+  TransArr says so.
+- TransArr never changes your model by itself.
 
 ## 3.9.1 (2026-12-24)
 
@@ -61,7 +71,7 @@ More for Watch now (beta), so nobody has to open TransAI. Both are off until you
 ## 3.9.0 (2026-12-24)
 
 - **Exact timing:** when the video has a subtitle inside in the same language, every translated line now gets its exact
-  time from it. Before, TransAI only listened to the sound and let up to a second pass.
+  time from it. Before, TransArr only listened to the sound and let up to a second pass.
 - **Correct the timing of subtitles you already have:** open an episode or movie, press Translate again, then Correct
   the timing. Whole season does all its episodes. It's free, keeps every word, and can be put back.
 - **A new switch** in Settings, Subtitle files, Source subtitles: Take exact times from inside the video.
@@ -72,7 +82,7 @@ More for Watch now (beta), so nobody has to open TransAI. Both are off until you
 
 ## 3.8.0 (2026-12-23)
 
-- **Guide:** a new page in the menu that says what TransAI does and how to use every part of it, with a search.
+- **Guide:** a new page in the menu that says what TransArr does and how to use every part of it, with a search.
   Many topics have a button that opens the page they are about.
 
 ## 3.7.2 (2026-12-23)
@@ -84,7 +94,7 @@ More for Watch now (beta), so nobody has to open TransAI. Both are off until you
 
 - **Bigger logo:** in the side menu and on the sign-in page, with the name below it.
 - **Update with one button:** the steps now fit newer versions of Portainer, and say what to do when your stack has no
-  webhook. `docker-compose.portainer.yml` is for a TransAI that shares a network with Radarr and Sonarr.
+  webhook. `docker-compose.portainer.yml` is for a TransArr that shares a network with Radarr and Sonarr.
 
 ## 3.7.0 (2026-12-23)
 
@@ -94,10 +104,10 @@ More for Watch now (beta), so nobody has to open TransAI. Both are off until you
 
 ## 3.6.0 (2026-12-23)
 
-- **Update now:** install a new version from TransAI itself. Paste the webhook of your Portainer stack once under
+- **Update now:** install a new version from TransArr itself. Paste the webhook of your Portainer stack once under
   Update with one button. A backup is made first, and the page opens again when the new version is running.
 - **Install new versions by itself:** a switch that does the same every morning. Off until you switch it on.
-- **When an update doesn't arrive:** TransAI notices, says so and tells you what to do.
+- **When an update doesn't arrive:** TransArr notices, says so and tells you what to do.
 
 ## 3.5.0 (2026-12-23)
 
@@ -121,7 +131,7 @@ More for Watch now (beta), so nobody has to open TransAI. Both are off until you
 - **Failed titles:** each one says what went wrong and has buttons with the ways to solve it. A title can also start
   from another subtitle.
 - **Pick the AI model for one title,** with its price before you start.
-- **New versions:** TransAI tells you when one is out, and your NAS downloads it ready-made.
+- **New versions:** TransArr tells you when one is out, and your NAS downloads it ready-made.
 
 ## 3.2.1 (2026-12-23)
 

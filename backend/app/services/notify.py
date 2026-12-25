@@ -1,6 +1,6 @@
 """Messages to Telegram and Discord: a title is ready, something failed, a bulk translation ended.
 
-Each message carries the poster, the numbers that matter, a sample line and a link back to TransAI.
+Each message carries the poster, the numbers that matter, a sample line and a link back to TransArr.
 Sending never holds up translating: messages go out in the background, and a channel that refuses
 one is reported once in the log (and never notified about itself).
 """
@@ -43,7 +43,7 @@ class Message:
     quote: tuple[str, str, bool] | None = None  # (translated line, original, right to left)
     footer: str = ""
     link: str | None = None
-    link_label: str = "Open in TransAI"
+    link_label: str = "Open in TransArr"
     poster_url: str | None = None
     color: int = BLUE
 
@@ -187,7 +187,7 @@ class Notifier:
             else:
                 await self._discord(m, image, s["notify_discord_webhook"])
         except httpx.HTTPError as e:
-            raise SendError(f"{channel.title()} could not be reached. Check the internet connection of the computer TransAI runs on.") from e
+            raise SendError(f"{channel.title()} could not be reached. Check the internet connection of the computer TransArr runs on.") from e
 
     async def _telegram(self, m: Message, image: bytes | None, token: str, chat: str) -> None:
         base = f"https://api.telegram.org/bot{token}"
@@ -212,7 +212,7 @@ class Notifier:
 
     async def _discord(self, m: Message, image: bytes | None, webhook: str) -> None:
         for link in (m.link, None):
-            payload = {"username": "TransAI", "embeds": [discord_embed(Message(**{**m.__dict__, "link": link}), bool(image))]}
+            payload = {"username": "TransArr", "embeds": [discord_embed(Message(**{**m.__dict__, "link": link}), bool(image))]}
             files = {"files[0]": ("poster.jpg", image, "image/jpeg")} if image else None
             r = await self.http.post(webhook, params={"wait": "true"}, data={"payload_json": json.dumps(payload)}, files=files)
             if r.status_code in (200, 204):
@@ -222,7 +222,7 @@ class Notifier:
             if r.status_code in (401, 403, 404):
                 raise SendError("Discord doesn't know this webhook. Copy it again from the channel's settings, under Integrations.")
             if r.status_code == 429:
-                raise SendError("Discord asked TransAI to slow down. The next message will try again.")
+                raise SendError("Discord asked TransArr to slow down. The next message will try again.")
             raise SendError(f"Discord refused the message: {_said(r)}")
         raise SendError("Discord refused the message.")
 
@@ -233,7 +233,7 @@ class Notifier:
         try:
             r = await self.http.get(f"https://api.telegram.org/bot{token}/getUpdates", params={"limit": 100})
         except httpx.HTTPError as e:
-            raise SendError("Telegram could not be reached. Check the internet connection of the computer TransAI runs on.") from e
+            raise SendError("Telegram could not be reached. Check the internet connection of the computer TransArr runs on.") from e
         if r.status_code != 200:
             raise SendError(_telegram_problem(r.status_code, _said(r)))
         chats: dict[str, dict] = {}
@@ -342,7 +342,7 @@ class Notifier:
                 "✅" if not check else "📝", req.title,
                 f"{lang} subtitle is ready." + (f" {check:,} line{'' if check == 1 else 's'} worth a look." if check else ""),
                 facts, (line.target.replace("\n", " "), line.source.replace("\n", " "), languages.is_rtl(req.target_lang)) if line else None,
-                await self._month(session), self._link(f"/check/{req.id}"), "Check the lines" if check else "Open in TransAI",
+                await self._month(session), self._link(f"/check/{req.id}"), "Check the lines" if check else "Open in TransArr",
                 await self._poster_of(session, req.movie_id, req.episode_id), AMBER if check else GREEN,
             )
 
@@ -406,5 +406,5 @@ def _telegram_problem(status: int, why: str) -> str:
     if status == 403:
         return "The bot isn't allowed to write in this chat. Start the bot, or add it to the group or channel."
     if status == 429:
-        return "Telegram asked TransAI to slow down. The next message will try again."
+        return "Telegram asked TransArr to slow down. The next message will try again."
     return f"Telegram refused the message: {why}"

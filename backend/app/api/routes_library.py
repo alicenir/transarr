@@ -116,7 +116,7 @@ async def _fix_direction(services: Services, owner: Movie | Episode) -> dict:
         ids = {"movie_id": owner.id} if isinstance(owner, Movie) else {"episode_id": owner.id}
         fixed = sum([await services.translator.fix_direction(p, title, langs[p], **ids) for p in paths])
     except OSError as e:
-        raise HTTPException(409, "The file can't be changed. Check that TransAI may write to the media folder.") from e
+        raise HTTPException(409, "The file can't be changed. Check that TransArr may write to the media folder.") from e
     if fixed:
         movie = isinstance(owner, Movie)
         await services.library.notify_written(owner.id if movie else None, None if movie else owner.id)
@@ -128,7 +128,7 @@ class SubtitlePath(BaseModel):
 
 
 async def _delete_subtitle(services: Services, owner: Movie | Episode, path: str) -> dict:
-    """The user deletes a translation, also one TransAI did not make. Never a subtitle in a source language."""
+    """The user deletes a translation, also one TransArr did not make. Never a subtitle in a source language."""
     targets = {t.split("-")[0] for t in services.store["target_languages"]}
     sub = next((s for s in owner.subtitles if s.path == path and s.kind == "sidecar"), None)
     if sub is None or not sub.lang or sub.lang.split("-")[0] not in targets:
@@ -145,7 +145,7 @@ async def _delete_subtitle(services: Services, owner: Movie | Episode, path: str
                                    movie_id=owner.id if movie else None, episode_id=None if movie else owner.id)
             await asyncio.to_thread(Path(path).unlink, missing_ok=True)
         except OSError as e:
-            raise HTTPException(409, "The file can't be deleted. Check that TransAI may write to the media folder.") from e
+            raise HTTPException(409, "The file can't be deleted. Check that TransArr may write to the media folder.") from e
         gone = [r.id for r in reqs if ours and r.status in ("completed", "needs_review")]
         for r in reqs:
             if r.id in gone:
@@ -426,7 +426,7 @@ async def rescan_movie(movie_id: int, services: Services = Depends(get_services)
 
 @router.post("/movies/{movie_id}/look")
 async def look_at_movie(movie_id: int, services: Services = Depends(get_services)):
-    """The page was opened: notice files that were added or deleted outside TransAI."""
+    """The page was opened: notice files that were added or deleted outside TransArr."""
     return {"changed": await services.library.look(movie_id=movie_id)}
 
 
@@ -738,7 +738,7 @@ async def list_leftovers(services: Services = Depends(get_services)):
 
 @router.post("/leftovers/delete")
 async def delete_leftovers(body: RemoveLeftovers, services: Services = Depends(get_services)):
-    """Delete subtitles TransAI made for titles that are gone. Videos and other subtitles are never touched."""
+    """Delete subtitles TransArr made for titles that are gone. Videos and other subtitles are never touched."""
     return await services.leftovers.remove(body.keys)
 
 

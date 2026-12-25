@@ -1,4 +1,4 @@
-"""Watch now without opening TransAI: Plex stops with a message, and the next episode is ready before play is pressed."""
+"""Watch now without opening TransArr: Plex stops with a message, and the next episode is ready before play is pressed."""
 import asyncio
 import json
 from datetime import datetime, timezone

@@ -1,4 +1,4 @@
-"""A subtitle made by a person turns up after TransAI translated the title.
+"""A subtitle made by a person turns up after TransArr translated the title.
 
 It can sit next to ours under another name (Movie.he.hi.srt, Movie.heb.srt), or be saved over ours (Bazarr writes
 Movie.he.srt). A file of ours that a person edited is told apart from a different subtitle by its lines: an edit
@@ -155,10 +155,10 @@ class ArrivalWatch:
             if mode == "human":
                 await self.decide(r.id, "human")
                 await self.journal.note(f"{r.title}: kept the {name} subtitle made by a person",
-                                        "TransAI's own is set aside and can be written again from its page.", "library")
+                                        "TransArr's own is set aside and can be written again from its page.", "library")
             else:
                 where = f"movie/{r.movie_id}" if r.movie_id else f"show/{r.show_id}"
-                how = "It was saved over TransAI's file." if r.overwritten else "It sits next to TransAI's file."
+                how = "It was saved over TransArr's file." if r.overwritten else "It sits next to TransArr's file."
                 await self.journal.fail(Problem(
                     f"{r.title}: a {name} subtitle made by a person turned up",
                     f"{how} Open the title to keep one or both.", "title", where, r.their_path, f"arrival:{r.id}",

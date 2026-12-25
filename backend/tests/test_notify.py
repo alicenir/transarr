@@ -129,7 +129,7 @@ async def test_find_my_chat_and_send_a_test(services, world, client):
     r = await client.post("/api/notifications/test", json={"channel": "telegram", "token": TOKEN, "chat": "555"})
     assert r.status_code == 200
     [(path, body)] = _calls(world, "api.telegram.org")
-    assert path.endswith("/sendMessage") and "TransAI is connected" in body
+    assert path.endswith("/sendMessage") and "TransArr is connected" in body
     r = await client.post("/api/notifications/test", json={"channel": "discord", "webhook": "https://example.com/hook"})
     assert r.status_code == 422 and len(world.sent) == 1
     world.chat_answers = [(400, {"ok": False, "description": "Bad Request: chat not found"})]

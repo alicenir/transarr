@@ -1,4 +1,4 @@
-"""Is there a newer TransAI, and can Portainer install it? Reads public addresses on GitHub and sends nothing about
+"""Is there a newer TransArr, and can Portainer install it? Reads public addresses on GitHub and sends nothing about
 this install.
 
 Updating means calling the webhook Portainer made for this stack. Portainer answers at once and works on its own, so
@@ -23,7 +23,7 @@ from .journal import Journal, Problem
 log = logging.getLogger(__name__)
 
 URL = "https://raw.githubusercontent.com/alicenir/transarr/main/backend/app/__init__.py"
-IMAGE = "alicenir/transarr"  # on ghcr.io; the repository kept the app's first name
+IMAGE = "alicenir/transarr"  # on ghcr.io
 _VERSION = re.compile(r'__version__ = "(\d+\.\d+\.\d+)"')
 
 
@@ -68,7 +68,7 @@ async def check(sessionmaker: async_sessionmaker[AsyncSession], store: SettingsS
         return None
     if found != store["latest_version"]:
         await store.update({"latest_version": found})
-        await Journal(sessionmaker).note(f"TransAI {found} is out", "Press Pull and redeploy in Portainer, or run docker compose pull and docker compose up -d.", "tasks")
+        await Journal(sessionmaker).note(f"TransArr {found} is out", "Press Pull and redeploy in Portainer, or run docker compose pull and docker compose up -d.", "tasks")
     return found
 
 
@@ -222,7 +222,7 @@ class Updater:
             except Exception:  # being stopped meanwhile is not a failure: that is the update arriving
                 await self.store.update({"update_pending": ""})
                 raise
-            await self.journal.note(f"Updating to {found}", "Portainer downloads it and starts TransAI again.", "tasks")
+            await self.journal.note(f"Updating to {found}", "Portainer downloads it and starts TransArr again.", "tasks")
             self._watch = asyncio.create_task(self._still_here(found))
             return found
 
@@ -240,11 +240,11 @@ class Updater:
         """At the start: did the update that was asked for arrive?"""
         asked, failed = self.store["update_pending"], self.store["update_failed"]
         if asked and newer(asked):
-            await self._failed(asked, f"TransAI started again, but this is still {__version__}. {self.BY_HAND}")
+            await self._failed(asked, f"TransArr started again, but this is still {__version__}. {self.BY_HAND}")
         elif asked or (failed and not newer(failed)):  # it arrived, now or by hand
             await self.store.update({"update_pending": "", "update_failed": "", "update_problem": ""})
             await self.journal.resolve("update")
-            await self.journal.note(f"TransAI was updated to {__version__}", "Settings, About and backups says what is new.", "tasks")
+            await self.journal.note(f"TransArr was updated to {__version__}", "Settings, About and backups says what is new.", "tasks")
 
     async def stop(self) -> None:
         if self._watch:

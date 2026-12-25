@@ -36,7 +36,7 @@ async def send_test(body: TestIn, services: Services = Depends(get_services)):
     except SettingError as e:
         raise HTTPException(422, str(e)) from e
     message = await n.title_message() or Message(
-        "👋", "TransAI is connected", "Messages about finished subtitles, failures and bulk translations will arrive here.",
+        "👋", "TransArr is connected", "Messages about finished subtitles, failures and bulk translations will arrive here.",
         link=n._link("/"),
     )
     message.title = f"Test: {message.title}"

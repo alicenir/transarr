@@ -1,6 +1,6 @@
 """Watch now (beta): the part of a film that is about to be watched is translated first, and saved before the rest.
 
-A person presses the button, or (``watch_mode`` = auto) TransAI sees in Plex or Jellyfin that something is on without a
+A person presses the button, or (``watch_mode`` = auto) TransArr sees in Plex or Jellyfin that something is on without a
 subtitle in the wanted language. The translator starts at that minute, saves what is ready and goes on. Players read a
 subtitle file once, when the video starts, so what was saved later only shows after starting the video again. Jellyfin
 can be asked to do that itself (``watch_reload``). Plex can stop the video and say that it is ready (``watch_stop``), and
@@ -134,7 +134,7 @@ class WatchNow:
         return [*(await session.execute(select(Movie))).scalars(), *(await session.execute(select(Episode))).scalars()]
 
     async def on_now(self) -> list[dict]:
-        """For Settings: what is on, and whether TransAI knows the title."""
+        """For Settings: what is on, and whether TransArr knows the title."""
         now = await self.playing()
         if not now:
             return []
@@ -157,7 +157,7 @@ class WatchNow:
             return "Its translation is on its way."
         if self.store["watch_mode"] != "auto":
             return None
-        return self._why.get((p.server, p.session, p.file), "TransAI is about to look at it. Press Look again in a minute.")
+        return self._why.get((p.server, p.session, p.file), "TransArr is about to look at it. Press Look again in a minute.")
 
     async def _refresh(self, owner: Movie | Episode) -> None:
         if self.look_again is not None:
@@ -373,7 +373,7 @@ class WatchNow:
         task.add_done_callback(lambda _: self._following.pop(request_id, None))
 
     def _speaks(self, server: str) -> bool:
-        """Can TransAI tell the person in front of that television anything?"""
+        """Can TransArr tell the person in front of that television anything?"""
         s = self.store
         return bool(s["jellyfin_url"] and s["jellyfin_api_key"]) if server == "Jellyfin" else bool(s["plex_url"] and s["plex_api_key"] and s["watch_stop"])
 
@@ -528,7 +528,7 @@ class WatchNow:
             await client.aclose()
 
     async def _try_plex(self, plex: ms.PlexClient, p: ms.Playing) -> bool:
-        await self._stop_plex(plex, p, "Not an error: this is a test by TransAI. Press play to continue watching.")
+        await self._stop_plex(plex, p, "Not an error: this is a test by TransArr. Press play to continue watching.")
         for _ in range(5):
             await asyncio.sleep(self.pause)
             if not any(x.session == p.session for x in await ms.plex_playing(plex)):

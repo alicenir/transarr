@@ -103,7 +103,7 @@ async def create_clip(session: AsyncSession = Depends(get_db)):
     try:
         await screens.create_clip(folder)
     except PermissionError as e:
-        raise HTTPException(409, "TransAI can't write to your media folder. Allow writing, or download the clip instead.") from e
+        raise HTTPException(409, "TransArr can't write to your media folder. Allow writing, or download the clip instead.") from e
     except (OSError, RuntimeError) as e:
         raise HTTPException(502, redact(f"The test clip could not be made: {e}")) from e
     return {"ready": True, "folder": str(folder)}

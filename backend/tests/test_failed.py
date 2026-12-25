@@ -60,7 +60,7 @@ async def test_start_from_another_subtitle(services, world, sessionmaker_, monke
     await services.translator.run(rid)
     assert (await client.get(f"/api/requests/{rid}/sources")).json() == []
     he, other = video.with_name("Alpha.he.srt"), video.with_name("Alpha.fr.srt")
-    async with sessionmaker_() as s:  # a translation TransAI made earlier is there already
+    async with sessionmaker_() as s:  # a translation TransArr made earlier is there already
         he.write_text("1\n00:00:01,000 --> 00:00:02,000\nישן\n", "utf-8")
         await files.remember(s, await s.get(TranslationRequest, rid))
         await s.commit()

@@ -70,7 +70,7 @@ class Retimer:
                 answer |= await self.correct(path, owner)
         except OSError as e:
             log.warning("could not correct the timing of a file: %s", e)
-            answer["text"] = "The file or its video can't be read or written. Check that TransAI may write to the media folder."
+            answer["text"] = "The file or its video can't be read or written. Check that TransArr may write to the media folder."
         except Exception:
             log.exception("could not correct the timing of a file")
         finally:

@@ -63,7 +63,7 @@ SPECS: dict[str, Spec] = {
     "max_line_chars": Spec(42, "int", min=20, max=80),
     "max_lines": Spec(2, "int", min=1, max=4),
     "subtitle_tag": Spec("", "str"),
-    "add_credit": Spec(False, "bool"),  # "Translated by TransAI with <model>" at the start
+    "add_credit": Spec(False, "bool"),  # "Translated by TransArr with <model>" at the start
     "check_timing": Spec(True, "bool"),  # compare the source subtitle with the sound before paying for a translation
     "match_track": Spec(True, "bool"),  # take exact times from a track inside the video in the same language (align.py)
     "sdh_mode": Spec("translate", "choice", ("translate", "strip_tags", "skip")),
@@ -110,7 +110,7 @@ SPECS: dict[str, Spec] = {
     "notify_sample_line": Spec(True, "bool"),
     "notify_budget": Spec(True, "bool"),
     "notify_watch": Spec(True, "bool"),  # Watch now: the first part is ready
-    "public_url": Spec("", "url"),  # how people reach TransAI, for links in messages
+    "public_url": Spec("", "url"),  # how people reach TransArr, for links in messages
     # --- budget (off by default)
     "budget_enabled": Spec(False, "bool"),
     "budget_usd": Spec(10.0, "float", min=0.5, max=100000),

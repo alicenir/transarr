@@ -138,6 +138,9 @@ SPECS: dict[str, Spec] = {
     "watch_minutes": Spec(10, "int", min=3, max=60),  # of film, translated before it is saved
     "watch_per_day": Spec(5, "int", min=1, max=50),  # started by themselves
     "watch_reload": Spec(False, "bool"),  # Jellyfin starts the video again at the same second to load the subtitle
+    "watch_stop": Spec(False, "bool"),  # Plex stops the video and says that the subtitle is ready
+    "watch_next": Spec(False, "bool"),  # while an episode is on, the next ones are translated
+    "watch_next_count": Spec(1, "int", min=1, max=3),
     # --- say which model is the best quality, the best value and the cheapest
     "recommend_enabled": Spec(True, "bool"),
     # --- try one scene with several services, side by side, or as a blind test

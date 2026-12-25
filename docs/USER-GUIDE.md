@@ -797,14 +797,32 @@ The settings:
 - **Started by itself, at most a day:** 5 unless you change it.
 - **Jellyfin loads the subtitle by itself:** off. Jellyfin starts the video again at the same second with the subtitle on:
   once for the first part, and once before that part runs out. Not every player does this. Play something that already
-  has a subtitle, press **Look now** and then **Try it**: it's free and tells you whether yours does. Plex can't be
-  told to load a new subtitle, so there you stop and resume.
+  has a subtitle, press **Look now** and then **Try it**: it's free and tells you whether yours does.
+- **For Plex, and for the next episode:** see the steps below.
 
 Good to know: it costs about the same as an ordinary translation. Half price isn't used, because the answer would come
 too late, and the film isn't read as a whole first, so check the he and she forms if that matters to you. The timing
 check runs after the translation instead of before it. If you cancel or the translation fails, the unfinished file is
 removed. A file that was already there is never replaced by an unfinished one. For a title with the text only inside the
 video, TransAI has to read the whole video first, which can take a few minutes.
+
+#### Without opening TransAI
+
+People only press play in Plex or Jellyfin. Set this up once, in *Settings, Automation, Watch now*:
+
+1. Set **Use it** to **By itself when something plays**. TransAI sees within about 40 seconds what is on, and
+   starts.
+2. Switch on **Translate the next episode while one is playing**. From the second episode on, the subtitle is usually
+   there before anyone presses play. Choose 1 to 3 episodes ahead. Each one costs the usual price, also when nobody
+   watches it, and counts toward the limit a day and the monthly budget.
+3. For Plex: switch on **Plex stops and says when the subtitle is ready**. For a film or a first episode, the video
+   stops with "Hebrew is ready. Press play to continue." This happens once for the first part and once more before that
+   part runs out. Play something, press **Look now** and then **Try it** before you rely on it: some Plex setups may
+   not allow it without Plex Pass. TransAI also chooses the new subtitle for the Plex account it is connected with.
+4. In Plex, each person opens the account settings once, Audio and subtitles, and chooses the subtitle language with
+   **Always enabled**. Then Plex turns the subtitle on by itself.
+
+A title that failed, or that you stopped, isn't started again by itself for 24 hours.
 
 ### Half price, slower
 

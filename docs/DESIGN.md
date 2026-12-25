@@ -84,7 +84,11 @@ the whole video, minutes on a NAS, so it is only done when there is no file.
 - Players read a subtitle file once, when the video starts. So the file is saved in parts, and someone has to load it
   again; there is no way to add lines to a film that is on. Jellyfin can be told to start the video again at the same
   second with the subtitle on, but clients differ, so it's off until the free try on that player worked. TransAI looks
-  afterwards whether the subtitle is really on, and otherwise puts a line on the screen. Plex has no such command.
+  afterwards whether the subtitle is really on, and otherwise puts a line on the screen. In Plex, starting a video from
+  outside depends on the player, but the server can stop one with a message. TransAI does that only after Plex lists the
+  new subtitle, or the interruption would be for nothing.
+- The best answer to "the player reads it once" is to have it before play is pressed. So while an episode is on, the
+  next ones are translated whole, with the timing check and the story, but never at half price: that comes too late.
 - Lines that aren't ready stay in the source language in the saved part, so nobody watches a silent stretch. That is only
   allowed while the request runs: when it fails or is cancelled, the part is taken away, unless someone changed it.
 - A part is never saved over a file that was there before. The finished file replaces our own part without a copy for

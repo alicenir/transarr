@@ -6,7 +6,7 @@ Self-hosted subtitle translation for your Radarr and Sonarr library. It shows wh
 episodes lack a subtitle in your language and translates them with the AI service you choose.
 Any target language works. Hebrew and other right-to-left languages get special care.
 
-![Version 3](https://img.shields.io/badge/version-3.10.1-8ab4ff)
+![Version 3](https://img.shields.io/badge/version-3.10.2-8ab4ff)
 
 ## What it does
 
@@ -38,7 +38,8 @@ Any target language works. Hebrew and other right-to-left languages get special 
 - **Knows which model to use.** Names the best quality, the best value and the cheapest of your models, with the
   reason. In a blind test you read the same lines from a few models without their names and pick the best.
 - **Watch now (beta).** The first minutes of a title are translated before the rest, so you can start watching while the
-  rest follows. By a button, or by itself when something plays in Plex or Jellyfin.
+  rest follows. By a button, or by itself when something plays in Plex or Jellyfin. The next episode can be ready
+  before you press play.
 - **Tasks and log.** Sync movies and shows, clean up after deleted titles, and see what failed in plain
   words with a button that fixes it.
 - **Automatic if you want it.** Schedules, webhooks, a waiting period so Bazarr can find a human-made

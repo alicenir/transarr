@@ -200,7 +200,7 @@ class Playing:
     duration_ms: int
     device: str
     paused: bool = False
-    remote: bool = False  # it takes orders: start this video again with that subtitle
+    remote: bool = False  # it takes orders: Jellyfin can start the video again, Plex can stop it with a message
     media: str | None = None  # Jellyfin: which copy of the video
     audio: int | None = None  # the how-manieth sound track is on, counted from 0
     subtitle: int | None = None  # Jellyfin: number of the subtitle that is on
@@ -224,8 +224,31 @@ async def plex_playing(client: PlexClient) -> list[Playing]:
                 "Plex", str((m.get("Session") or {}).get("id") or m.get("sessionKey") or player.get("machineIdentifier") or ""), kind, parts[0],
                 str(m.get("ratingKey") or ""), int(m.get("viewOffset") or 0), int(m.get("duration") or 0),
                 player.get("title") or player.get("product") or "Plex", player.get("state") == "paused",
+                bool((m.get("Session") or {}).get("id")),
             ))
     return out
+
+
+async def plex_subtitles(client: PlexClient, p: Playing) -> tuple[str, list[dict]]:
+    """(the file's own id in Plex, its separate subtitle files)."""
+    data = await client.get(f"/library/metadata/{p.item}")
+    parts = [part for m in (data or {}).get("MediaContainer", {}).get("Metadata", []) for media in m.get("Media", []) for part in media.get("Part", [])]
+    part = next((x for x in parts if x.get("file") == p.file), {})
+    return str(part.get("id") or ""), [s for s in part.get("Stream", []) if s.get("streamType") == 3 and s.get("key")]
+
+
+async def plex_look_again(client: PlexClient, item: str) -> None:
+    await client.request("PUT", f"/library/metadata/{item}/refresh")
+
+
+async def plex_choose(client: PlexClient, part: str, stream: str) -> None:
+    """Remember this subtitle for the video. Counts for the Plex account that TransAI is connected with."""
+    await client.request("PUT", f"/library/parts/{part}", params={"subtitleStreamID": stream, "allParts": 1})
+
+
+async def plex_stop(client: PlexClient, session: str, text: str) -> None:
+    """Stop the video; the player shows the text. Plex keeps the place, so it can be resumed."""
+    await client.request("GET", "/status/sessions/terminate", params={"sessionId": session, "reason": text}, attempts=1)
 
 
 async def jellyfin_playing(client: JellyfinClient) -> list[Playing]:

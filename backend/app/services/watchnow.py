@@ -3,7 +3,8 @@
 A person presses the button, or (``watch_mode`` = auto) TransAI sees in Plex or Jellyfin that something is on without a
 subtitle in the wanted language. The translator starts at that minute, saves what is ready and goes on. Players read a
 subtitle file once, when the video starts, so what was saved later only shows after starting the video again. Jellyfin
-can be asked to do that itself (``watch_reload``); for Plex, a person stops and resumes.
+can be asked to do that itself (``watch_reload``). Plex can stop the video and say that it is ready (``watch_stop``), and
+a person presses play. ``watch_next`` avoids all of that: while an episode is on, the next ones are translated.
 """
 from __future__ import annotations
 
@@ -73,8 +74,9 @@ def subtitle_in(streams: list[dict], target: str, file: str | None = None) -> in
 
 @dataclass
 class _Shown:
-    playing: ms.Playing
+    session: str
     until: int  # what the player has loaded reaches up to here
+    away: int = 0  # looks since the video was stopped
 
 
 class WatchNow:
@@ -137,7 +139,7 @@ class WatchNow:
                 title = movie_title(o) if isinstance(o, Movie) else episode_title(show, o) if o and show else _file(p.file)
                 href = f"/movie/{o.id}" if isinstance(o, Movie) else f"/show/{show.id}" if show else None
                 out.append({"server": p.server, "session": p.session, "device": p.device, "title": title, "href": href,
-                            "at": clock(p.position_ms), "can_reload": p.server == "Jellyfin" and p.remote})
+                            "at": clock(p.position_ms), "can_reload": p.remote})
         return out
 
     # ------------------------------------------------------------------ starting
@@ -174,12 +176,10 @@ class WatchNow:
             req = await self._active(session, owner)
             if req is None:  # so short that it is done already
                 return {"id": None, "from": at}
-            if self.translator.is_running(req.id) and running is not None:
-                return {"id": req.id, "from": 0}  # on its way in the usual order; stopping it would only cost time
             opts = json.loads(req.options_json or "{}")
             if opts.get("provider_batch"):
                 raise CannotWatch("This title was sent at half price and comes back later. Stop it in Queue first.")
-            if "watch" not in opts:  # it was waiting in the queue
+            if "watch" not in opts:  # it was waiting in the queue, or is being translated in the usual order
                 req.options_json = json.dumps({**opts, "watch": watch})
             req.queue_order = -1  # after a restart it goes first too
             await session.commit()
@@ -205,24 +205,69 @@ class WatchNow:
         started = 0
         for key, p in fresh.items():
             self._tried.add(key)
-            if p.duration_ms and p.position_ms > p.duration_ms - NEARLY_OVER:
-                continue
             async with self.sessionmaker() as session:
                 owner = owner_of(p.file, await self._owners(session))
-                if owner is None or not await self._included(session, owner) or await self._active(session, owner) is not None:
-                    continue
-                today = datetime.now(timezone.utc) - timedelta(days=1)
-                count = (await session.execute(select(func.count()).select_from(TranslationRequest).where(
-                    TranslationRequest.trigger == "watch", TranslationRequest.created_at >= today))).scalar() or 0
-            if count >= int(self.store["watch_per_day"]):
-                log.info("watch now: the limit of %s titles a day is reached", self.store["watch_per_day"])
+                after = await self._after(session, owner) if self.store["watch_next"] and isinstance(owner, Episode) else []
+            if owner is None:
                 continue
-            try:
-                await self.start(owner.id if isinstance(owner, Movie) else None, owner.id if isinstance(owner, Episode) else None, "watch", p)
-                started += 1
-            except CannotWatch as e:
-                log.info("watch now: %s was not started: %s", _file(p.file), e)
+            if self.store["watch_mode"] == "auto" and not (p.duration_ms and p.position_ms > p.duration_ms - NEARLY_OVER):
+                started += await self._begin(owner, p)
+            for ep in after:
+                started += await self._begin(ep, None)
         return started
+
+    async def _after(self, session: AsyncSession, ep: Episode) -> list[Episode]:
+        """The next episodes that are in the library, into the next season if need be."""
+        rows = (await session.execute(select(Episode).where(Episode.show_id == ep.show_id, Episode.season_number > 0).order_by(
+            Episode.season_number, Episode.episode_number))).scalars()
+        later = [e for e in rows if (e.season_number, e.episode_number) > (ep.season_number, ep.episode_number)
+                 and e.file_path and not e.file_missing and e.file_path != ep.file_path]
+        return later[: int(self.store["watch_next_count"])] if ep.season_number > 0 else []
+
+    async def _begin(self, owner: Movie | Episode, on: ms.Playing | None) -> bool:
+        """Start a title without being asked: the one that is on, or (``on`` is None) an episode that comes after it."""
+        async with self.sessionmaker() as session:
+            if not await self._included(session, owner):
+                return False
+            running = await self._active(session, owner)
+            if running is not None and (on is None or "watch" in json.loads(running.options_json or "{}")):
+                return False
+            day = datetime.now(timezone.utc) - timedelta(days=1)
+            column = TranslationRequest.movie_id if isinstance(owner, Movie) else TranslationRequest.episode_id
+            if running is None:
+                gave_up = (await session.execute(select(func.count()).select_from(TranslationRequest).where(
+                    column == owner.id, TranslationRequest.status.in_(("failed", "cancelled")), TranslationRequest.completed_at >= day))).scalar()
+                if gave_up:
+                    return False  # it failed or a person stopped it: starting over with every press on play would only cost money
+                count = (await session.execute(select(func.count()).select_from(TranslationRequest).where(
+                    TranslationRequest.trigger == "watch", TranslationRequest.created_at >= day))).scalar() or 0
+                if count >= int(self.store["watch_per_day"]):
+                    log.info("watch now: the limit of %s titles a day is reached", self.store["watch_per_day"])
+                    return False
+        try:
+            if on is None:
+                return await self._prepare(owner)  # type: ignore[arg-type]
+            await self.start(owner.id if isinstance(owner, Movie) else None, owner.id if isinstance(owner, Episode) else None, "watch", on)
+            return running is None
+        except CannotWatch as e:
+            log.info("watch now: %s was not started: %s", _file(owner.file_path or ""), e)
+            return False
+
+    async def _prepare(self, ep: Episode) -> bool:
+        """An ordinary translation of the whole episode, before the rest of the queue."""
+        s = self.store
+        missing = missing_targets(ep.subtitles, s["target_languages"], s["first_target_only"], s["count_embedded_targets"])
+        if not missing:
+            return False
+        d = await self.automation.queue_episode(ep.id, "watch", respect_rules=False, targets=missing[:1])
+        if not d.specs:
+            raise CannotWatch(d.reason or "a file with that name exists")
+        async with self.sessionmaker() as session:
+            req = await self._active(session, ep)
+            if req is not None:
+                req.queue_order = -1
+                await session.commit()
+        return True
 
     async def _included(self, session: AsyncSession, owner: Movie | Episode) -> bool:
         if isinstance(owner, Movie):
@@ -236,7 +281,8 @@ class WatchNow:
     async def _watch(self) -> None:
         while True:
             await asyncio.sleep(LOOK_EVERY)
-            if self.store["watch_mode"] != "auto" or self.translator.paused:
+            mode = self.store["watch_mode"]
+            if mode == "off" or not (mode == "auto" or self.store["watch_next"]) or self.translator.paused:
                 self._seen.clear()
                 continue
             try:
@@ -266,27 +312,97 @@ class WatchNow:
             await self.tell(movie, ep, show)
         if first and not whole and self.message is not None:
             self.message(request_id, start, until)
-        jelly = self._jellyfin()
-        if owner is None or jelly is None or not (first or whole):
+        if owner is None or request_id in self._following or not (self._speaks("Jellyfin") or self._speaks("Plex")):
+            return
+        task = self._following[request_id] = asyncio.create_task(self._follow(req, owner, until, first, whole))
+        task.add_done_callback(lambda _: self._following.pop(request_id, None))
+
+    def _speaks(self, server: str) -> bool:
+        """Can TransAI tell the person in front of that television anything?"""
+        s = self.store
+        return bool(s["jellyfin_url"] and s["jellyfin_api_key"]) if server == "Jellyfin" else bool(s["plex_url"] and s["plex_api_key"] and s["watch_stop"])
+
+    async def _on(self, owner: Movie | Episode) -> dict[tuple[str, str, str], ms.Playing]:
+        """Where this title is on: a television keeps its key when the video is stopped and started again."""
+        return {(p.server, p.device, p.item): p for p in await self.playing() if self._speaks(p.server) and owner_of(p.file, [owner])}
+
+    async def _follow(self, req: TranslationRequest, owner: Movie | Episode, until: int, first: bool, whole: bool) -> None:
+        """A player loads the subtitle when the video starts. So: once when the first part is ready, and once more shortly
+        before the loaded part runs out, not in the middle of a scene for nothing."""
+        shown: dict[tuple[str, str, str], _Shown] = {}
+        if first:
+            for key, p in (await self._on(owner)).items():
+                await self._show(p, req, until, whole, False)
+                shown[key] = _Shown(p.session, until)
+            if whole:
+                return
+        saved, whole = until if first else 0, False
+        for _ in range(4 * 60 * 4):  # four hours at most
+            await asyncio.sleep(self.pause * 5)
+            before = (saved, whole)  # what a video that was started since the last look has loaded, at least
+            async with self.sessionmaker() as session:
+                now = await session.get(TranslationRequest, req.id)
+                if now is None or now.status in ("failed", "cancelled"):
+                    return
+                saved = (json.loads(now.options_json or "{}").get("watch") or {}).get("until") or saved
+                whole = now.status not in ACTIVE
+            on = await self._on(owner)
+            for key, p in on.items():
+                x = shown.get(key)
+                if x is None or x.away or x.session != p.session:  # started just now, by a person or because we asked
+                    if before[1]:
+                        shown.pop(key, None)  # it has all of it
+                        continue
+                    x = shown[key] = _Shown(p.session, before[0])
+                if p.position_ms < x.until - BEFORE_THE_END or not (whole or saved > x.until):
+                    continue
+                await self._show(p, req, saved, whole, True)
+                if whole:
+                    del shown[key]
+                else:
+                    x.until = saved
+            for key in [k for k in shown if k not in on]:
+                shown[key].away += 1
+                if shown[key].away > 40:  # ten minutes: not coming back
+                    del shown[key]
+            if whole and not shown:
+                return
+
+    async def _show(self, p: ms.Playing, req: TranslationRequest, until: int, whole: bool, more: bool) -> None:
+        client = self._plex() if p.server == "Plex" else self._jellyfin()
+        if client is None:
             return
         try:
-            on = [p for p in await self.playing() if p.server == "Jellyfin" and owner_of(p.file, [owner])]
-            shown = [] if first else getattr(self._following.get(request_id), "shown", [])
-            for p in on:
-                if first or not any(x.playing.session == p.session for x in shown):
-                    await self._show(jelly, p, req, until, whole)
-                    shown.append(_Shown(p, until))
-            if first and not whole and shown:
-                task = asyncio.create_task(self._follow(request_id, owner))
-                task.shown = shown  # type: ignore[attr-defined]
-                self._following[request_id] = task
-                task.add_done_callback(lambda _: self._following.pop(request_id, None))
+            if p.server == "Plex":
+                await self._show_plex(client, p, req, more)  # type: ignore[arg-type]
+            else:
+                await self._show_jellyfin(client, p, req, until, whole)  # type: ignore[arg-type]
         except SPOKEN as e:
-            log.warning("watch now: Jellyfin could not be told about %s: %s", req.title, redact(str(e)))
+            log.warning("watch now: %s could not be told about %s: %s", p.server, req.title, redact(str(e)))
         finally:
-            await jelly.aclose()
+            await client.aclose()
 
-    async def _show(self, jelly: ms.JellyfinClient, p: ms.Playing, req: TranslationRequest, until: int, whole: bool) -> bool:
+    async def _show_plex(self, plex: ms.PlexClient, p: ms.Playing, req: TranslationRequest, more: bool) -> None:
+        """Plex can't load a subtitle into a video that is on. It can stop the video and say why; play goes on from there."""
+        if not p.remote:
+            return
+        await ms.plex_look_again(plex, p.item)
+        lang = languages.name(req.target_lang)
+        for _ in range(15):  # never stop a video before Plex knows the subtitle
+            await asyncio.sleep(self.pause)
+            part, streams = await ms.plex_subtitles(plex, p)
+            mine = next((s for s in streams if languages.same_language(languages.normalize(s.get("languageTag") or s.get("languageCode") or ""), req.target_lang)), None)
+            if mine is not None:
+                break
+        else:
+            log.warning("watch now: Plex does not see the new subtitle of %s yet, so the video was left alone", req.title)
+            return
+        if part:
+            await ms.plex_choose(plex, part, str(mine["id"]))
+        if any(x.session == p.session and x.item == p.item for x in await ms.plex_playing(plex)):
+            await ms.plex_stop(plex, p.session, f"The rest of the {lang} subtitle is ready. Press play to continue." if more else f"{lang} is ready. Press play to continue.")
+
+    async def _show_jellyfin(self, jelly: ms.JellyfinClient, p: ms.Playing, req: TranslationRequest, until: int, whole: bool) -> None:
         lang = languages.name(req.target_lang)
         await ms.jellyfin_look_again(jelly, p.item)
         if self.store["watch_reload"] and p.remote:
@@ -296,12 +412,11 @@ class WatchNow:
                 index = subtitle_in(streams, req.target_lang, req.output_path)
                 if index is not None:
                     if await self._restart(jelly, p, streams, index):
-                        return True
+                        return
                     break
             log.warning("watch now: %s did not load the subtitle by itself", p.device)
         ready = "is ready" if whole else f"is ready up to {clock(until)}"
         await ms.jellyfin_say(jelly, p.session, f"{lang} {ready}. Stop and resume to turn it on.")
-        return False
 
     async def _restart(self, jelly: ms.JellyfinClient, p: ms.Playing, streams: list[dict], index: int) -> bool:
         """Start the video again where it is, and see whether the player really shows the subtitle."""
@@ -314,59 +429,38 @@ class WatchNow:
                 return True
         return False
 
-    async def _follow(self, request_id: int, owner: Movie | Episode) -> None:
-        """The player loaded the first part. Load the rest shortly before that part runs out, not in the middle of a scene for nothing."""
-        for _ in range(4 * 60 * 4):  # four hours at most
-            await asyncio.sleep(self.pause * 5)
-            async with self.sessionmaker() as session:
-                req = await session.get(TranslationRequest, request_id)
-                if req is None or req.status in ("failed", "cancelled"):
-                    return
-                watch = json.loads(req.options_json or "{}").get("watch") or {}
-                whole = req.status not in ACTIVE
-            shown: list[_Shown] = getattr(asyncio.current_task(), "shown", [])
-            now = {p.session: p for p in await self.playing() if p.server == "Jellyfin" and owner_of(p.file, [owner])}
-            shown[:] = [x for x in shown if x.playing.session in now]
-            if not shown:
-                return  # stopped: the next start reads the newest file
-            saved = watch.get("until") or 0
-            for x in list(shown):
-                p = now[x.playing.session]
-                if p.position_ms < x.until - BEFORE_THE_END or not (whole or saved > x.until):
-                    continue
-                jelly = self._jellyfin()
-                if jelly is None:
-                    return
-                try:
-                    await self._show(jelly, p, req, saved, whole)
-                except SPOKEN as e:
-                    log.warning("watch now: the rest of %s could not be loaded: %s", req.title, redact(str(e)))
-                finally:
-                    await jelly.aclose()
-                if whole:
-                    shown.remove(x)
-                else:
-                    x.until = saved
-            if not shown:
-                return
-
     # ------------------------------------------------------------------ trying it on a television
     async def try_reload(self, session_id: str) -> bool:
-        """Free, and changes no file: start what is on again at the same second, with the subtitle it already has."""
-        jelly = self._jellyfin()
-        if jelly is None:
-            raise CannotWatch("Connect Jellyfin in Settings, Connections first.")
-        target = self.store["target_languages"][0]
+        """Free, and changes no file: does this television do what we ask of it?"""
+        p = next((x for x in await self.playing() if x.session == session_id), None)
+        if p is None and self._silent:
+            raise CannotWatch(f"{' and '.join(sorted(self._silent))} did not accept it. Check the connection in Settings, Connections.")
+        if p is None:
+            raise CannotWatch("Nothing is playing there any more.")
+        client = self._plex() if p.server == "Plex" else self._jellyfin()
+        if client is None:
+            raise CannotWatch(f"Connect {p.server} in Settings, Connections first.")
         try:
-            p = next((x for x in await ms.jellyfin_playing(jelly) if x.session == session_id), None)
-            if p is None:
-                raise CannotWatch("Nothing is playing there any more.")
-            streams = (await ms.jellyfin_item(jelly, p.item)).get("MediaStreams") or []
-            index = subtitle_in(streams, target)
-            if index is None:
-                raise CannotWatch(f"Play something that already has a {languages.name(target)} subtitle, then try again.")
-            return await self._restart(jelly, p, streams, index)
+            return await (self._try_plex(client, p) if p.server == "Plex" else self._try_jellyfin(client, p))  # type: ignore[arg-type]
         except SPOKEN as e:
+            if p.server == "Plex":
+                raise CannotWatch("Plex did not stop the video. Your Plex may not allow this without Plex Pass.") from e
             raise CannotWatch("Jellyfin did not accept it. Check the connection in Settings, Connections.") from e
         finally:
-            await jelly.aclose()
+            await client.aclose()
+
+    async def _try_plex(self, plex: ms.PlexClient, p: ms.Playing) -> bool:
+        await ms.plex_stop(plex, p.session, "This is a test by TransAI. Press play to continue.")
+        for _ in range(5):
+            await asyncio.sleep(self.pause)
+            if not any(x.session == p.session for x in await ms.plex_playing(plex)):
+                return True
+        return False
+
+    async def _try_jellyfin(self, jelly: ms.JellyfinClient, p: ms.Playing) -> bool:
+        target = self.store["target_languages"][0]
+        streams = (await ms.jellyfin_item(jelly, p.item)).get("MediaStreams") or []
+        index = subtitle_in(streams, target)
+        if index is None:
+            raise CannotWatch(f"Play something that already has a {languages.name(target)} subtitle, then try again.")
+        return await self._restart(jelly, p, streams, index)

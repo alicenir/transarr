@@ -1304,7 +1304,7 @@ class Translator:
 
     def _half_price(self, req: TranslationRequest, router: ProviderRouter) -> bool:
         mode = self.store["batch_api"]
-        if "watch" in json.loads(req.options_json or "{}"):  # it would come back tomorrow
+        if req.trigger == "watch" or "watch" in json.loads(req.options_json or "{}"):  # it would come back tomorrow
             return False
         if mode == "off" or router.primary is None or not router.primary.supports_batch:
             return False
@@ -1435,6 +1435,7 @@ class Translator:
                             )
                 raise ServiceDownError("No AI service answered. Check your services in Settings, then try again.")
             raise UserError("The AI service did not return a usable translation. Try again, or try another model.")
+        await session.refresh(req, ["options_json"])
         written = await self._write(session, req, lines)
         opts = json.loads(req.options_json or "{}")
         watch = opts.pop("watch", None)
@@ -1477,10 +1478,13 @@ class Translator:
 
     async def _save_ahead(self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine]) -> None:
         """Save what can be watched already; the lines after it are still in their own language. Never over a file that was there."""
+        if not any(ln.status == "pending" for ln in lines):
+            return  # with nothing left to do, the finished subtitle is saved right after this
+        await session.refresh(req, ["options_json"])  # someone may have started watching it in the meantime
         opts = json.loads(req.options_json or "{}")
         watch = opts.get("watch")
-        if not watch or watch.get("blocked") or not any(ln.status == "pending" for ln in lines):
-            return  # with nothing left to do, the finished subtitle is saved right after this
+        if not watch or watch.get("blocked"):
+            return
         had = watch.get("until")
         until = ahead.ready_until(lines, watch["from"])
         if not ahead.worth_saving(until, had or watch["from"], watch["step"], max(ln.end_ms for ln in lines)):

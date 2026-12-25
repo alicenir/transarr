@@ -377,7 +377,7 @@ async def test_plex_reports_what_is_on(world):
         {"type": "track", "Media": [{"Part": [{"file": "/music/a.flac"}]}]}]}})
     async with httpx.AsyncClient(transport=httpx.MockTransport(world.handler)) as http:
         got = await ms.plex_playing(ms.PlexClient("http://plex.on", "t-12345678", client=http))
-    assert got == [ms.Playing("Plex", "abc", "episode", "/data/tv/S/S.S01E02.mkv", "77", 61000, 2_400_000, "Bedroom TV", True)]
+    assert got == [ms.Playing("Plex", "abc", "episode", "/data/tv/S/S.S01E02.mkv", "77", 61000, 2_400_000, "Bedroom TV", True, True)]
 
 
 async def test_a_message_when_the_first_part_is_ready(services, world, client):

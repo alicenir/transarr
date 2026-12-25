@@ -2,6 +2,17 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.2 (2026-12-25)
+
+More for Watch now (beta), so nobody has to open TransAI. Both are off until you switch them on in Settings, Automation.
+
+- **The next episode is ready before you press play:** while an episode is on in Plex or Jellyfin, TransAI translates the
+  next one. You can choose up to 3 ahead.
+- **A message on the TV in Plex:** when the first part is ready, the video stops and says so. Press play and it goes on
+  from the same place with the subtitle. "Try it" shows you for free whether your Plex allows this.
+- A title that is already being translated when you start watching it now also saves its parts early.
+- A title that failed, or that you stopped, isn't started again by itself for 24 hours.
+
 ## 3.10.1 (2026-12-25)
 
 - **Watch now (beta):** want to see a title that has no subtitle yet? Press the button under Watch now on its page. The

@@ -144,6 +144,8 @@ to the Home Screen from Safari's share menu. If anyone else can reach that addre
 
 The first time you open TransArr, a quick start takes you through five steps:
 
+![The first step of the quick start, with Radarr connected](guide/quick-start.webp)
+
 1. **Your library.** Enter the address and API key of Radarr and/or Sonarr and press **Connect**. If you opened TransArr
    by the server's number, such as `http://192.168.1.10:8787`, the usual addresses are filled in. **Open that page** takes
    you to the page with the key. TransArr checks both before saving, and then checks that it can find your videos. If
@@ -171,6 +173,8 @@ The last page shows what is set up, what is still missing, and what you can do n
 ## 4. The library
 
 The home page. The title says where you stand, for example "37 titles need Hebrew".
+
+![The library, with the titles that need a subtitle and those that are ready](guide/library.webp)
 
 - **Filters:** Everything, Needs (your language), To check, Ready. On a phone the first two are called
   All and Missing. Next to them: movies, TV or both, A to Z or newest first, and a search.
@@ -200,6 +204,8 @@ The home page. The title says where you stand, for example "37 titles need Hebre
 ## 5. A movie or show
 
 The page of one title.
+
+![The page of a show, with the subtitles of every episode](guide/title.webp)
 
 - **Subtitles:** every subtitle the title has, as badges. A green badge such as `HE ✓` means your
   language is there. Source badges (`EN`, `EN · SDH`) are buttons: tap one to translate from that
@@ -244,6 +250,8 @@ The page of one title.
 
 You get here from **Translate** in the selection bar or **Translate all** in the library.
 
+![The price and the choices before many titles are translated](guide/many.webp)
+
 1. **What to translate:** the titles, grouped, with lines per title. Titles that don't need it are
    listed with the reason.
 2. **How much should it read first?** The context level for this batch only. It doesn't change the
@@ -267,6 +275,8 @@ Something you start yourself always goes ahead of a batch.
 ## 7. The queue
 
 Every translation while it runs, with lines appearing live.
+
+![The queue while a movie is being translated](guide/queue.webp)
 
 - **Now:** what is being read, timed or translated, with its progress. Phases you may see: *Reading
   the video* (getting a subtitle out of the video file), *Checking the timing*, *Reading the story*,
@@ -293,6 +303,8 @@ lines.
 Open a title from **To check** (in the library or the queue). Only lines that could really be wrong
 are marked: empty, still in the original language, far too long or short, too fast to read, or a line
 the AI itself wasn't sure about.
+
+![Checking a line, with the line shown on the picture](guide/check.webp)
 
 - **The scene:** a still from the video at that moment, with the line drawn on it as a player shows it.
 - **The line:** the original above, who speaks to whom if known, and whether it is comfortable to read
@@ -368,6 +380,8 @@ Shown in the menu under the name of your language (for example **Hebrew**) when 
 language. TVs and phones disagree about where a question mark or an English name goes in a Hebrew
 line. This page finds out what your players do.
 
+![The test for right-to-left screens](guide/screens.webp)
+
 1. **Put the clip in my library** places a one-minute clip next to your movies, so your TV finds it.
    You can also download the video and subtitle.
 2. **Play it** on your TV, phone or player, and tap the picture that matches what you see.
@@ -383,6 +397,8 @@ screen.
 ## 11. Tasks and the log
 
 **Tasks** shows each job, when it last ran, and **Run now**:
+
+![Tasks, with the last sync of movies and shows](guide/tasks.webp)
 
 - **Sync movies / Sync TV shows:** read the library from Radarr and Sonarr. Their schedule is set here
   (a cron expression: minute, hour, day, month, weekday).
@@ -404,6 +420,8 @@ adding many. Entries are kept for 30 days. Keys and passwords are never written 
 
 **Stats** (on a phone: **More**, then **Stats**) shows how your library and your translations are doing.
 Pick a period at the top: 7, 30 or 90 days, a year, or all time.
+
+![Stats of the last 30 days](guide/stats.webp)
 
 - **Your library now:** the share of movies and episodes that have your language, split into written by
   TransArr, downloaded, still needed, and nothing to translate from.
@@ -428,7 +446,11 @@ how to use it: point at it, or press it to keep it open. The sections are **Gene
 glossary**, **Sign-in and access**, and **About and backups**. The [extras](#18-extras-you-can-switch-on)
 live in these sections too.
 
+![Settings, with its sections](guide/settings.webp)
+
 ### Connections
+
+![Radarr and Sonarr connected in Settings](guide/connections.webp)
 
 - **Radarr, Sonarr:** address and API key; **Test and save** checks them first.
 - **Path mapping:** when Radarr and Sonarr see your files under another folder than TransArr does.
@@ -449,6 +471,8 @@ live in these sections too.
 
 Add one or more. The first one translates; the next ones are fallbacks used when a line still fails.
 Move them up or down to change the order.
+
+![Three AI services, in the order they are used](guide/services.webp)
 
 - **Provider, key and model.** The key is stored encrypted and never shown again.
 - **Local models:** choose OpenAI-compatible and set the address, for example
@@ -491,6 +515,8 @@ Move them up or down to change the order.
 
 Off by default. When on, TransArr finds included titles that are missing your language and translates
 them on its own.
+
+![The switches for automatic translation](guide/automation.webp)
 
 - **Check for missing subtitles:** how often (a schedule).
 - **Translations per run, at most:** start small; each translation uses your paid service.
@@ -641,6 +667,8 @@ by a better one, or is renamed. TransArr then looks at that one title right away
 
 It's optional. Without it, TransArr finds new files at its next library sync, every 6 hours unless you changed it in Tasks.
 
+![The webhook card in Settings, with the steps and both addresses](guide/webhook.webp)
+
 **Add it in Radarr, and then the same way in Sonarr:**
 
 1. In TransArr, open Settings, Connections, **React to new downloads** and copy the address for Radarr.
@@ -789,6 +817,8 @@ original word picked from the source lines. Nothing changes until you press **Ad
 
 *Settings, AI services, Which model to use.* On by default, and free. Out of the services you added, TransArr names three
 models and says why:
+
+![The recommended models, with a price for each](guide/models.webp)
 
 - **Best quality:** for films with wordplay, slang or many characters.
 - **Best value:** the everyday choice. It costs clearly less than the best one and isn't far behind it.

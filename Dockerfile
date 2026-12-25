@@ -4,8 +4,9 @@ WORKDIR /fe
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 COPY frontend/ ./
-# the Guide page is built from it
+# the Guide page is built from these
 COPY docs/USER-GUIDE.md /docs/USER-GUIDE.md
+COPY docs/guide /docs/guide
 RUN npm run build
 
 # ---- Stage 2: runtime ----

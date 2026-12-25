@@ -6,6 +6,7 @@ config
 media
 docs/*
 !docs/USER-GUIDE.md
+!docs/guide
 **/node_modules
 **/.venv
 **/__pycache__

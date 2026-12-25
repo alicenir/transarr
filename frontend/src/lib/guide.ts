@@ -1,9 +1,14 @@
 import source from "../../../docs/USER-GUIDE.md?raw";
 
+/** Every picture comes in two sizes: name.webp and name-phone.webp. */
+const FILES = import.meta.glob<string>("../../../docs/guide/*.webp", { eager: true, query: "?url", import: "default" });
+export const picture = (name: string) => FILES[`../../../docs/guide/${name}.webp`];
+
 /** The guide on GitHub and the Guide page are one file. This reads the few kinds of Markdown it uses. */
 export type Block =
   | { t: "h"; text: string; id: string }
   | { t: "p"; text: string }
+  | { t: "img"; name: string; alt: string }
   | { t: "list"; ordered: boolean; items: Block[][] }
   | { t: "table"; head: string[]; rows: string[][] };
 /** One heading inside a topic with what is below it; the first has no title. */
@@ -12,7 +17,7 @@ export type Topic = { id: string; title: string; parts: Part[] };
 
 const slug = (s: string) => s.toLowerCase().replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-");
 const MARKER = /^(-|\d+\.) +/;
-const starts = (line: string) => MARKER.test(line) || /^(\||#{2,4} |---)/.test(line);
+const starts = (line: string) => MARKER.test(line) || /^(\||#{2,4} |---|!\[)/.test(line);
 const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
 function parse(lines: string[]): Block[] {
@@ -23,6 +28,8 @@ function parse(lines: string[]): Block[] {
     if (!line.trim() || line.startsWith("---")) { i++; continue; }
     const head = /^#{2,4} (.*)/.exec(line);
     if (head) { out.push({ t: "h", text: head[1], id: slug(head[1]) }); i++; continue; }
+    const img = /^!\[(.*)\]\(guide\/([\w-]+)\.webp\)$/.exec(line.trim());
+    if (img) { out.push({ t: "img", name: img[2], alt: img[1] }); i++; continue; }
     if (line.startsWith("|")) {
       const rows: string[][] = [];
       for (; i < lines.length && lines[i].startsWith("|"); i++) rows.push(cells(lines[i]));
@@ -79,12 +86,13 @@ export function guideHref(anchor: string): string {
 export const plain = (s: string) => s.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*|`/g, "").replace(/(^|[\s(])\*([^*]+)\*/g, "$1$2");
 
 const words = (b: Block): string =>
-  b.t === "list" ? b.items.flat().map(words).join(" ") : b.t === "table" ? [b.head, ...b.rows].map((r) => r.join(", ")).join(". ") : b.text;
+  b.t === "img" ? "" : b.t === "list" ? b.items.flat().map(words).join(" ") : b.t === "table" ? [b.head, ...b.rows].map((r) => r.join(", ")).join(". ") : b.text;
 
 /** Every paragraph, point and table row on its own, so a search lands on the right spot. */
 export type Entry = { topic: Topic; part: string | null; at: string; lead: string; text: string };
 export const spot = (part: number, block: number, item?: number) => `s${part}-${block}${item === undefined ? "" : `-${item}`}`;
 const ENTRIES: Entry[] = TOPICS.flatMap((t) => t.parts.flatMap((p, pi) => p.blocks.flatMap((b, bi): Entry[] => {
+  if (b.t === "img") return []; // the text beside it says the same
   const entry = (raw: string, at: string, lead = ""): Entry => ({ topic: t, part: p.title, at, lead, text: plain(raw) });
   if (b.t === "list") return b.items.map((item, ii) => {
     const raw = item.map(words).join(" ");

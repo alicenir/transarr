@@ -16,6 +16,13 @@ def test_every_link_in_the_guide_leads_somewhere():
     assert links and [x for x in links if x not in there] == []
 
 
+def test_every_picture_in_the_guide_exists_in_both_sizes_and_is_used():
+    used = re.findall(r"^!\[.+\]\(guide/([\w-]+)\.webp\)$", GUIDE, re.M)
+    assert used and GUIDE.count("![") == len(used)
+    files = {p.name for p in (ROOT / "docs" / "guide").iterdir()}
+    assert files == {f"{n}{size}.webp" for n in used for size in ("", "-phone")}
+
+
 def test_the_guide_page_lists_every_topic():
     page = (ROOT / "frontend" / "src" / "pages" / "Guide.tsx").read_text("utf-8")
     menu = re.findall(r'\{ id: "([^"]+)", icon:', page)

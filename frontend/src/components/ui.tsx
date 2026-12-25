@@ -172,12 +172,12 @@ export function Bar({ value, tone = "bg-accent", tall, label }: { value: number;
     </div>
   );
 }
-export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean | "full" }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => { ref.current?.showModal(); }, []);
   return (
-    <dialog ref={ref} aria-labelledby={id} className={wide ? "wide" : undefined} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => e.target === ref.current && onClose()}>
+    <dialog ref={ref} aria-labelledby={id} className={wide === "full" ? "full" : wide ? "wide" : undefined} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => e.target === ref.current && onClose()}>
       <div className="p-5 sm:p-6">
         <div className="mb-4 flex items-start gap-3">
           <h2 id={id} className="min-w-0 flex-1 pt-2 break-words">{title}</h2>

@@ -2,6 +2,12 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.9 (2026-12-25)
+
+- **Pictures in the guide:** the most used pages now show what they look like. On a phone you see the phone's own
+  layout. Press a picture to enlarge it.
+- On *Translate many titles*, the words no longer stick out of the three choices in a window of medium width.
+
 ## 3.10.8 (2026-12-25)
 
 - **Quick start:** a new install opens with five short steps: Radarr and Sonarr, other apps (Bazarr, Overseerr, Plex,

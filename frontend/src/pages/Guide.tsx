@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { Icon, LinkButton, PageHead, SearchField, type IconName } from "../components/ui";
-import { guideHref, plain, searchGuide, spot, TOPICS, type Block, type Entry, type Topic } from "../lib/guide";
+import { Icon, LinkButton, Modal, PageHead, SearchField, type IconName } from "../components/ui";
+import { guideHref, plain, searchGuide, spot, picture, TOPICS, type Block, type Entry, type Topic } from "../lib/guide";
 import { Link, navigate, useLocation, useScrollMemory } from "../lib/router";
 import { useWide } from "../lib/wide";
 
@@ -71,9 +71,26 @@ function inline(text: string): ReactNode {
   return out.map((x, i) => <Fragment key={i}>{x}</Fragment>);
 }
 
+/** Phones get the phone's own picture. The space is kept while it loads, so a jump further down lands right. */
+function Picture({ name, alt }: { name: string; alt: string }) {
+  const [open, setOpen] = useState(false);
+  const wide = picture(name), phone = picture(`${name}-phone`);
+  if (!wide || !phone) return null;
+  const img = (cls: string) => <picture><source media="(width < 40rem)" srcSet={phone} /><img src={wide} alt={alt} loading="lazy" decoding="async" className={cls} /></picture>;
+  return (
+    <>
+      <button type="button" aria-label={`Enlarge the picture: ${alt}`} onClick={() => setOpen(true)} className="press block w-full cursor-zoom-in overflow-hidden rounded-ctl bg-s2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)] max-sm:mx-auto max-sm:max-w-xs">
+        {img("block aspect-[13/24] w-full sm:aspect-[8/5]")}
+      </button>
+      {open && <Modal title={alt} onClose={() => setOpen(false)} wide="full">{img("mx-auto block max-h-[calc(100dvh-160px)] max-w-full rounded-ctl")}</Modal>}
+    </>
+  );
+}
+
 /** `at` names a block, so a search result can land on it. */
 function Show({ block: b, at }: { block: Block; at?: (item?: number) => string }) {
   if (b.t === "p" || b.t === "h") return <p id={at?.()} className="max-w-[70ch] scroll-mt-6">{inline(b.text)}</p>;
+  if (b.t === "img") return <Picture name={b.name} alt={b.alt} />;
   if (b.t === "table") return ( // on phones each row is a small block, so nothing runs off the screen
     <table className="w-full text-left max-sm:block">
       <thead className="max-sm:sr-only"><tr>{b.head.map((c, i) => <th key={i} scope="col" className="border-b border-line py-2.5 pr-5 text-sm font-medium text-mute">{inline(c)}</th>)}</tr></thead>

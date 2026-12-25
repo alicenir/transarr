@@ -85,7 +85,7 @@ export function BulkPage() {
           <section className="card">
             <h2>How much should it read first?</h2>
             <p className="mt-1.5 mb-4 text-mute">English hides who is speaking to whom. {name} {code === "he" || code === "ar" ? "can't" : "may not"}. More context means fewer "he" and "she" mistakes.</p>
-            <Choices label="Context" value={level} onChange={setPicked} options={LEVELS} className="grid gap-3 sm:grid-cols-3" />
+            <Choices label="Context" value={level} onChange={setPicked} options={LEVELS} className="grid gap-3 sm:max-lg:grid-cols-3 xl:grid-cols-3" />
             {code === "he" && (
               <div className="mt-4 grid items-center gap-x-10 gap-y-4 rounded-ctl bg-s2 p-5 sm:grid-cols-2">
                 <div><span className="text-sm text-mute">Tom asks Maya</span><div className="text-xl">Are you ready?</div></div>

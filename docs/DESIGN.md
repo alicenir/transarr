@@ -95,6 +95,14 @@ the whole video, minutes on a NAS, so it is only done when there is no file.
   undo, because half a translation isn't something to go back to.
 - It runs beside the workers and doesn't wait for one: a bulk run must not keep someone waiting on the couch.
 - By itself it waits for two looks 20 seconds apart, so a wrong button in the player costs nothing.
+- Before it decides, it lists the title's folder. What the last sync found can be hours old, and a subtitle deleted by
+  hand would still count as there. When nothing is started, the reason is kept for Look now, and in the log when a person
+  can do something about it: silence can't be told from a fault.
+- Plex doesn't always keep the place of a video that the server stops. So the place is read before and after the stop,
+  and set only when it is more than 30 seconds off. This is done only when the server's owner is watching: the place is
+  stored for each account, and another person's would land in the owner's.
+- Some Plex players put "Playback error" above our text and that can't be changed, so the text itself says that nothing
+  is wrong.
 
 ## Timing against the sound
 

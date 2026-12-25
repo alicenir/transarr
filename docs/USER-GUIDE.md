@@ -560,7 +560,9 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 
 - **A new version is out:** TransAI looks once a day and says so at the bottom of the menu and in
   Settings, About and backups. **Check for updates** on that page looks right away. It reads one public
-  file on GitHub and sends nothing about you. The switch for the daily look is on the same page.
+  file on GitHub and sends nothing about you. The switch for the daily look is on the same page. In the first
+  minutes after a release it may still say that you have the newest version, or that GitHub is still building the new
+  one. Try again a few minutes later.
 - **What changed:** press **Release notes** on that page. When a newer version is out, its notes are at the top, so you can read them before you update. They are also in `CHANGELOG.md` and on the
   Releases page of the GitHub project.
 - **Update now, from TransAI itself:** set this up once under **Update with one button** on the same page.
@@ -659,6 +661,13 @@ under **Images** and deploy again.
 **I pressed Watch now, but my player shows no Hebrew.** Players read a subtitle when the video starts. Stop the video,
 resume it and choose the subtitle. In the part that isn't ready yet you see the original language; stop and resume
 once more when the title page says that the whole subtitle is ready.
+
+**Plex says "Playback error" when the subtitle is ready.** Nothing is wrong. That is how some players show that TransAI
+stopped the video for the new subtitle; the line below it says so. Press play to go on.
+
+**After that message Plex starts from the beginning.** TransAI corrects the place Plex saved, for the Plex account it is
+connected with. Wait about five seconds before you press play, and choose to resume if Plex asks. For someone with
+another Plex account TransAI can't see or change the place.
 
 **Something else.** Open **Log** in the menu. Every failure there says what happened and what to do.
 The container log (`docker logs transarr`) has the technical detail; set `TRANSARR_LOG_LEVEL=DEBUG` for
@@ -817,12 +826,14 @@ People only press play in Plex or Jellyfin. Set this up once, in *Settings, Auto
    watches it, and counts toward the limit a day and the monthly budget.
 3. For Plex: switch on **Plex stops and says when the subtitle is ready**. For a film or a first episode, the video
    stops with "Not an error: the Hebrew subtitle is ready. Press play to continue watching." Plex may show "Playback
-   error" above it; that title is Plex's own and nothing is wrong. If Plex asks, choose to resume. This happens once for the first part and once more before that
-   part runs out. Play something, press **Look now** and then **Try it** before you rely on it: some Plex setups may
-   not allow it without Plex Pass. TransAI also chooses the new subtitle, and makes sure play
-   goes on from the same place, for the Plex account it is connected with. For other people Plex decides both.
-4. In Plex, each person opens the account settings once, Audio and subtitles, and chooses the subtitle language with
-   **Always enabled**. Then Plex turns the subtitle on by itself.
+   error" above it; that title is Plex's own and nothing is wrong. If Plex asks, choose to resume. This happens once for
+   the first part and once more before that part runs out. Play something, press **Look now** and then **Try it** before
+   you rely on it: some Plex setups may not allow it without Plex Pass. TransAI also chooses the new subtitle, and makes
+   sure play goes on from the same place, for the Plex account it is connected with. For other people Plex decides both.
+4. Let Plex turn the subtitle on by itself. Each person does this once: open app.plex.tv on a computer, click your
+   picture, **Account Settings**, and go to **Audio & Subtitle Settings**. Switch on **Automatically Select Audio and
+   Subtitle Tracks**, choose the subtitle language, and set **Auto-Select Subtitle Mode** to **Always Enabled**. For a
+   title where someone chose another subtitle or None by hand, Plex keeps that choice.
 
 A title that failed, or that you stopped, isn't started again by itself for 24 hours.
 

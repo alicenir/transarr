@@ -16,6 +16,7 @@
 <link rel="icon" href="site/logo.webp">
 <style>
 @font-face{font-family:Rubik;src:url(site/rubik-latin-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Rubik;src:url(site/rubik-hebrew-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0590-05FF,U+20AA,U+FB1D-FB4F}
 @font-face{font-family:Rubik;src:url(site/rubik-arabic-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0600-06FF,U+FB50-FDFF,U+FE70-FEFC}
 :root{color-scheme:dark;--night:#14123a;--deep:#0e0f2c;--panel:#211e52;--text:#f5f4ff;--soft:#c9c6ea;--cyan:#5fd3e3;--violet:#b9a4ff;--lamp:#ffc866;--ink:#120f33}
 *{box-sizing:border-box;min-width:0}
@@ -125,6 +126,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
  .btn{padding-inline:18px}
  .bar .a{width:46%}.bar .b{width:54%}
 }
+@media(max-width:480px){#langs button{flex:1 1 22%;padding-inline:0}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
@@ -145,7 +147,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <div class="film">
 <p class="sub" id="sub" lang="es" dir="ltr" aria-live="polite">No me esperes despierta esta noche.</p>
 <div class="chips" id="langs" role="group" aria-label="Language of the subtitle">
-<button type="button" data-l="en">English</button><button type="button" data-l="es" aria-pressed="true">Spanish</button><button type="button" data-l="it">Italian</button><button type="button" data-l="fr">French</button><button type="button" data-l="de">German</button><button type="button" data-l="ar">Arabic</button>
+<button type="button" data-l="en">English</button><button type="button" data-l="es" aria-pressed="true">Spanish</button><button type="button" data-l="he">Hebrew</button><button type="button" data-l="it">Italian</button><button type="button" data-l="fr">French</button><button type="button" data-l="de">German</button><button type="button" data-l="ar">Arabic</button>
 </div>
 </div>
 </header>
@@ -267,7 +269,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 
 <script>
 {
-const say={en:["Don't wait up for me tonight.","ltr"],it:["Non aspettarmi sveglia stasera.","ltr"],ar:["لا تنتظريني الليلة.","rtl"],es:["No me esperes despierta esta noche.","ltr"],fr:["Ne m'attends pas ce soir.","ltr"],de:["Warte heute Nacht nicht auf mich.","ltr"]};
+const say={en:["Don't wait up for me tonight.","ltr"],he:["אל תחכי לי ערה הלילה.","rtl"],it:["Non aspettarmi sveglia stasera.","ltr"],ar:["لا تنتظريني الليلة.","rtl"],es:["No me esperes despierta esta noche.","ltr"],fr:["Ne m'attends pas ce soir.","ltr"],de:["Warte heute Nacht nicht auf mich.","ltr"]};
 // [before, what changes, after ...] for a woman and for a man
 const who={it:[["Non aspettarmi ","sveglia"," stasera."],["Non aspettarmi ","sveglio"," stasera."]],ar:[["لا ","تنتظريني"," الليلة."],["لا ","تنتظرني"," الليلة."]],es:[["No me esperes ","despierta"," esta noche."],["No me esperes ","despierto"," esta noche."]]};
 const press=(box,b)=>box.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));

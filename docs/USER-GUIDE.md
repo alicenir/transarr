@@ -501,7 +501,7 @@ them on its own.
 - **What to send:** a title is ready (with the poster, lines, lines to check, cost, model, time,
   timing and which subtitle it came from), a sample line, failures, problems that need you, and one
   summary per bulk translation (plus each title in it, if you want). With Watch now (beta), also when the first part
-  is ready.
+  is ready, and when the daily limit stopped a title that is playing.
 - **Link in the messages:** TransArr's address as your phone reaches it, for the button that opens the
   title. **Use** fills in the address you're on.
 
@@ -803,7 +803,8 @@ The settings:
   plays in Plex or Jellyfin. By itself skips titles that you left out of automatic translation, doesn't start in the
   last five minutes of a video, and counts toward the monthly budget.
 - **Minutes to translate first:** fewer is quicker, more gives you a longer start.
-- **Started by itself, at most a day:** 5 unless you change it.
+- **Started by itself, at most a day:** 5 unless you change it. It counts the last 24 hours, with the next episodes that
+  were prepared. When a title is playing but the limit is reached, Telegram or Discord tells you.
 - **Jellyfin loads the subtitle by itself:** off. Jellyfin starts the video again at the same second with the subtitle on:
   once for the first part, and once before that part runs out. Not every player does this. Play something that already
   has a subtitle, press **Look now** and then **Try it**: it's free and tells you whether yours does.

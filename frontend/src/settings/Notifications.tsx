@@ -127,6 +127,7 @@ export function Notifications() {
         <SwitchRow k="notify_done" label="A title is ready" hint="With the poster, lines, lines to check, cost, model, how long it took and the timing." />
         <SwitchRow k="notify_sample_line" label="Include a sample line" hint="One translated line from the middle, with the original under it." />
         {s.watch_mode !== "off" && <SwitchRow k="notify_watch" label="The first part is ready to watch" hint="For Watch now (beta): from which minute to which minute, so you know when to start." />}
+        {s.watch_mode === "auto" && <SwitchRow k="notify_watch_limit" label="The daily limit stopped what you're watching" hint="For Watch now (beta): something is playing without a subtitle, but no more translations may start by themselves today. Once a day for each title." />}
         <SwitchRow k="notify_failed" label="A title failed" hint="What went wrong and what to do." />
         <SwitchRow k="notify_problems" label="Something needs you" hint="Your AI service ran out of credit or refused its key, Radarr or Sonarr didn't answer, titles vanished at once." />
         <SwitchRow k="notify_batches" label="A bulk translation ended" hint="One summary at the end, or when it stops at your spending limit." />

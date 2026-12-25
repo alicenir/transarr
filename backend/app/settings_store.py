@@ -110,6 +110,7 @@ SPECS: dict[str, Spec] = {
     "notify_sample_line": Spec(True, "bool"),
     "notify_budget": Spec(True, "bool"),
     "notify_watch": Spec(True, "bool"),  # Watch now: the first part is ready
+    "notify_watch_limit": Spec(True, "bool"),  # Watch now: what is on was not started, the limit a day is reached
     "public_url": Spec("", "url"),  # how people reach TransArr, for links in messages
     # --- budget (off by default)
     "budget_enabled": Spec(False, "bool"),

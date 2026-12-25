@@ -321,3 +321,38 @@ async def test_a_player_that_is_not_in_every_list_is_seen(services, world, clien
     services.watch._seen = {k: t - 600 for k, t in services.watch._seen.items()}
     px.n = 9
     assert await services.watch.look() == 0  # long ago says nothing about now
+
+
+def test_what_counts_as_nearly_over():
+    from app.services.watchnow import nearly_over
+    assert nearly_over(96 * MIN, 100 * MIN) and not nearly_over(94 * MIN, 100 * MIN)
+    assert not nearly_over(0, 4 * MIN) and nearly_over(3 * MIN, 4 * MIN)  # something short, from the beginning
+    assert not nearly_over(15_000, 0) and not nearly_over(15_000, 16_000)  # a length that can't be true
+    assert not nearly_over(100 * MIN, 50 * MIN)  # a place that can't be true
+
+
+async def test_a_wrong_place_at_the_start_does_not_stick(services, world, client):
+    await _film(services, world, watch_mode="auto")
+    video = services.media / "movies" / "Alpha (2020)" / "Alpha.mkv"
+    px = await _plex(services, world, video, at=99 * MIN)
+    assert [await services.watch.look() for _ in range(2)] == [0, 0]
+    assert await _why(client) == "It's in its last five minutes."
+    px.at = 15_000
+    assert "about to look" in await _why(client)
+    assert await services.watch.look() == 1
+
+
+@pytest.mark.parametrize("wanted", [True, False])
+async def test_the_phone_hears_that_the_limit_stopped_it(services, world, client, wanted):
+    video, m = await _film(services, world, watch_mode="auto", watch_per_day=1, notify_discord_webhook="https://discord.com/api/webhooks/1/abc",
+                           notify_watch_limit=wanted)
+    px = await _plex(services, world, video)
+    async with services.sessionmaker() as s:
+        s.add(TranslationRequest(media_type="file", title="x", source_path="x", target_lang="he", output_path="x", trigger="watch", status="completed"))
+        await s.commit()
+    for n in range(4):
+        px.n = n  # another session each time, as Infuse does
+        assert await services.watch.look() == 0
+    await services.notifier.drain()
+    said = [b for _, _, b in world.sent if "did not start" in b]
+    assert len(said) == (1 if wanted else 0) and all("Alpha" in b and "limit of 1 a day" in b for b in said)

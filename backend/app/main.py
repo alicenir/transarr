@@ -172,7 +172,7 @@ async def build_services(
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
     watch = WatchNow(sm, store, automation, translator, library.tell_media_servers, http, library.look)
-    watch.message = notifier.watch_ready
+    watch.message, watch.held = notifier.watch_ready, notifier.watch_held
     translator.on_saved, translator.on_dropped = watch.saved, after_write
     return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer, Undo(sm, store),
                     checkup, updater, Retimer(sm, store, translator, library.notify_written), Advisor(sm, store, bulk), BlindTests(sm, comparer), watch)

@@ -90,7 +90,7 @@ export interface Settings {
   batch_api: "off" | "automatic" | "everything";
   listen_mode: "off" | "ask" | "auto"; listen_url: string; listen_api_key: Secret; listen_model: string; listen_price: number;
   next_enabled: boolean; next_plex: boolean; next_jellyfin: boolean; next_requests: boolean; next_episodes_ahead: number; next_request_days: number;
-  watch_mode: "off" | "ask" | "auto"; watch_minutes: number; watch_per_day: number; watch_reload: boolean; watch_stop: boolean; watch_next: boolean; watch_next_count: number; notify_watch: boolean;
+  watch_mode: "off" | "ask" | "auto"; watch_minutes: number; watch_per_day: number; watch_reload: boolean; watch_stop: boolean; watch_next: boolean; watch_next_count: number; notify_watch: boolean; notify_watch_limit: boolean;
   recommend_enabled: boolean; compare_enabled: boolean; learn_enabled: boolean; learn_min_count: number;
   human_arrival: "off" | "ask" | "human"; upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
   update_check: boolean; update_hook: Secret; update_auto: boolean;

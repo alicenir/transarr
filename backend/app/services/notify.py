@@ -255,6 +255,16 @@ class Notifier:
         if self.store["notify_watch"]:
             self.later(lambda: self.watch_message(request_id, start, until))
 
+    def watch_held(self, movie_id: int | None, episode_id: int | None, title: str, why: str) -> None:
+        if self.store["notify_watch_limit"]:
+            self.later(lambda: self.held_message(movie_id, episode_id, title, why))
+
+    async def held_message(self, movie_id: int | None, episode_id: int | None, title: str, why: str) -> Message:
+        async with self.sessionmaker() as session:
+            return Message("⏸️", title, f"It's playing now, but its translation did not start. {why}",
+                           link=self._link("/settings/automation"), link_label="Open the limit", color=AMBER,
+                           poster_url=await self._poster_of(session, movie_id, episode_id))
+
     async def watch_message(self, request_id: int, start: int, until: int) -> Message | None:
         async with self.sessionmaker() as session:
             req = await session.get(TranslationRequest, request_id)

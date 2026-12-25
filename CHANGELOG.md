@@ -2,6 +2,15 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.7 (2026-12-25)
+
+- **A message when the daily limit stops you:** if something is playing without a subtitle, but Watch now already started
+  as many translations as it may in 24 hours, Telegram or Discord tells you. Once a day for each title. You can switch it
+  off in Settings, Notifications.
+- **No more "It's in its last five minutes" at the start:** some players, such as Infuse, can report a place or a length that
+  can't be true when a video starts. TransArr no longer goes by that.
+- Very short videos, under ten minutes, are now translated too when you play them from the beginning.
+
 ## 3.10.6 (2026-12-25)
 
 - **Watch now in Plex keeps your place longer:** the place is guarded until you press play, for two minutes at most. Before,

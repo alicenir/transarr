@@ -36,6 +36,8 @@ log = logging.getLogger(__name__)
 
 LOOK_EVERY = 20.0  # seconds between two looks at what is on
 NEARLY_OVER = 5 * 60_000  # nothing is started for the last five minutes
+ENDING = "It's in its last five minutes."
+SOON = "TransArr is about to look at it. Press Look again in a minute."
 BEFORE_THE_END = 60_000  # load the rest this long before the loaded part runs out
 PLACE_OFF = 30_000  # Plex saves the place now and then, so a small difference is normal
 SEEN_LATELY = 90.0  # seconds: some players (Infuse) are not in every list of what is on
@@ -48,6 +50,18 @@ class CannotWatch(Exception):
     def __init__(self, text: str, quiet: bool = False):
         super().__init__(text)
         self.quiet = quiet
+
+
+class LimitReached(CannotWatch):
+    """Nothing is wrong with the title: it only came after the last one allowed for a day."""
+
+
+def nearly_over(position_ms: int, duration_ms: int) -> bool:
+    """In its last five minutes, or the second half of something short. A player that has only just started may report a
+    place or a length that can't be true (Infuse does); then the answer is no, and the next look sees the real one."""
+    if duration_ms < 60_000 or position_ms > duration_ms + 60_000:
+        return False
+    return position_ms > max(duration_ms - NEARLY_OVER, duration_ms // 2)
 
 
 def _tail(path: str) -> tuple[str, str]:
@@ -98,6 +112,8 @@ class WatchNow:
         self.http = http
         self.look_again = look_again  # list the title's folder: a subtitle may be gone or new since the last sync
         self.message: Callable[[int, int, int], None] | None = None  # (request, from, until): Telegram or Discord, set by main
+        self.held: Callable[[int | None, int | None, str, str], None] | None = None  # (movie, episode, title, why): the limit stopped what is on
+        self._held: dict[tuple[str, int], float] = {}  # said to the phone, once a day for each title
         self.pause = 3.0  # between two looks at whether the server or the player did what it was asked
         self._seen: dict[tuple[str, str, str], float] = {}  # (server, device, file): on in an earlier look. A mis-click is gone by the next one
         self._deaf: set[tuple[str, str]] = set()  # (device, app): goes on playing when Plex tells it to stop
@@ -161,7 +177,8 @@ class WatchNow:
             return "Its translation is on its way."
         if self.store["watch_mode"] != "auto":
             return None
-        return self._why.get((p.server, p.session, p.file), "TransArr is about to look at it. Press Look again in a minute.")
+        why = self._why.get((p.server, p.session, p.file), SOON)
+        return SOON if why == ENDING and not nearly_over(p.position_ms, p.duration_ms) else why  # it was moved back since
 
     async def _refresh(self, owner: Movie | Episode) -> None:
         if self.look_again is not None:
@@ -261,6 +278,8 @@ class WatchNow:
                 except CannotWatch as e:
                     if on:
                         await self._say(key, await self._title(o), e)
+                        if isinstance(e, LimitReached):
+                            await self._tell_held(o, str(e))
                     else:
                         log.info("watch now: %s was not started: %s", _file(o.file_path or ""), e)
         return started
@@ -273,6 +292,13 @@ class WatchNow:
         log.info("watch now: %s was not started: %s", title, why)
         if not why.quiet:
             await self.translator.journal.note(f"{title} is playing, but its translation did not start", str(why), "translate")
+
+    async def _tell_held(self, o: Movie | Episode, why: str) -> None:
+        mark, now = (type(o).__name__, o.id), time.monotonic()
+        if self.held is None or now - self._held.get(mark, float("-inf")) < 86_400:
+            return
+        self._held[mark] = now
+        self.held(o.id if isinstance(o, Movie) else None, o.id if isinstance(o, Episode) else None, await self._title(o), why)
 
     async def _after(self, session: AsyncSession, ep: Episode) -> list[Episode]:
         """The next episodes that are in the library, into the next season if need be."""
@@ -297,8 +323,8 @@ class WatchNow:
                 s = self.store
                 if not missing_targets(owner.subtitles, s["target_languages"], s["first_target_only"], s["count_embedded_targets"]):
                     raise CannotWatch("It already has its subtitle.", quiet=True)
-                if on is not None and on.duration_ms and on.position_ms > on.duration_ms - NEARLY_OVER:
-                    raise CannotWatch("It's in its last five minutes.", quiet=True)
+                if on is not None and nearly_over(on.position_ms, on.duration_ms):
+                    raise CannotWatch(ENDING, quiet=True)
                 day = datetime.now(timezone.utc) - timedelta(days=1)
                 column = TranslationRequest.movie_id if isinstance(owner, Movie) else TranslationRequest.episode_id
                 gave_up = (await session.execute(select(func.count()).select_from(TranslationRequest).where(
@@ -308,7 +334,7 @@ class WatchNow:
                 count = (await session.execute(select(func.count()).select_from(TranslationRequest).where(
                     TranslationRequest.trigger == "watch", TranslationRequest.created_at >= day))).scalar() or 0
                 if count >= int(s["watch_per_day"]):
-                    raise CannotWatch(f"The limit of {s['watch_per_day']} a day is reached. You can raise it in Settings, Automation, Watch now.")
+                    raise LimitReached(f"The limit of {s['watch_per_day']} a day is reached. You can raise it in Settings, Automation, Watch now.")
         if on is None:
             return await self._prepare(owner)  # type: ignore[arg-type]
         await self.start(owner.id if isinstance(owner, Movie) else None, owner.id if isinstance(owner, Episode) else None, "watch", on)

@@ -16,7 +16,6 @@
 <link rel="icon" href="site/logo.webp">
 <style>
 @font-face{font-family:Rubik;src:url(site/rubik-latin-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
-@font-face{font-family:Rubik;src:url(site/rubik-hebrew-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0590-05FF,U+20AA,U+FB1D-FB4F}
 @font-face{font-family:Rubik;src:url(site/rubik-arabic-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0600-06FF,U+FB50-FDFF,U+FE70-FEFC}
 :root{color-scheme:dark;--night:#14123a;--deep:#0e0f2c;--panel:#211e52;--text:#f5f4ff;--soft:#c9c6ea;--cyan:#5fd3e3;--violet:#b9a4ff;--lamp:#ffc866;--ink:#120f33}
 *{box-sizing:border-box;min-width:0}
@@ -51,6 +50,7 @@ nav .brand img{width:44px;height:44px;border-radius:12px}
 .pitch h1{max-width:13em}
 .pitch .lead{max-width:44ch}
 .film{width:100%;max-width:900px;margin:clamp(150px,20vh,300px) auto 0;text-align:center}
+.sub,.lines p{text-wrap:balance}
 .sub{min-height:2.6em;display:grid;place-items:center;font-size:clamp(24px,3.3vw,42px);font-weight:600;line-height:1.25;text-shadow:0 2px 3px #000,0 0 14px rgb(0 0 0/.75)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
 .chips button{min-height:44px;padding:0 18px;border-radius:14px;border:0;background:rgb(14 15 44/.8);color:#fff;font:500 16px Rubik,"Segoe UI",sans-serif;cursor:pointer;box-shadow:inset 0 0 0 1px rgb(255 255 255/.28)}
@@ -143,9 +143,9 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <div class="row"><a class="btn main" href="#install">Install TransAI</a><a class="btn quiet" href="https://github.com/alicenir/transarr">View on GitHub</a></div>
 </div>
 <div class="film">
-<p class="sub" id="sub" lang="he" dir="rtl" aria-live="polite">אל תחכי לי ערה הלילה.</p>
+<p class="sub" id="sub" lang="es" dir="ltr" aria-live="polite">No me esperes despierta esta noche.</p>
 <div class="chips" id="langs" role="group" aria-label="Language of the subtitle">
-<button type="button" data-l="en">English</button><button type="button" data-l="he" aria-pressed="true">Hebrew</button><button type="button" data-l="ar">Arabic</button><button type="button" data-l="es">Spanish</button><button type="button" data-l="fr">French</button><button type="button" data-l="de">German</button>
+<button type="button" data-l="en">English</button><button type="button" data-l="es" aria-pressed="true">Spanish</button><button type="button" data-l="it">Italian</button><button type="button" data-l="fr">French</button><button type="button" data-l="de">German</button><button type="button" data-l="ar">Arabic</button>
 </div>
 </div>
 </header>
@@ -160,9 +160,9 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 </div>
 <div class="lines" id="lines" aria-live="polite">
 <div><small>English, always the same</small><p>Don't wait up for me tonight.</p></div>
-<div><small>Hebrew</small><p lang="he" dir="rtl" data-t="he"></p></div>
-<div><small>Arabic</small><p lang="ar" dir="rtl" data-t="ar"></p></div>
 <div><small>Spanish</small><p lang="es" data-t="es"></p></div>
+<div><small>Italian</small><p lang="it" data-t="it"></p></div>
+<div><small>Arabic</small><p lang="ar" dir="rtl" data-t="ar"></p></div>
 </div>
 </div>
 </section>
@@ -183,7 +183,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <div class="in">
 <h2>You only check the lines that need it</h2>
 <p class="lead soft">Lines that come back empty, in the wrong language or far too long are tried again, then sent to your next service. What's still doubtful is listed over a picture from the scene, with fixes such as “Shorter” or “Said to a woman”.</p>
-<figure class="shot"><picture><source media="(max-width:600px)" srcset="site/check-phone.webp" width="800" height="1504"><img src="site/check.webp" alt="The check page: a Hebrew subtitle over a picture from the film, with one-tap fixes below it" width="2160" height="1350" loading="lazy"></picture></figure>
+<figure class="shot"><picture><source media="(max-width:600px)" srcset="site/check-phone.webp" width="800" height="1504"><img src="site/check.webp" alt="The check page: a Spanish subtitle over a picture from the film, with one-tap fixes below it" width="2160" height="1350" loading="lazy"></picture></figure>
 </div>
 </section>
 
@@ -198,7 +198,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <div><h3>Your files are safe</h3><p>An existing subtitle is never replaced without your OK, and what was replaced can be brought back for 30 days.</p></div>
 <div><h3>You know what you spent</h3><p>Stats show what each model translated and cost. Set a monthly budget, and choose what stops when it's spent.</p></div>
 </div>
-<figure class="shot"><picture><source media="(max-width:600px)" srcset="site/stats-phone.webp" width="800" height="1504"><img src="site/stats.webp" alt="The Stats page, with how much of the library has Hebrew, titles and lines translated, and the cost" width="2160" height="1350" loading="lazy"></picture><figcaption>The Stats page in a test library. These numbers are examples, not a price.</figcaption></figure>
+<figure class="shot"><picture><source media="(max-width:600px)" srcset="site/stats-phone.webp" width="800" height="1504"><img src="site/stats.webp" alt="The Stats page, with how much of the library has Spanish, titles and lines translated, and the cost" width="2160" height="1350" loading="lazy"></picture><figcaption>The Stats page in a test library. These numbers are examples, not a price.</figcaption></figure>
 </div>
 </section>
 
@@ -267,9 +267,9 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 
 <script>
 {
-const say={en:["Don't wait up for me tonight.","ltr"],he:["אל תחכי לי ערה הלילה.","rtl"],ar:["لا تنتظريني الليلة.","rtl"],es:["No me esperes despierta esta noche.","ltr"],fr:["Ne m'attends pas ce soir.","ltr"],de:["Warte heute Nacht nicht auf mich.","ltr"]};
+const say={en:["Don't wait up for me tonight.","ltr"],it:["Non aspettarmi sveglia stasera.","ltr"],ar:["لا تنتظريني الليلة.","rtl"],es:["No me esperes despierta esta noche.","ltr"],fr:["Ne m'attends pas ce soir.","ltr"],de:["Warte heute Nacht nicht auf mich.","ltr"]};
 // [before, what changes, after ...] for a woman and for a man
-const who={he:[["אל ","תחכי"," לי ","ערה"," הלילה."],["אל ","תחכה"," לי ","ער"," הלילה."]],ar:[["لا ","تنتظريني"," الليلة."],["لا ","تنتظرني"," الليلة."]],es:[["No me esperes ","despierta"," esta noche."],["No me esperes ","despierto"," esta noche."]]};
+const who={it:[["Non aspettarmi ","sveglia"," stasera."],["Non aspettarmi ","sveglio"," stasera."]],ar:[["لا ","تنتظريني"," الليلة."],["لا ","تنتظرني"," الليلة."]],es:[["No me esperes ","despierta"," esta noche."],["No me esperes ","despierto"," esta noche."]]};
 const press=(box,b)=>box.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));
 const sub=document.getElementById("sub"),langs=document.getElementById("langs"),pick=document.getElementById("who");
 langs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;press(langs,b);const [t,d]=say[b.dataset.l];sub.textContent=t;sub.lang=b.dataset.l;sub.dir=d});

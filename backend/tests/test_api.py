@@ -138,7 +138,32 @@ async def test_shows_listing_rollup(client, services, world):
     assert r["queued"] == 1 and r["skipped"] == 1
 
 
+async def test_a_webhook_starts_nothing_while_automatic_translation_is_off(client, services, world):
+    make_video(services.media / "movies" / "W", "W", {"en": SRT_EN})
+    world.add_movie(11, "W", "/movies/W/W.mkv")
+    r = (await client.post("/api/webhooks/radarr", json={"eventType": "Download", "movie": {"id": 11}})).json()
+    assert r["ok"] and r["queued"] == 0 and "off" in r["reason"]
+    assert [m["title"] for m in (await client.get("/api/movies")).json()["items"]] == ["W"]  # but the library knows it at once
+    make_video(services.media / "tv" / "S", "S.S01E01", {"en": SRT_EN})
+    world.add_series(9, "S", "/tv/S", [(1, 1, "/tv/S/S.S01E01.mkv")])
+    r = (await client.post("/api/webhooks/sonarr", json={"eventType": "Download", "series": {"id": 9}, "episodes": [{"id": 9001}]})).json()
+    assert r["ok"] and r["queued"] == 0 and "off" in r["reasons"][0]
+    assert not world.llm_calls
+
+
+async def test_a_webhook_address_goes_on_working_when_a_login_is_added_later(client):
+    before = (await client.get("/api/connections/webhooks")).json()
+    await client.post("/api/auth/users", json={"username": "tester", "password": "long-enough-1"})
+    await client.patch("/api/settings", json={"auth_enabled": True})
+    client.cookies.clear()
+    for app in ("radarr", "sonarr"):
+        path = before[app].split("/api/", 1)[1]
+        assert (await client.post(f"/api/{path}", json={"eventType": "Test"})).json()["ok"]
+        assert (await client.post(f"/api/{path.split('?')[0]}", json={"eventType": "Test"})).status_code == 401
+
+
 async def test_webhooks(client, services, world):
+    await services.store.update({"automation_enabled": True})
     assert (await client.post("/api/webhooks/radarr", json={"eventType": "Test"})).json()["ok"]
     make_video(services.media / "movies" / "W", "W", {"en": SRT_EN})
     world.add_movie(11, "W", "/movies/W/W.mkv")

@@ -5,7 +5,7 @@ import { count } from "../lib/format";
 import { useLangs } from "../lib/langs";
 import { useLive } from "../lib/live";
 import { Link, navigate, useLocation } from "../lib/router";
-import { ArrCard, PathMappingCard } from "../settings/Connections";
+import { ArrCard, PathMappingCard, WebhooksCard } from "../settings/Connections";
 import { LangList } from "../settings/Options";
 import { Services } from "../settings/Services";
 import { Card, SavePill, SettingsProvider, SwitchRow, useSettings } from "../settings/store";
@@ -158,6 +158,7 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => Promise<void> 
           {title("Connect your movies and shows", "Radarr has your movies, Sonarr your shows. Connect one or both. New subtitles are saved next to your videos.")}
           <ArrCard app="radarr" guess /><ArrCard app="sonarr" guess />
           {arrs.length > 0 && <PathMappingCard key={arrs.join()} auto />}
+          <WebhooksCard apps={arrs} />
         </>}
         {here === "apps" && <>
           {title("Do you use any of these?", "They're all optional. Connect the ones you have, or go on without them.")}

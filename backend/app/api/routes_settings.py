@@ -96,12 +96,10 @@ async def test_connection(body: ConnTest, services: Services = Depends(get_servi
 @router.get("/connections/webhooks")
 async def webhook_info(request: Request, services: Services = Depends(get_services)):
     base = str(request.base_url).rstrip("/")
-    key = services.store["api_key"]
-    suffix = f"?apikey={key}" if services.store["auth_enabled"] else ""
+    suffix = f"?apikey={services.store['api_key']}"  # always, so the webhook goes on working when a login is added later
     return {
         "radarr": f"{base}/api/webhooks/radarr{suffix}",
         "sonarr": f"{base}/api/webhooks/sonarr{suffix}",
-        "note": "In Radarr/Sonarr: Settings → Connect → + → Webhook, triggers 'On File Import' and 'On File Upgrade'.",
     }
 
 

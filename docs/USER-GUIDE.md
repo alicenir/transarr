@@ -148,7 +148,8 @@ The first time you open TransArr, a quick start takes you through five steps:
    by the server's number, such as `http://192.168.1.10:8787`, the usual addresses are filled in. **Open that page** takes
    you to the page with the key. TransArr checks both before saving, and then checks that it can find your videos. If
    Radarr and Sonarr use other folder names than TransArr (for example `/data/movies` and `/media/movies`), it finds
-   the match by comparing real files and saves it.
+   the match by comparing real files and saves it. The same step shows how to add
+   [the webhook](#the-webhook-step-by-step), which is optional.
 2. **Other apps.** Bazarr, Overseerr or Jellyseerr, Plex, Jellyfin or Emby. All optional.
 3. **AI service.** Choose a provider, paste the key and choose a model. **Get a key** opens the provider's page. TransArr
    translates two short lines as a test and says what to do if the key is refused. The list shows prices per million
@@ -440,9 +441,8 @@ live in these sections too.
   token is at the end of the address after `X-Plex-Token=`.
 - **Jellyfin** (optional, also for Emby): the same, with an API key from Dashboard, API Keys.
   Test shows the libraries it found. No folder mapping is needed for Plex or Jellyfin.
-- **React to new downloads:** webhook addresses to paste in Radarr and Sonarr (Settings, Connect, add a
-  Webhook, turn on *On File Import* and *On File Upgrade*). New files are then checked right away
-  instead of at the next sync.
+- **React to new downloads** (optional): a webhook lets Radarr and Sonarr tell TransArr about a new file at once,
+  instead of at the next sync. See [The webhook, step by step](#the-webhook-step-by-step).
 - **New titles:** whether new movies and shows are included in automatic translation.
 
 ### AI services
@@ -624,10 +624,44 @@ Your settings stay, because they are in the config folder and not in the stack.
 
 - **API:** every route under `/api`. When the login is on, send the API key from Settings, Sign-in and access as
   the `X-Api-Key` header.
-- **Webhooks:** `POST /api/webhooks/radarr` and `/api/webhooks/sonarr`. When the login is on, the
-  addresses shown in Settings already carry the key.
+- **Webhooks:** `POST /api/webhooks/radarr` and `/api/webhooks/sonarr`. The addresses shown in Settings already carry
+  the key. How to add them: [The webhook, step by step](#the-webhook-step-by-step).
 - **Health:** `GET /api/health` answers 200 when TransArr is up. Docker uses it for the container's
   health status.
+
+### The webhook, step by step
+
+**What it does.** A webhook is a short message that Radarr or Sonarr sends to TransArr when a file arrives, is replaced
+by a better one, or is renamed. TransArr then looks at that one title right away:
+
+- The title and its subtitles are up to date in the library at once.
+- With automatic translation on, the title is translated when the time in **Wait for downloaded subtitles first** is
+  over (6 hours unless you changed it), so Bazarr can find a human-made subtitle first. With 0 hours it starts right away.
+- With automatic translation off, nothing is translated and nothing is paid.
+
+It's optional. Without it, TransArr finds new files at its next library sync, every 6 hours unless you changed it in Tasks.
+
+**Add it in Radarr, and then the same way in Sonarr:**
+
+1. In TransArr, open Settings, Connections, **React to new downloads** and copy the address for Radarr.
+2. In Radarr, open **Settings**, then **Connect** (called **Connections** in some versions). Press **+** and choose
+   **Webhook**.
+3. Give it a name, such as `TransArr`.
+4. Tick **On File Import**, **On File Upgrade** and **On Rename**. Older versions call the first two *On Import* and
+   *On Upgrade*. Leave the rest off.
+5. Paste the address in **Webhook URL**. Leave **Method** on *POST*, and the username and password empty.
+6. Press **Test**. A green check means that Radarr reached TransArr. Then press **Save**.
+
+Sonarr has its own address, so copy that one for Sonarr.
+
+**If the test fails:**
+
+- *Connection refused, or no answer:* Radarr can't reach that address. Replace the part before `/api` with your server's
+  number and port, such as `http://192.168.1.10:8787`. `localhost` doesn't work when Radarr runs in its own container.
+- *401 or Unauthorized:* the key at the end of the address is missing or old. Copy the address again. This happens after
+  you make a new API key in Settings, Sign-in and access.
+
+Keep the address private, because it contains your API key.
 
 ## 17. Troubleshooting
 

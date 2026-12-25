@@ -28,13 +28,13 @@ function nearby(port: number) {
   if (h === "localhost" || h.startsWith("127.")) return `http://${DOCKER_HOST}:${port}`;
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ? `http://${h}:${port}` : "";
 }
-/** The key's page as this browser can open it; null for a container name, which only works inside Docker. */
-function keyPage(app: App, url: string) {
-  if (!KEY_PAGE[app] || !url.trim()) return null;
+/** A page of that app (the one with the key, unless said otherwise) as this browser can open it; null for a container name, which only works inside Docker. */
+function keyPage(app: App, url: string, path = KEY_PAGE[app]) {
+  if (!path || !url.trim()) return null;
   try {
     const u = new URL(withScheme(url));
     if (u.hostname === DOCKER_HOST) u.hostname = location.hostname;
-    return u.hostname.includes(".") || u.hostname === "localhost" ? u.href.replace(/\/+$/, "") + KEY_PAGE[app] : null;
+    return u.hostname.includes(".") || u.hostname === "localhost" ? u.href.replace(/\/+$/, "") + path : null;
   } catch { return null; }
 }
 interface TestResult { ok: boolean; version?: string; app?: string; error?: string; libraries?: string[] }
@@ -200,13 +200,40 @@ export function CopyRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function WebhooksCard() {
+/** The address Radarr and Sonarr should call: the one that opened TransArr, except "localhost", which inside a container is the container. */
+function hookAddress(url: string) {
+  const u = new URL(url);
+  const h = location.hostname;
+  const origin = h === "localhost" || h.startsWith("127.") ? `${location.protocol}//${DOCKER_HOST}${location.port && `:${location.port}`}` : location.origin;
+  return origin + u.pathname + u.search;
+}
+
+export function WebhooksCard({ apps = ["radarr", "sonarr"] }: { apps?: ("radarr" | "sonarr")[] }) {
+  const { s } = useSettings();
   const { data } = useApi<{ radarr: string; sonarr: string }>("/connections/webhooks");
-  if (!data) return null;
+  if (!data || !apps.length) return null;
+  const names = apps.map((a) => APPS[a].name);
+  const both = names.length > 1;
+  const word = (t: string) => <span className="text-text">{t}</span>;
   return (
-    <Card title="React to new downloads" help={HELP.webhooks} sub="Optional. In Radarr and Sonarr open Settings, Connect, add a Webhook, turn on 'On File Import' and 'On File Upgrade', and paste the address.">
-      <CopyRow label="Radarr webhook" value={data.radarr} />
-      <CopyRow label="Sonarr webhook" value={data.sonarr} />
+    <Card title="React to new downloads" help={HELP.webhooks} sub={`Optional. A webhook is a short message that ${names.join(" or ")} sends to TransArr when a new file arrives.`}>
+      <ul className="grid max-w-[65ch] list-disc gap-1 pl-5 text-mute">
+        <li>{word("With it:")} a new title is in your library at once. {s.automation_enabled ? "Its translation starts as soon as the waiting time for downloaded subtitles is over." : "Nothing is translated by itself until you switch on automatic translation."}</li>
+        <li>{word("Without it:")} everything still works, but TransArr finds new files at its next look at the library, every few hours.</li>
+      </ul>
+      <h3 className="font-semibold">Add it in {names.join(" and in ")}</h3>
+      <ol className="grid max-w-[65ch] list-decimal gap-1 pl-5 text-mute">
+        <li>Open {word("Settings, Connect")}, press {word("+")} and choose {word("Webhook")}.{apps.map((a, i) => {
+          const page = keyPage(a, s[`${a}_url`], "/settings/connect");
+          return page ? <span key={a}>{i ? " · " : " "}<a href={page} target="_blank" rel="noreferrer" className="text-accent underline">Open it in {APPS[a].name}</a></span> : null;
+        })}</li>
+        <li>Give it a name, such as {word("TransArr")}.</li>
+        <li>Tick {word("On File Import")}, {word("On File Upgrade")} and {word("On Rename")}. Leave the rest off.</li>
+        <li>Paste the address below in {word("Webhook URL")}{both && ". Each app has its own"}. Leave {word("Method")} on POST, and the username and password empty.</li>
+        <li>Press {word("Test")}. A green check means it works. Then press {word("Save")}.</li>
+      </ol>
+      {apps.map((a) => <CopyRow key={a} label={`Address for ${APPS[a].name}`} value={hookAddress(data[a])} />)}
+      <p className="max-w-[65ch] text-sm text-mute">The address contains your API key, so keep it private. If the test fails, replace the part before /api with an address that {names.join(" or ")} can reach, such as http://192.168.1.10:8787.</p>
     </Card>
   );
 }

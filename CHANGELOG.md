@@ -11,6 +11,10 @@ What changed in TransArr, newest first. The app shows these notes too: Settings,
   the key, and different folder names are matched by themselves.
 - **A refused key says so:** testing an AI service now tells you when the key is wrong or the account has no credit,
   and what to do.
+- **The webhook, explained:** the quick start, Settings, Connections and the guide now say what the webhook for Radarr
+  and Sonarr does and how to add it, step by step. Its address goes on working when you add a login later.
+- **Off means off:** with automatic translation off, a new download could still start a translation through the webhook
+  if the waiting time was 0. Now it only updates the library. If you relied on that, switch on automatic translation.
 - **"Get a key" works:** the links to the providers' pages led nowhere.
 - With one language chosen, you can change it in one go instead of adding the new one and removing the old one.
 

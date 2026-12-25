@@ -31,8 +31,8 @@ export const HELP = {
   jellyfin: { what: "Asks Jellyfin or Emby to look at a title again after its subtitle is saved, so the subtitle shows up right away. It also shows what you're about to watch, for Watching next first.",
     how: "In Jellyfin, open Dashboard, API Keys and press +. Paste the key here with Jellyfin's address and press Test and save." },
   overseerr: { what: "Shows TransArr which titles people asked for in Overseerr or Jellyseerr, so those can be translated first.", how: "Copy the API key from Settings, General in Overseerr and press Test and save here. Then switch on Watching next first under Automation." },
-  webhooks: { what: "Lets Radarr and Sonarr tell TransArr about a new download at once. Without it, new files are found at the next library sync.",
-    how: ["In Radarr or Sonarr, open Settings, Connect and add a Webhook.", "Switch on On File Import and On File Upgrade.", "Paste the address from here and save."] },
+  webhooks: { what: "Lets Radarr and Sonarr tell TransArr about a new, better or renamed file at once. With automatic translation on, the title is translated when its waiting time is over. Without the webhook, new files are found at the next library sync.",
+    how: ["In Radarr or Sonarr, open Settings, Connect, press + and choose Webhook.", "Tick On File Import, On File Upgrade and On Rename.", "Paste the address from here in Webhook URL, press Test, then Save.", "Made a new API key in TransArr? Copy the addresses again."] },
   new_titles: { what: "Decides whether a movie or show that is new in your library may be translated automatically.", how: "Leave it on to translate everything new. Switch it off to choose title by title, with the switch on the title's own page. It only matters when automatic translation is on." },
   // AI services
   half_price: { what: "Sends a whole title as one job at half the normal price. In return you wait: often up to an hour, sometimes up to a day.", how: "Choose Automatic translations and Translate many, so titles you start yourself still come right away. It works when your first service is OpenAI, Anthropic or Gemini." },

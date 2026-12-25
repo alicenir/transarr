@@ -1,6 +1,7 @@
 """Radarr / Sonarr webhooks: re-sync the item, then apply the same rules as scheduled automation.
 
-If the item's delay has not elapsed yet it is simply left for the scheduled run.
+With automatic translation off, only the library is brought up to date: a download never starts a paid
+translation by itself. If the item's delay has not elapsed yet it is simply left for the scheduled run.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from ..models import Episode, Movie, Show
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/webhooks", tags=["webhooks"], dependencies=[Depends(require_auth)])
 
+OFF = "automatic translation is off"
 HANDLED = {"Download", "MovieFileImported", "EpisodeFileImported", "Rename"}
 
 
@@ -44,6 +46,8 @@ async def radarr_hook(request: Request, services: Services = Depends(get_service
         m = (await session.execute(select(Movie).where(Movie.radarr_id == int(radarr_id)))).scalar_one_or_none()
     if m is None:
         return {"ok": True, "queued": 0, "reason": "no file yet"}
+    if not services.store["automation_enabled"]:
+        return {"ok": True, "queued": 0, "reason": OFF}
     d = await services.automation.queue_movie(m.id, "webhook")
     log.info("radarr webhook %s for %s: queued %d (%s)", event, m.title, len(d.specs), d.reason or "ok")
     return {"ok": True, "queued": len(d.specs), "reason": d.reason}
@@ -64,6 +68,8 @@ async def sonarr_hook(request: Request, services: Services = Depends(get_service
     summary = await services.library.sync_shows(only_sonarr_id=int(series_id))
     if summary.errors:
         return {"ok": False, "error": "; ".join(summary.errors)}
+    if not services.store["automation_enabled"]:
+        return {"ok": True, "queued": 0, "reasons": [OFF]}
     queued, reasons = 0, []
     async with services.sessionmaker() as session:
         show = (await session.execute(select(Show).where(Show.sonarr_id == int(series_id)))).scalar_one_or_none()

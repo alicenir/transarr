@@ -2,6 +2,16 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.6 (2026-12-25)
+
+- **Watch now in Plex keeps your place longer:** the place is guarded until you press play, for two minutes at most. Before,
+  it could be lost if the message stayed on the TV for a while.
+- **The message names the time:** "Press play to continue from 3:10." If your player starts from the beginning anyway, you
+  know where to skip to, and the Log says that it happened.
+- **Infuse and other players:** TransArr also sees players that come and go in Plex's list. If one goes on playing when
+  Plex asks it to stop, the Log says so, and that the subtitle is ready. Look now shows which app is playing.
+- **Guide:** a new part, With Infuse, under Watch now.
+
 ## 3.10.5 (2026-12-25)
 
 - **The name is TransArr again:** another company sells translators called TransAI, so the app has its first name back.

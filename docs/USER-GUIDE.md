@@ -825,8 +825,9 @@ People only press play in Plex or Jellyfin. Set this up once, in *Settings, Auto
    there before anyone presses play. Choose 1 to 3 episodes ahead. Each one costs the usual price, also when nobody
    watches it, and counts toward the limit a day and the monthly budget.
 3. For Plex: switch on **Plex stops and says when the subtitle is ready**. For a film or a first episode, the video
-   stops with "Not an error: the Hebrew subtitle is ready. Press play to continue watching." Plex may show "Playback
-   error" above it; that title is Plex's own and nothing is wrong. If Plex asks, choose to resume. This happens once for
+   stops with "Not an error: the Hebrew subtitle is ready. Press play to continue from 3:10." Plex may show "Playback
+   error" above it; that title is Plex's own and nothing is wrong. If Plex asks, choose to resume. If it starts from the
+   beginning anyway, skip to the time in the message. This happens once for
    the first part and once more before that part runs out. Play something, press **Look now** and then **Try it** before
    you rely on it: some Plex setups may not allow it without Plex Pass. TransArr also chooses the new subtitle, and makes
    sure play goes on from the same place, for the Plex account it is connected with. For other people Plex decides both.
@@ -836,6 +837,19 @@ People only press play in Plex or Jellyfin. Set this up once, in *Settings, Auto
    title where someone chose another subtitle or None by hand, Plex keeps that choice.
 
 A title that failed, or that you stopped, isn't started again by itself for 24 hours.
+
+#### With Infuse
+
+Infuse, connected to your Plex server, tells Plex what it plays, so TransArr can see it and start the translation. But it
+may not listen when Plex asks it to stop, and then no message appears on the TV. What works best:
+
+1. Switch on **Translate the next episode while one is playing**. The subtitle is then there before you press play.
+2. For a film or a first episode, let Telegram or Discord tell you: *Settings, Notifications*, **The first part is ready to
+   watch**. Then stop the video in Infuse and start it again. The Log says it too when a player went on playing.
+3. If the subtitle isn't in Infuse's list, open the title's page in Infuse and choose **Refresh** once.
+
+If Infuse isn't under **Look now** while it plays, it doesn't get its videos through Plex, for example because the same
+folder was also added to Infuse as a network share.
 
 **Nothing happens?** While the video plays, press **Look now** in the Watch now settings. Under its name it says whether
 the translation started, and if not, why: it already has a subtitle, the limit a day is reached, and so on. Reasons you

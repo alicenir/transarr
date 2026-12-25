@@ -20,20 +20,23 @@ class Plex:
         self.video, self.at, self.kind, self.allowed = video, at, kind, allowed
         self.said, self.chosen, self.n, self.on, self.sees = [], [], 1, True, True
         self.user, self.forgets, self.place, self.placed = user, forgets, 0 if forgets else at, []
+        self.quiet, self.deaf, self.app = 0, False, "Plex for Apple TV"  # deaf: like Infuse, it plays on whatever Plex says
         world.extra["plex.tv"] = self.answer
 
     def answer(self, req: httpx.Request) -> httpx.Response:
         path, q = req.url.path, dict(req.url.params)
         if path == "/status/sessions":
+            quiet, self.quiet = self.quiet, max(0, self.quiet - 1)
             return httpx.Response(200, json={"MediaContainer": {"Metadata": [
                 {"type": self.kind, "ratingKey": "7", "viewOffset": self.at, "duration": 100 * MIN, "Session": {"id": f"p{self.n}"}, "User": {"id": str(self.user)},
-                 "Player": {"title": "Living room", "state": "playing"}, "Media": [{"Part": [{"file": f"/data/{self.video.name}"}]}]}] if self.on else []}})
+                 "Player": {"title": "Living room", "product": self.app, "state": "playing"}, "Media": [{"Part": [{"file": f"/data/{self.video.name}"}]}]}] if self.on and not quiet else []}})
         if path == "/status/sessions/terminate":
             if not self.allowed:
                 return httpx.Response(403)
             assert q["sessionId"] == f"p{self.n}"
             self.said.append((self.at, q["reason"]))
             self.n += 1  # resumed: a new session at the same place
+            self.quiet = 0 if self.deaf else 1
             if self.forgets:
                 self.on, self.place = False, 0
             return httpx.Response(200)
@@ -64,7 +67,7 @@ async def test_plex_stops_with_a_message_and_again_before_the_part_runs_out(serv
     px = await _plex(services, world, video, at=3 * MIN)
     await _done(services, (await client.post("/api/watch", json={"movie_id": m.id})).json()["id"])
     await _wait(lambda: px.said)
-    assert px.said == [(3 * MIN, "Not an error: the Hebrew subtitle is ready. Press play to continue watching.")]
+    assert px.said == [(3 * MIN, "Not an error: the Hebrew subtitle is ready. Press play to continue from 3:00.")]
     assert px.chosen == [("/library/parts/5", "9")]  # the separate file, not the one inside the video
     await asyncio.sleep(0.4)
     assert len(px.said) == 1  # the loaded part lasts, or play loaded all of it
@@ -107,7 +110,7 @@ async def test_a_video_started_after_the_first_part_is_not_stopped_at_once(servi
     assert seen and not px.said
     px.at = 60 * MIN
     await _wait(lambda: px.said)
-    assert px.said == [(60 * MIN, "Not an error: the rest of the Hebrew subtitle is ready. Press play to continue watching.")]
+    assert px.said == [(60 * MIN, "Not an error: the rest of the Hebrew subtitle is ready. Press play to continue from 1:00:00.")]
     await _wait(lambda: not services.watch._following)
 
 
@@ -168,7 +171,7 @@ async def test_next_episodes_know_their_limits(services, world):
             r.status, r.completed_at = "cancelled", r.created_at
         await s.commit()
     px.n = 9
-    assert [await services.watch.look() for _ in range(2)] == [0, 1]  # what a person stopped is not started again
+    assert [await services.watch.look() for _ in range(2)] == [1, 0]  # what a person stopped is not started again
     assert [x[0] for x in await _queued(services)] == ["S01E02", "S01E03", "S01E04"]
 
 
@@ -205,6 +208,7 @@ async def test_a_subtitle_deleted_outside_the_app_counts_as_missing(services, wo
     assert await _why(client) in ("Its translation is on its way.", "Its translation started.")
     await _done(services, 1)
     video.with_name("Alpha.he.srt").unlink(missing_ok=True)
+    px.n = 1  # still the same viewing
     assert await services.watch.look() == 0  # once for each viewing, whatever happens to the file
     await _wait(lambda: px.said)
 
@@ -255,3 +259,64 @@ async def test_a_place_plex_kept_is_left_alone(services, world, client):
     px.place = 3 * MIN - 9000
     assert await services.watch.try_reload("p1")
     assert not px.placed
+
+
+async def _titles(services):
+    async with services.sessionmaker() as s:
+        return [(e.title, e.hint or "") for e in (await s.execute(select(LogEntry))).scalars()]
+
+
+async def test_the_place_is_kept_until_play_is_pressed(services, world, client):
+    """The message can stay on the television for a while. Closing it makes the player report the beginning."""
+    video, m = await _film(services, world, {"en": FILM, "he": HE})
+    px = await _plex(services, world, video, at=3 * MIN, forgets=True)
+    assert await services.watch.try_reload("p1")
+    assert "continue from 3:00" in px.said[0][1]
+    px.place = 0  # they close the message only now
+    await _wait(lambda: px.place == 3 * MIN)
+    px.on = True
+    await _wait(lambda: not services.watch._holding)
+    px.place = 0
+    await asyncio.sleep(0.1)
+    assert px.place == 0  # it is on again: the place is the player's own business
+    assert not [t for t, _ in await _titles(services) if "instead of" in t]
+
+
+async def test_starting_from_the_beginning_anyway_is_in_the_log(services, world, client):
+    video, m = await _film(services, world, {"en": FILM, "he": HE})
+    px = await _plex(services, world, video, at=3 * MIN, forgets=True, user=23)
+    assert await services.watch.try_reload("p1")
+    px.at, px.on = 0, True
+    await _wait(lambda: not services.watch._holding)
+    (said,) = [(t, h) for t, h in await _titles(services) if "instead of" in t]
+    assert said[0] == "Living room started again at 0:00 instead of 3:00" and "Skip to 3:00" in said[1] and "Someone else" in said[1]
+
+
+async def test_a_player_that_does_not_stop_is_told_apart(services, world, client):
+    video, m = await _film(services, world)
+    px = await _plex(services, world, video, at=3 * MIN)
+    px.deaf, px.app = True, "Infuse"
+    await _done(services, (await client.post("/api/watch", json={"movie_id": m.id})).json()["id"])
+    await _wait(lambda: services.watch._deaf)
+    await asyncio.sleep(0.1)
+    (said,) = [(t, h) for t, h in await _titles(services) if "went on playing" in t]
+    assert "Hebrew subtitle is ready, but Living room" in said[0] and said[1].startswith("Infuse doesn't stop")
+    assert (await client.get("/api/watch/playing")).json()[0]["app"] == "Infuse"
+    px.at = 99 * MIN
+    await asyncio.sleep(0.4)
+    assert len(px.said) == 1  # asked once, not again and again
+    assert (await client.post("/api/watch/try", json={"session": f"p{px.n}"})).json() == {"worked": False}
+
+
+async def test_a_player_that_is_not_in_every_list_is_seen(services, world, client):
+    """Infuse comes and goes in what Plex says is on, each time as another session."""
+    video, m = await _film(services, world, watch_mode="auto")
+    px = await _plex(services, world, video)
+    assert await services.watch.look() == 0
+    px.on = False
+    assert await services.watch.look() == 0
+    px.on, px.n = True, 8
+    assert await services.watch.look() == 1
+    services.watch._seen = {k: t - 600 for k, t in services.watch._seen.items()}
+    px.n = 9
+    assert await services.watch.look() == 0  # long ago says nothing about now

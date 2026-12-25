@@ -320,7 +320,7 @@ async def test_trying_it_changes_no_file(services, world, client):
     jf = await _jelly(services, world, video, at=7 * MIN)
     on = (await client.get("/api/watch/playing")).json()
     assert on == [{"server": "Jellyfin", "session": "s1", "device": "Living room", "title": "Alpha (2020)", "href": f"/movie/{m.id}",
-                   "at": "7:00", "can_reload": True, "why": None}]
+                   "app": "", "at": "7:00", "can_reload": True, "why": None}]
     assert (await client.post("/api/watch/try", json={"session": "s1"})).json() == {"worked": True}
     jf.obeys, jf.subtitle = False, None
     assert (await client.post("/api/watch/try", json={"session": "s1"})).json() == {"worked": False}

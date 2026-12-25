@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -37,6 +38,7 @@ LOOK_EVERY = 20.0  # seconds between two looks at what is on
 NEARLY_OVER = 5 * 60_000  # nothing is started for the last five minutes
 BEFORE_THE_END = 60_000  # load the rest this long before the loaded part runs out
 PLACE_OFF = 30_000  # Plex saves the place now and then, so a small difference is normal
+SEEN_LATELY = 90.0  # seconds: some players (Infuse) are not in every list of what is on
 SPOKEN = (ArrError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError)
 
 
@@ -97,7 +99,9 @@ class WatchNow:
         self.look_again = look_again  # list the title's folder: a subtitle may be gone or new since the last sync
         self.message: Callable[[int, int, int], None] | None = None  # (request, from, until): Telegram or Discord, set by main
         self.pause = 3.0  # between two looks at whether the server or the player did what it was asked
-        self._seen: set[tuple[str, str, str]] = set()  # on during the last look: a mis-click is gone by the next one
+        self._seen: dict[tuple[str, str, str], float] = {}  # (server, device, file): on in an earlier look. A mis-click is gone by the next one
+        self._deaf: set[tuple[str, str]] = set()  # (device, app): goes on playing when Plex tells it to stop
+        self._holding: set[asyncio.Task] = set()
         self._begun: set[tuple[str, str, str, str, int]] = set()  # started for this viewing: once is enough
         self._why: dict[tuple[str, str, str], str] = {}  # what became of each video that is on, for Settings
         self._silent: set[str] = set()  # servers that did not answer, so it is said once
@@ -147,7 +151,7 @@ class WatchNow:
                 title = movie_title(o) if isinstance(o, Movie) else episode_title(show, o) if o and show else _file(p.file)
                 href = f"/movie/{o.id}" if isinstance(o, Movie) else f"/show/{show.id}" if show else None
                 out.append({"server": p.server, "session": p.session, "device": p.device, "title": title, "href": href,
-                            "at": clock(p.position_ms), "can_reload": p.remote, "why": await self._now(session, o, p)})
+                            "app": p.app, "at": clock(p.position_ms), "can_reload": p.remote, "why": await self._now(session, o, p)})
         return out
 
     async def _now(self, session: AsyncSession, owner: Movie | Episode | None, p: ms.Playing) -> str | None:
@@ -230,8 +234,10 @@ class WatchNow:
         self._begun = {b for b in self._begun if b[:3] in here}
         self._why = {k: w for k, w in self._why.items() if k in here}
         keys = {(p.server, p.session, p.file): p for p in now if not p.paused}
-        steady = {k: p for k, p in keys.items() if k in self._seen}
-        self._seen = set(keys)
+        at = time.monotonic()
+        self._seen = {k: t for k, t in self._seen.items() if at - t <= SEEN_LATELY}
+        steady = {k: p for k, p in keys.items() if (p.server, p.device, p.file) in self._seen}
+        self._seen.update({(p.server, p.device, p.file): at for p in keys.values()})
         started = 0
         for key, p in steady.items():
             async with self.sessionmaker() as session:
@@ -346,7 +352,7 @@ class WatchNow:
                 log.exception("watch now: looking at what is on failed")
 
     async def stop(self) -> None:
-        tasks = [t for t in (self._loop, *self._following.values()) if t]
+        tasks = [t for t in (self._loop, *self._following.values(), *self._holding) if t]
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -455,19 +461,59 @@ class WatchNow:
         if part:
             await ms.plex_choose(plex, part, str(mine["id"]))
         p = next((x for x in await ms.plex_playing(plex) if x.session == p.session and x.item == p.item), None)  # where it is by now
-        if p is not None:
-            await self._stop_plex(plex, p, f"Not an error: {'the rest of ' if more else ''}the {lang} subtitle is ready. Press play to continue watching.")
+        if p is None or (p.device, p.app) in self._deaf:
+            return
+        if await self._stop_plex(plex, p, f"Not an error: {'the rest of ' if more else ''}the {lang} subtitle is ready."):
+            return
+        self._deaf.add((p.device, p.app))
+        todo = f"{p.app or 'This player'} doesn't stop when Plex asks it to. Stop the video and start it again to see the subtitle."
+        self._why[(p.server, p.session, p.file)] = todo
+        await self.translator.journal.note(f"{req.title}: the {lang} subtitle is ready, but {p.device} went on playing", todo, "translate")
 
-    async def _stop_plex(self, plex: ms.PlexClient, p: ms.Playing, text: str) -> None:
+    async def _stop_plex(self, plex: ms.PlexClient, p: ms.Playing, text: str) -> bool:
         """Stop it, and make sure that play goes on from here: a video that has only just started may lose its place.
-        Some players put "Playback error" above the text, so the text itself says that nothing is wrong."""
+        Some players put "Playback error" above the text, so the text itself says that nothing is wrong. It names the
+        place too, for a player that starts from the beginning anyway. False: the player went on as if nothing was said."""
         await self._keep_place(plex, p)
-        await ms.plex_stop(plex, p.session, text)
-        for _ in range(3):
+        await ms.plex_stop(plex, p.session, f"{text} Press play to continue from {clock(p.position_ms)}.")
+        for n in range(5):
             await asyncio.sleep(self.pause)
-            if any(x.item == p.item and x.device == p.device and x.session != p.session for x in await ms.plex_playing(plex)):
-                return  # play was pressed already; from here on it is the player's own business
-            await self._keep_place(plex, p)
+            now = await self._same(plex, p)
+            if now is None:
+                await self._keep_place(plex, p)
+                task = asyncio.create_task(self._hold_place(p))
+                self._holding.add(task)
+                task.add_done_callback(self._holding.discard)
+                return True
+            if now.session != p.session:
+                return n > 0  # on again within three seconds: that was the player, no person is that quick
+        return False
+
+    async def _same(self, plex: ms.PlexClient, p: ms.Playing) -> ms.Playing | None:
+        return next((x for x in await ms.plex_playing(plex) if x.item == p.item and x.device == p.device), None)
+
+    async def _hold_place(self, p: ms.Playing) -> None:
+        """Until play is pressed, two minutes at most. The message stays on the television until someone closes it, and only
+        then does the player report where it stopped, which can put the place back to the beginning."""
+        plex = self._plex()
+        if plex is None:
+            return
+        try:
+            for _ in range(40):
+                await asyncio.sleep(self.pause)
+                now = await self._same(plex, p)
+                if now is None:
+                    await self._keep_place(plex, p)
+                    continue
+                if now.position_ms < p.position_ms - PLACE_OFF:
+                    whose = "" if p.mine else " Someone else is watching, and TransArr can only keep the place for the Plex account it is connected with."
+                    await self.translator.journal.note(f"{p.device} started again at {clock(now.position_ms)} instead of {clock(p.position_ms)}",
+                                                       f"Skip to {clock(p.position_ms)} to go on from there.{whose}", "translate")
+                return  # from here on it is the player's own business
+        except SPOKEN as e:
+            log.warning("watch now: Plex could not be asked whether the video is on again: %s", redact(str(e)))
+        finally:
+            await plex.aclose()
 
     async def _keep_place(self, plex: ms.PlexClient, p: ms.Playing) -> None:
         if not p.mine:  # another person's place can't be read or set, and must not end up in this account
@@ -528,12 +574,7 @@ class WatchNow:
             await client.aclose()
 
     async def _try_plex(self, plex: ms.PlexClient, p: ms.Playing) -> bool:
-        await self._stop_plex(plex, p, "Not an error: this is a test by TransArr. Press play to continue watching.")
-        for _ in range(5):
-            await asyncio.sleep(self.pause)
-            if not any(x.session == p.session for x in await ms.plex_playing(plex)):
-                return True
-        return False
+        return await self._stop_plex(plex, p, "Not an error: this is a test by TransArr.")
 
     async def _try_jellyfin(self, jelly: ms.JellyfinClient, p: ms.Playing) -> bool:
         target = self.store["target_languages"][0]

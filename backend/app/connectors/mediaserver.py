@@ -205,6 +205,7 @@ class Playing:
     audio: int | None = None  # the how-manieth sound track is on, counted from 0
     subtitle: int | None = None  # Jellyfin: number of the subtitle that is on
     mine: bool = False  # Plex: the server's owner is watching, whose account TransArr is connected with
+    app: str = ""  # Plex: the app that plays it, such as "Plex for Apple TV" or "Infuse"
 
 
 def _nth(streams: list[dict], kind: str, index: int | None) -> int | None:
@@ -228,6 +229,7 @@ async def plex_playing(client: PlexClient) -> list[Playing]:
                 str(m.get("ratingKey") or ""), int(m.get("viewOffset") or 0), int(m.get("duration") or 0),
                 player.get("title") or player.get("product") or "Plex", player.get("state") == "paused",
                 bool((m.get("Session") or {}).get("id")), mine=str((m.get("User") or {}).get("id")) == "1",
+                app=player.get("product") or "",
             ))
     return out
 

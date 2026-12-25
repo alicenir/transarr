@@ -6,7 +6,7 @@ import { Link } from "../lib/router";
 import { HELP } from "./help";
 import { Card, NumberRow, SelectRow, SwitchRow, useSettings } from "./store";
 
-interface OnNow { server: string; session: string; device: string; title: string; href: string | null; at: string; can_reload: boolean; why: string | null }
+interface OnNow { server: string; session: string; device: string; app?: string; title: string; href: string | null; at: string; can_reload: boolean; why: string | null }
 
 export function WatchCard() {
   const { s } = useSettings();
@@ -27,7 +27,7 @@ export function WatchCard() {
           </div>
           {(plex || jelly) && <SwitchRow k="watch_next" label="Translate the next episode while one is playing" hint="So it's there when you press play. Each one costs the usual price, also when nobody watches it. Counts toward the limit a day and the monthly budget." />}
           {(plex || jelly) && s.watch_next && <NumberRow k="watch_next_count" label="Episodes ahead" min={1} max={3} />}
-          {plex && <SwitchRow k="watch_stop" label="Plex stops and says when the subtitle is ready" hint="The video stops with a message on the screen. Plex may call it a playback error, but nothing is wrong. Pressing play goes on from there with the subtitle: once when the first part is ready, and once before that part runs out. Try it below first." />}
+          {plex && <SwitchRow k="watch_stop" label="Plex stops and says when the subtitle is ready" hint="The video stops with a message on the screen. Plex may call it a playback error, but nothing is wrong. Pressing play goes on from there with the subtitle: once when the first part is ready, and once before that part runs out. Not every player listens to this; Infuse may just go on. Try it below first." />}
           {jelly && <SwitchRow k="watch_reload" label="Jellyfin loads the subtitle by itself" hint="The video starts again at the same second, which interrupts it for a moment: once when the first part is ready, and once before that part runs out. Try it below first." />}
           {plex && <p className="text-sm text-mute">To have Plex turn the subtitle on by itself, open your Plex account settings, Audio and subtitles. Choose your language for subtitles and Always enabled. Each person does this once.</p>}
           {(plex || jelly) && <Try />}
@@ -36,6 +36,9 @@ export function WatchCard() {
     </Card>
   );
 }
+
+/** The app that plays it, when that isn't Plex's or Jellyfin's own. */
+const other = (p: OnNow) => (p.app && !p.app.startsWith(p.server) ? p.app : "");
 
 /** What is on, and a free try of loading a subtitle on that television. */
 function Try() {
@@ -51,7 +54,7 @@ function Try() {
     await run(p.session, async () => {
       const { worked } = await api.post<{ worked: boolean }>("/watch/try", { session: p.session });
       if (plex) await reload();
-      if (plex) setSaid(worked ? { ok: true, text: `The video on ${p.device} stopped. Did you see the message, and did play go on from the same place? Then you can switch it on.` } : { ok: false, text: `The video on ${p.device} did not stop. Leave the switch off, and stop and resume the video yourself.` });
+      if (plex) setSaid(worked ? { ok: true, text: `The video on ${p.device} stopped. Did you see the message, and did play go on from the same place? Then you can switch it on.` } : { ok: false, text: `${p.device} went on playing. ${other(p) || "This player"} doesn't stop when Plex asks it to. When the subtitle is ready, stop the video and start it again yourself.` });
       else setSaid(worked ? { ok: true, text: `${p.device} loaded the subtitle by itself. You can switch it on.` } : { ok: false, text: `${p.device} did not load it. Leave the switch off, and stop and resume the video yourself.` });
     });
   };
@@ -65,7 +68,7 @@ function Try() {
       {data && !data.length && <p>Nothing is playing right now.</p>}
       {data?.map((p) => (
         <div key={p.server + p.session} className="flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 basis-60 wrap-anywhere">{p.href ? <Link href={p.href} className="hover:text-accent">{p.title}</Link> : p.title} <span className="text-mute">· {p.device}, {p.server}, at {p.at}{p.href ? "" : ". Not in your library here"}</span>{p.why && <span className="mt-1 block text-sm">{p.why}</span>}</p>
+          <p className="min-w-0 flex-1 basis-60 wrap-anywhere">{p.href ? <Link href={p.href} className="hover:text-accent">{p.title}</Link> : p.title} <span className="text-mute">· {p.device}{other(p) && ` (${other(p)})`}, {p.server}, at {p.at}{p.href ? "" : ". Not in your library here"}</span>{p.why && <span className="mt-1 block text-sm">{p.why}</span>}</p>
           {p.can_reload && <Button className="bg-s3!" busy={busy === p.session} disabled={!!busy} onClick={() => go(p)}>Try it</Button>}
         </div>
       ))}

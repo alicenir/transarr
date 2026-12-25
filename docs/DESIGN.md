@@ -100,7 +100,10 @@ the whole video, minutes on a NAS, so it is only done when there is no file.
   can do something about it: silence can't be told from a fault.
 - Plex doesn't always keep the place of a video that the server stops. So the place is read before and after the stop,
   and set only when it is more than 30 seconds off. This is done only when the server's owner is watching: the place is
-  stored for each account, and another person's would land in the owner's.
+  stored for each account, and another person's would land in the owner's. The place is held until play is pressed, for
+  two minutes at most, because the message stays on the TV and the player may report the beginning only when it is closed.
+- Plex's list of what is on doesn't always hold every player (Infuse comes and goes), so a title counts as seen twice when
+  it was on that device in the last 90 seconds. A player that goes on after a stop is not asked again until a restart.
 - Some Plex players put "Playback error" above our text and that can't be changed, so the text itself says that nothing
   is wrong.
 

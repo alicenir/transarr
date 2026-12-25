@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TransAI subtitle translator</title>
+<meta name="description" content="TransAI finds the movies and episodes in your Radarr and Sonarr library that have no subtitle in your language, and translates them with the AI service you choose. It runs on your own server.">
+<meta name="theme-color" content="#14123a">
+<meta property="og:title" content="TransAI: subtitles in your language for your whole library">
+<meta property="og:description" content="Self-hosted subtitle translation for Radarr and Sonarr, with special care for Hebrew and other right-to-left languages.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://alicenir.github.io/transarr/">
+<meta property="og:image" content="https://alicenir.github.io/transarr/site/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://alicenir.github.io/transarr/">
+<link rel="icon" href="site/logo.webp">
+<style>
+@font-face{font-family:Rubik;src:url(site/rubik-latin-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Rubik;src:url(site/rubik-hebrew-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0590-05FF,U+20AA,U+FB1D-FB4F}
+@font-face{font-family:Rubik;src:url(site/rubik-arabic-wght-normal.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0600-06FF,U+FB50-FDFF,U+FE70-FEFC}
+:root{color-scheme:dark;--night:#14123a;--deep:#0e0f2c;--panel:#211e52;--text:#f5f4ff;--soft:#c9c6ea;--cyan:#5fd3e3;--violet:#b9a4ff;--lamp:#ffc866;--ink:#120f33}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--night);color:var(--text);font:17px/1.55 Rubik,"Segoe UI",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%;height:auto}
+h1,h2,h3,p,ol,ul,figure{margin:0;padding:0}
+h1,h2{font-weight:650;letter-spacing:-.02em;text-wrap:balance;line-height:1.08}
+h1{font-size:clamp(34px,4.6vw,60px)}
+h2{font-size:clamp(28px,3.4vw,44px)}
+h3{font-size:20px;font-weight:600;line-height:1.3}
+a{color:inherit;text-underline-offset:4px}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:3px;border-radius:6px}
+.band{padding:clamp(56px,7vw,104px) max(5vw,18px)}
+.in{max-width:1200px;margin-inline:auto}
+.lead{font-size:clamp(17px,1.5vw,20px);max-width:60ch;margin-top:16px}
+.soft{color:var(--soft)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:14px;font:600 17px/1.2 Rubik,"Segoe UI",sans-serif;text-decoration:none;border:0;cursor:pointer}
+.btn.main{background:#fff;color:var(--ink)}.btn.main:hover{background:#e4e0ff}
+.btn.quiet{background:rgb(20 18 58/.72);color:#fff;box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.45)}.btn.quiet:hover{background:rgb(20 18 58/.95)}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+
+/* the film */
+.hero{position:relative;min-height:min(100svh,max(920px,56vw));display:flex;flex-direction:column;justify-content:space-between;padding:0 max(5vw,18px) 34px;overflow:hidden;background:var(--deep)}
+.hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% 100%}
+.hero>*:not(img){position:relative}
+nav{display:flex;align-items:center;gap:8px 28px;flex-wrap:wrap;padding-block:18px;width:100%;max-width:1200px;margin-inline:auto}
+nav a{text-decoration:none;padding-block:10px;font-weight:500}nav a:hover{text-decoration:underline}
+nav .brand{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:650;margin-inline-end:auto}
+nav .brand img{width:44px;height:44px;border-radius:12px}
+.pitch{width:100%;max-width:1200px;margin:clamp(16px,5vh,56px) auto auto}
+.pitch h1{max-width:13em}
+.pitch .lead{max-width:44ch}
+.film{width:100%;max-width:900px;margin:clamp(150px,20vh,300px) auto 0;text-align:center}
+.sub{min-height:2.6em;display:grid;place-items:center;font-size:clamp(24px,3.3vw,42px);font-weight:600;line-height:1.25;text-shadow:0 2px 3px #000,0 0 14px rgb(0 0 0/.75)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.chips button{min-height:44px;padding:0 18px;border-radius:14px;border:0;background:rgb(14 15 44/.8);color:#fff;font:500 16px Rubik,"Segoe UI",sans-serif;cursor:pointer;box-shadow:inset 0 0 0 1px rgb(255 255 255/.28)}
+.chips button:hover{background:rgb(48 43 110/.95)}
+.chips button[aria-pressed=true]{background:var(--lamp);color:var(--ink);font-weight:600;box-shadow:none}
+
+/* who is spoken to */
+.who{background:var(--cyan);color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(28px,5vw,80px);align-items:center}
+.who .chips{justify-content:flex-start;margin-top:28px}
+.who .chips button{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.who .chips button:hover{background:rgb(18 15 51/.1)}
+.who .chips button[aria-pressed=true]{background:var(--ink);color:#fff}
+.who :focus-visible{outline-color:var(--ink)}
+.lines{display:grid}
+.lines div{padding:20px 0;border-top:2px solid rgb(18 15 51/.22)}
+.lines div:first-child{border:0;padding-top:0}
+.lines small{display:block;font-size:15px;font-weight:500}
+.lines p{font-size:clamp(22px,2.6vw,34px);font-weight:600;line-height:1.3}
+.lines [dir=rtl]{text-align:right}
+.lines mark{background:var(--lamp);color:inherit;border-radius:8px;padding:0 .18em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+
+/* steps and pictures */
+.steps{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,56px);margin-top:44px}
+.steps li{border-top:3px solid var(--violet);padding-top:18px}
+.steps p{margin-top:8px;color:var(--soft)}
+.shot{margin-top:clamp(36px,5vw,64px)}
+.shot img{border-radius:18px;box-shadow:0 0 0 1px rgb(255 255 255/.14),0 30px 80px rgb(0 0 0/.5);width:100%}
+figcaption{margin-top:16px;color:var(--soft);max-width:70ch}
+.check{background:var(--deep)}
+
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(28px,5vw,80px);margin-top:40px}
+.list div{padding:22px 0;border-top:1px solid rgb(255 255 255/.2)}
+.list p{margin-top:6px;color:var(--soft)}
+
+/* watch now */
+.watch{background:var(--violet);color:var(--ink)}
+.watch :focus-visible{outline-color:var(--ink)}
+.beta{display:inline-block;vertical-align:middle;margin-inline-start:12px;padding:5px 12px;border-radius:10px;background:var(--ink);color:var(--lamp);font-size:17px;letter-spacing:0}
+.time{margin-top:44px;display:grid;gap:22px}
+.time b{font-weight:600}
+.bar{display:flex;height:60px;border-radius:14px;overflow:hidden;margin-top:8px;font-weight:600;font-size:16px;line-height:1.2}
+.bar span{display:flex;align-items:center;padding-inline:14px}
+.bar .a{background:var(--lamp);width:34%}.bar .b{background:#fff;width:66%}.bar .c{background:var(--ink);color:#fff;width:100%}
+
+pre{margin:0;overflow-x:auto;background:var(--deep);border-radius:18px;padding:22px;font:15px/1.6 ui-monospace,Consolas,monospace;box-shadow:inset 0 0 0 1px rgb(255 255 255/.14)}
+.code{display:grid;gap:12px}
+.code .btn{justify-self:start;background:var(--panel);color:#fff}.code .btn:hover{background:#35307a}
+ol.do{margin:22px 0 0;padding-inline-start:1.3em;display:grid;gap:12px;color:var(--soft)}
+ol.do code,p code{font:15px ui-monospace,Consolas,monospace;color:#fff;overflow-wrap:anywhere}
+
+details{border-top:1px solid rgb(255 255 255/.2)}
+details:last-child{border-bottom:1px solid rgb(255 255 255/.2)}
+summary{cursor:pointer;padding:20px 0;font-size:20px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:20px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:28px;line-height:1;font-weight:400;color:var(--cyan)}
+details[open] summary::after{content:"\2212"}
+details p{padding-bottom:22px;color:var(--soft);max-width:68ch}
+.faq{background:var(--deep)}
+footer{background:var(--deep);padding:40px max(5vw,18px) 56px;color:var(--soft)}
+footer .in{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;border-top:1px solid rgb(255 255 255/.2);padding-top:32px}
+footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80ch}
+
+@media(max-width:860px){
+ .two,.steps,.list{grid-template-columns:minmax(0,1fr)}
+ nav a:not(.brand):not(.keep){display:none}
+ .hero{min-height:0;padding-bottom:26px}
+ .hero{background:linear-gradient(#14123a 50%,#0e0f2c 50%)}
+ .hero>img{object-position:77% 100%;height:560px;top:auto;bottom:84px;-webkit-mask:linear-gradient(transparent,#000 24%,#000 92%,transparent);mask:linear-gradient(transparent,#000 24%,#000 92%,transparent)}
+ .pitch{margin-top:16px}
+ .film{margin-top:330px}
+ .btn{padding-inline:18px}
+ .bar .a{width:46%}.bar .b{width:54%}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="hero">
+<img src="site/scene.svg" alt="Two people on a pier at night, with a lighthouse behind them" width="1600" height="900">
+<nav aria-label="Main">
+<a class="brand" href="#top"><img src="site/logo.webp" alt="" width="44" height="44">TransAI</a>
+<a href="#how">How it works</a><a href="#install">Install</a><a href="#questions">Questions</a>
+<a href="https://github.com/alicenir/transarr/blob/main/docs/USER-GUIDE.md">Guide</a>
+<a class="keep" href="https://github.com/alicenir/transarr">GitHub</a>
+</nav>
+<div class="pitch" id="top">
+<h1>Subtitles in your language, for your whole library</h1>
+<p class="lead">TransAI finds the movies and episodes in Radarr and Sonarr that have no subtitle you can read, and translates them with the AI service you choose. It runs on your own server.</p>
+<div class="row"><a class="btn main" href="#install">Install TransAI</a><a class="btn quiet" href="https://github.com/alicenir/transarr">View on GitHub</a></div>
+</div>
+<div class="film">
+<p class="sub" id="sub" lang="he" dir="rtl" aria-live="polite">אל תחכי לי ערה הלילה.</p>
+<div class="chips" id="langs" role="group" aria-label="Language of the subtitle">
+<button type="button" data-l="en">English</button><button type="button" data-l="he" aria-pressed="true">Hebrew</button><button type="button" data-l="ar">Arabic</button><button type="button" data-l="es">Spanish</button><button type="button" data-l="fr">French</button><button type="button" data-l="de">German</button>
+</div>
+</div>
+</header>
+
+<main>
+<section class="band who">
+<div class="in two">
+<div>
+<h2>English doesn't say who “you” is</h2>
+<p class="lead">Many languages do. TransAI can read the whole film first, note who everyone is, and use that in every line. If it got someone wrong, you correct it once.</p>
+<div class="chips" id="who" role="group" aria-label="Who the line is said to"><button type="button" data-w="0" aria-pressed="true">Said to a woman</button><button type="button" data-w="1">Said to a man</button></div>
+</div>
+<div class="lines" id="lines" aria-live="polite">
+<div><small>English, always the same</small><p>Don't wait up for me tonight.</p></div>
+<div><small>Hebrew</small><p lang="he" dir="rtl" data-t="he"></p></div>
+<div><small>Arabic</small><p lang="ar" dir="rtl" data-t="ar"></p></div>
+<div><small>Spanish</small><p lang="es" data-t="es"></p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="how">
+<div class="in">
+<h2>Three steps, then it's just your library</h2>
+<ol class="steps">
+<li><h3>Connect Radarr and Sonarr</h3><p>TransAI reads your movies and shows and finds the subtitles they have, also the ones inside the video files.</p></li>
+<li><h3>Add an AI service</h3><p>OpenAI, Anthropic, Google Gemini, DeepSeek, Mistral, xAI, or a model on your own computer with Ollama or LM Studio.</p></li>
+<li><h3>Translate one title, or all of them</h3><p>You see the cost and time first. Set a spending limit, or try one title before the rest.</p></li>
+</ol>
+<figure class="shot"><picture><source media="(max-width:600px)" srcset="site/show-phone.webp" width="800" height="1504"><img src="site/show.webp" alt="A show in TransAI: every episode with its subtitles, and how many lines are worth a look" width="2160" height="1350" loading="lazy"></picture><figcaption>Every episode shows which subtitles it has. The titles in these pictures are made up.</figcaption></figure>
+</div>
+</section>
+
+<section class="band check">
+<div class="in">
+<h2>You only check the lines that need it</h2>
+<p class="lead soft">Lines that come back empty, in the wrong language or far too long are tried again, then sent to your next service. What's still doubtful is listed over a picture from the scene, with fixes such as “Shorter” or “Said to a woman”.</p>
+<figure class="shot"><picture><source media="(max-width:600px)" srcset="site/check-phone.webp" width="800" height="1504"><img src="site/check.webp" alt="The check page: a Hebrew subtitle over a picture from the film, with one-tap fixes below it" width="2160" height="1350" loading="lazy"></picture></figure>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>Made for watching at home</h2>
+<div class="list">
+<div><h3>Right to left, done properly</h3><p>Punctuation, numbers and English names stay where they belong. A one-minute test clip shows how your TV and phone behave, and files are written to suit them.</p></div>
+<div><h3>Timing that fits the sound</h3><p>The subtitle is compared with the sound of the video before you pay for anything. If the lines come too early or too late, TransAI stops and offers to correct them.</p></div>
+<div><h3>Shows up in Plex and Jellyfin</h3><p>Your media server is told about each new subtitle. Telegram or Discord can tell you too.</p></div>
+<div><h3>Automatic, if you want it</h3><p>New titles can be translated by themselves, after a waiting time in which Bazarr can still find a subtitle made by a person. It's off until you switch it on.</p></div>
+<div><h3>Your files are safe</h3><p>An existing subtitle is never replaced without your OK, and what was replaced can be brought back for 30 days.</p></div>
+<div><h3>You know what you spent</h3><p>Stats show what each model translated and cost. Set a monthly budget, and choose what stops when it's spent.</p></div>
+</div>
+<figure class="shot"><picture><source media="(max-width:600px)" srcset="site/stats-phone.webp" width="800" height="1504"><img src="site/stats.webp" alt="The Stats page, with how much of the library has Hebrew, titles and lines translated, and the cost" width="2160" height="1350" loading="lazy"></picture><figcaption>The Stats page in a test library. These numbers are examples, not a price.</figcaption></figure>
+</div>
+</section>
+
+<section class="band watch">
+<div class="in">
+<h2>Press play before it's finished <span class="beta">Beta</span></h2>
+<p class="lead">With Watch now, the first minutes of a title are translated before the rest. Switch it on once, and it starts by itself when something plays in Plex or Jellyfin, and gets the next episode ready too.</p>
+<div class="time">
+<div><b>The episode you started</b><div class="bar"><span class="a">First 10 minutes, ready first</span><span class="b">The rest follows while you watch</span></div></div>
+<div><b>The next episode</b><div class="bar"><span class="c">Translated while you watch this one</span></div></div>
+</div>
+<p class="lead">A player reads a subtitle when the video starts. If you want, TransAI stops Plex with a message when the subtitle is ready, and you press play to go on. Not every player has been tried yet.</p>
+</div>
+</section>
+
+<section class="band" id="install">
+<div class="in two" style="align-items:start">
+<div>
+<h2>Install it with Docker</h2>
+<ol class="do">
+<li>Save this as <code>docker-compose.yml</code>, with your own time zone and media folder.</li>
+<li>Run <code>docker compose up -d</code>.</li>
+<li>Open <code>http://your-server:8787</code> and follow the setup. You need the address and API key of Radarr or Sonarr, and a key for an AI service or a model of your own.</li>
+</ol>
+<p class="lead soft">Using Portainer or a NAS? The guide has the steps, and shows how to get an Update now button inside TransAI.</p>
+<div class="row"><a class="btn main" href="https://github.com/alicenir/transarr/blob/main/docs/USER-GUIDE.md#2-install">Read the install guide</a></div>
+</div>
+<div class="code">
+<pre tabindex="0" id="yaml">services:
+  transarr:
+    image: ghcr.io/alicenir/transarr:latest
+    container_name: transarr
+    restart: unless-stopped
+    ports: ["8787:8787"]
+    environment:
+      - TZ=Europe/London
+    volumes:
+      - ./config:/config
+      - /path/to/your/media:/media</pre>
+<button class="btn" type="button" id="copy">Copy</button>
+<p class="soft">The app was called TransArr at first. The download keeps that name.</p>
+</div>
+</div>
+</section>
+
+<section class="band faq" id="questions">
+<div class="in">
+<h2 style="margin-bottom:32px">Questions</h2>
+<details open><summary>What does it cost?</summary><p>TransAI itself costs nothing. You pay your AI service for what it translates, and TransAI shows the expected price before it starts. With a model on your own computer there is no service to pay.</p></details>
+<details><summary>Which languages work?</summary><p>You can translate to any language your AI service knows. Hebrew is the starting choice, and right-to-left languages get extra care. The app itself is in English.</p></details>
+<details><summary>What leaves my server?</summary><p>The subtitle text goes to the AI service you chose, with the title and notes about the story. Your videos stay where they are. The exception is making a subtitle from the sound, which is off until you switch it on. With a model of your own, the text stays at home too. Once a day TransAI looks on GitHub for a new version, and you can switch that off.</p></details>
+<details><summary>Are my API keys safe?</summary><p>They are stored encrypted on your server, are never shown again in the app, and are removed from the log.</p></details>
+<details><summary>Does it replace Bazarr?</summary><p>No, they work well together. Bazarr looks for subtitles made by people. TransAI translates what's still missing, and can wait for Bazarr first.</p></details>
+<details><summary>How good is the translation?</summary><p>That depends on the model you choose. TransAI recommends one of yours for quality, value or price. In a blind test you compare the same lines without seeing which model wrote them.</p></details>
+</div>
+</section>
+</main>
+
+<footer><div class="in">
+<a href="https://github.com/alicenir/transarr">GitHub</a>
+<a href="https://github.com/alicenir/transarr/blob/main/docs/USER-GUIDE.md">User guide</a>
+<a href="https://github.com/alicenir/transarr/blob/main/CHANGELOG.md">Release notes</a>
+<a href="https://github.com/alicenir/transarr/issues">Report a problem</a>
+<p>TransAI is an independent project. It isn't made by or connected with Radarr, Sonarr, Bazarr, Plex, Jellyfin or the AI services named here.</p>
+</div></footer>
+
+<script>
+{
+const say={en:["Don't wait up for me tonight.","ltr"],he:["אל תחכי לי ערה הלילה.","rtl"],ar:["لا تنتظريني الليلة.","rtl"],es:["No me esperes despierta esta noche.","ltr"],fr:["Ne m'attends pas ce soir.","ltr"],de:["Warte heute Nacht nicht auf mich.","ltr"]};
+// [before, what changes, after ...] for a woman and for a man
+const who={he:[["אל ","תחכי"," לי ","ערה"," הלילה."],["אל ","תחכה"," לי ","ער"," הלילה."]],ar:[["لا ","تنتظريني"," الليلة."],["لا ","تنتظرني"," الليلة."]],es:[["No me esperes ","despierta"," esta noche."],["No me esperes ","despierto"," esta noche."]]};
+const press=(box,b)=>box.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+const sub=document.getElementById("sub"),langs=document.getElementById("langs"),pick=document.getElementById("who");
+langs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;press(langs,b);const [t,d]=say[b.dataset.l];sub.textContent=t;sub.lang=b.dataset.l;sub.dir=d});
+const show=n=>document.querySelectorAll("[data-t]").forEach(p=>{p.replaceChildren(...who[p.dataset.t][n].map((t,i)=>{if(i%2===0)return document.createTextNode(t);const m=document.createElement("mark");m.textContent=t;return m}))});
+pick.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;press(pick,b);show(+b.dataset.w)});
+show(0);
+const copy=document.getElementById("copy");
+copy.addEventListener("click",async()=>{const pre=document.getElementById("yaml");try{await navigator.clipboard.writeText(pre.textContent);copy.textContent="Copied"}catch{getSelection().selectAllChildren(pre);copy.textContent="Selected, press Ctrl+C"}setTimeout(()=>copy.textContent="Copy",2500)});
+}
+</script>
+</body>
+</html>

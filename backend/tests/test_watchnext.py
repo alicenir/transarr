@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 
 import httpx
+import pytest
 from sqlalchemy import select
 
 from app.models import LogEntry, TranslationRequest
@@ -15,16 +16,17 @@ from .test_watchnow import FILM, MIN, _done, _film, _notes, _ts, _wait
 class Plex:
     """A Plex with one television. Whoever sits there presses play again after the video was stopped (``patient``)."""
 
-    def __init__(self, world, video, at=0, kind="movie", allowed=True):
+    def __init__(self, world, video, at=0, kind="movie", allowed=True, user=1, forgets=False):
         self.video, self.at, self.kind, self.allowed = video, at, kind, allowed
         self.said, self.chosen, self.n, self.on, self.sees = [], [], 1, True, True
+        self.user, self.forgets, self.place, self.placed = user, forgets, 0 if forgets else at, []
         world.extra["plex.tv"] = self.answer
 
     def answer(self, req: httpx.Request) -> httpx.Response:
         path, q = req.url.path, dict(req.url.params)
         if path == "/status/sessions":
             return httpx.Response(200, json={"MediaContainer": {"Metadata": [
-                {"type": self.kind, "ratingKey": "7", "viewOffset": self.at, "duration": 100 * MIN, "Session": {"id": f"p{self.n}"},
+                {"type": self.kind, "ratingKey": "7", "viewOffset": self.at, "duration": 100 * MIN, "Session": {"id": f"p{self.n}"}, "User": {"id": str(self.user)},
                  "Player": {"title": "Living room", "state": "playing"}, "Media": [{"Part": [{"file": f"/data/{self.video.name}"}]}]}] if self.on else []}})
         if path == "/status/sessions/terminate":
             if not self.allowed:
@@ -32,11 +34,17 @@ class Plex:
             assert q["sessionId"] == f"p{self.n}"
             self.said.append((self.at, q["reason"]))
             self.n += 1  # resumed: a new session at the same place
+            if self.forgets:
+                self.on, self.place = False, 0
             return httpx.Response(200)
+        if path == "/:/progress":
+            assert q["key"] == "7" and q["identifier"] == "com.plexapp.plugins.library" and q["state"] == "stopped"
+            self.place = int(q["time"])
+            self.placed.append(self.place)
         if path == "/library/metadata/7":
             heb = self.sees and list(self.video.parent.glob(f"{self.video.stem}.he*.srt"))
             streams = [{"id": 1, "streamType": 2}, {"id": 2, "streamType": 3, "languageTag": "he"}, *([{"id": 9, "streamType": 3, "key": "/library/streams/9", "languageTag": "he", "languageCode": "heb"}] if heb else [])]
-            return httpx.Response(200, json={"MediaContainer": {"Metadata": [{"Media": [{"Part": [{"id": 5, "file": f"/data/{self.video.name}", "Stream": streams}]}]}]}})
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": [{"viewOffset": self.place, "Media": [{"Part": [{"id": 5, "file": f"/data/{self.video.name}", "Stream": streams}]}]}]}})
         if path.startswith("/library/parts/"):
             self.chosen.append((path, q["subtitleStreamID"]))
         if path == "/library/sections":
@@ -56,7 +64,7 @@ async def test_plex_stops_with_a_message_and_again_before_the_part_runs_out(serv
     px = await _plex(services, world, video, at=3 * MIN)
     await _done(services, (await client.post("/api/watch", json={"movie_id": m.id})).json()["id"])
     await _wait(lambda: px.said)
-    assert px.said == [(3 * MIN, "Hebrew is ready. Press play to continue.")]
+    assert px.said == [(3 * MIN, "Not an error: the Hebrew subtitle is ready. Press play to continue watching.")]
     assert px.chosen == [("/library/parts/5", "9")]  # the separate file, not the one inside the video
     await asyncio.sleep(0.4)
     assert len(px.said) == 1  # the loaded part lasts, or play loaded all of it
@@ -99,7 +107,7 @@ async def test_a_video_started_after_the_first_part_is_not_stopped_at_once(servi
     assert seen and not px.said
     px.at = 60 * MIN
     await _wait(lambda: px.said)
-    assert px.said == [(60 * MIN, "The rest of the Hebrew subtitle is ready. Press play to continue.")]
+    assert px.said == [(60 * MIN, "Not an error: the rest of the Hebrew subtitle is ready. Press play to continue watching.")]
     await _wait(lambda: not services.watch._following)
 
 
@@ -226,3 +234,24 @@ async def test_plex_leaves_the_file_out_while_it_converts(world):
     async with httpx.AsyncClient(transport=httpx.MockTransport(world.handler)) as http:
         (p,) = await ms.plex_playing(ms.PlexClient("http://plex.on", "t-12345678", client=http))
     assert p.file == "/x/4K.mkv"
+
+
+@pytest.mark.parametrize("user", [1, 23])
+async def test_play_goes_on_from_the_same_place(services, world, client, user):
+    video, m = await _film(services, world, {"en": FILM, "he": HE})
+    px = await _plex(services, world, video, at=3 * MIN, user=user, forgets=True)
+    (now,) = (await client.get("/api/watch/playing")).json()
+    assert await services.watch.try_reload(now["session"])
+    assert len(px.said) == 1
+    if user == 1:
+        assert px.place == 3 * MIN  # Plex lost it when the video stopped, and got it back
+    else:
+        assert not px.placed  # another person's place never lands in the owner's account
+
+
+async def test_a_place_plex_kept_is_left_alone(services, world, client):
+    video, m = await _film(services, world, {"en": FILM, "he": HE})
+    px = await _plex(services, world, video, at=3 * MIN)
+    px.place = 3 * MIN - 9000
+    assert await services.watch.try_reload("p1")
+    assert not px.placed

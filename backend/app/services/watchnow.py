@@ -36,6 +36,7 @@ log = logging.getLogger(__name__)
 LOOK_EVERY = 20.0  # seconds between two looks at what is on
 NEARLY_OVER = 5 * 60_000  # nothing is started for the last five minutes
 BEFORE_THE_END = 60_000  # load the rest this long before the loaded part runs out
+PLACE_OFF = 30_000  # Plex saves the place now and then, so a small difference is normal
 SPOKEN = (ArrError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError)
 
 
@@ -453,8 +454,31 @@ class WatchNow:
             return
         if part:
             await ms.plex_choose(plex, part, str(mine["id"]))
-        if any(x.session == p.session and x.item == p.item for x in await ms.plex_playing(plex)):
-            await ms.plex_stop(plex, p.session, f"The rest of the {lang} subtitle is ready. Press play to continue." if more else f"{lang} is ready. Press play to continue.")
+        p = next((x for x in await ms.plex_playing(plex) if x.session == p.session and x.item == p.item), None)  # where it is by now
+        if p is not None:
+            await self._stop_plex(plex, p, f"Not an error: {'the rest of ' if more else ''}the {lang} subtitle is ready. Press play to continue watching.")
+
+    async def _stop_plex(self, plex: ms.PlexClient, p: ms.Playing, text: str) -> None:
+        """Stop it, and make sure that play goes on from here: a video that has only just started may lose its place.
+        Some players put "Playback error" above the text, so the text itself says that nothing is wrong."""
+        await self._keep_place(plex, p)
+        await ms.plex_stop(plex, p.session, text)
+        for _ in range(3):
+            await asyncio.sleep(self.pause)
+            if any(x.item == p.item and x.device == p.device and x.session != p.session for x in await ms.plex_playing(plex)):
+                return  # play was pressed already; from here on it is the player's own business
+            await self._keep_place(plex, p)
+
+    async def _keep_place(self, plex: ms.PlexClient, p: ms.Playing) -> None:
+        if not p.mine:  # another person's place can't be read or set, and must not end up in this account
+            return
+        try:
+            place = await ms.plex_place(plex, p.item)
+            if abs(place - p.position_ms) > PLACE_OFF:
+                log.info("watch now: Plex would go on at %s instead of %s, corrected", clock(place), clock(p.position_ms))
+                await ms.plex_keep_place(plex, p.item, p.position_ms)
+        except SPOKEN as e:
+            log.warning("watch now: the place in the video could not be kept: %s", redact(str(e)))
 
     async def _show_jellyfin(self, jelly: ms.JellyfinClient, p: ms.Playing, req: TranslationRequest, until: int, whole: bool) -> None:
         lang = languages.name(req.target_lang)
@@ -504,7 +528,7 @@ class WatchNow:
             await client.aclose()
 
     async def _try_plex(self, plex: ms.PlexClient, p: ms.Playing) -> bool:
-        await ms.plex_stop(plex, p.session, "This is a test by TransAI. Press play to continue.")
+        await self._stop_plex(plex, p, "Not an error: this is a test by TransAI. Press play to continue watching.")
         for _ in range(5):
             await asyncio.sleep(self.pause)
             if not any(x.session == p.session for x in await ms.plex_playing(plex)):

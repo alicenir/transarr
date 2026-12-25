@@ -204,6 +204,7 @@ class Playing:
     media: str | None = None  # Jellyfin: which copy of the video
     audio: int | None = None  # the how-manieth sound track is on, counted from 0
     subtitle: int | None = None  # Jellyfin: number of the subtitle that is on
+    mine: bool = False  # Plex: the server's owner is watching, whose account TransAI is connected with
 
 
 def _nth(streams: list[dict], kind: str, index: int | None) -> int | None:
@@ -226,7 +227,7 @@ async def plex_playing(client: PlexClient) -> list[Playing]:
                 "Plex", str((m.get("Session") or {}).get("id") or m.get("sessionKey") or player.get("machineIdentifier") or ""), kind, parts[0],
                 str(m.get("ratingKey") or ""), int(m.get("viewOffset") or 0), int(m.get("duration") or 0),
                 player.get("title") or player.get("product") or "Plex", player.get("state") == "paused",
-                bool((m.get("Session") or {}).get("id")),
+                bool((m.get("Session") or {}).get("id")), mine=str((m.get("User") or {}).get("id")) == "1",
             ))
     return out
 
@@ -255,8 +256,18 @@ async def plex_choose(client: PlexClient, part: str, stream: str) -> None:
     await client.request("PUT", f"/library/parts/{part}", params={"subtitleStreamID": stream, "allParts": 1})
 
 
+async def plex_place(client: PlexClient, item: str) -> int:
+    """Where the video would go on for the account TransAI is connected with, in milliseconds. 0: from the beginning."""
+    data = await client.get(f"/library/metadata/{item}")
+    return next((int(m.get("viewOffset") or 0) for m in (data or {}).get("MediaContainer", {}).get("Metadata", [])), 0)
+
+
+async def plex_keep_place(client: PlexClient, item: str, position_ms: int) -> None:
+    await client.request("GET", "/:/progress", params={"key": item, "identifier": "com.plexapp.plugins.library", "time": position_ms, "state": "stopped"}, attempts=1)
+
+
 async def plex_stop(client: PlexClient, session: str, text: str) -> None:
-    """Stop the video; the player shows the text. Plex keeps the place, so it can be resumed."""
+    """Stop the video; the player shows the text."""
     await client.request("GET", "/status/sessions/terminate", params={"sessionId": session, "reason": text}, attempts=1)
 
 

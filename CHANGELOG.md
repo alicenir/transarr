@@ -2,6 +2,14 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.4 (2026-12-25)
+
+- **Watch now in Plex goes on from the same place:** after the video stops for the new subtitle, TransAI checks the place
+  Plex saved and corrects it, so play doesn't start from the beginning. This works for the Plex account TransAI is
+  connected with.
+- **A clearer message on the TV:** it now says "Not an error: the Hebrew subtitle is ready. Press play to continue
+  watching." Some Plex players show "Playback error" above it. That title is Plex's own.
+
 ## 3.10.3 (2026-12-25)
 
 - **Watch now sees a deleted subtitle right away:** if you delete a subtitle in the folder and press play, its

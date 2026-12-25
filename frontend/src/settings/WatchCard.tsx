@@ -27,7 +27,7 @@ export function WatchCard() {
           </div>
           {(plex || jelly) && <SwitchRow k="watch_next" label="Translate the next episode while one is playing" hint="So it's there when you press play. Each one costs the usual price, also when nobody watches it. Counts toward the limit a day and the monthly budget." />}
           {(plex || jelly) && s.watch_next && <NumberRow k="watch_next_count" label="Episodes ahead" min={1} max={3} />}
-          {plex && <SwitchRow k="watch_stop" label="Plex stops and says when the subtitle is ready" hint="The video stops with a message on the screen, and pressing play goes on from there with the subtitle: once when the first part is ready, and once before that part runs out. Try it below first." />}
+          {plex && <SwitchRow k="watch_stop" label="Plex stops and says when the subtitle is ready" hint="The video stops with a message on the screen. Plex may call it a playback error, but nothing is wrong. Pressing play goes on from there with the subtitle: once when the first part is ready, and once before that part runs out. Try it below first." />}
           {jelly && <SwitchRow k="watch_reload" label="Jellyfin loads the subtitle by itself" hint="The video starts again at the same second, which interrupts it for a moment: once when the first part is ready, and once before that part runs out. Try it below first." />}
           {plex && <p className="text-sm text-mute">To have Plex turn the subtitle on by itself, open your Plex account settings, Audio and subtitles. Choose your language for subtitles and Always enabled. Each person does this once.</p>}
           {(plex || jelly) && <Try />}

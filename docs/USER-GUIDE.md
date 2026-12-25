@@ -816,9 +816,11 @@ People only press play in Plex or Jellyfin. Set this up once, in *Settings, Auto
    there before anyone presses play. Choose 1 to 3 episodes ahead. Each one costs the usual price, also when nobody
    watches it, and counts toward the limit a day and the monthly budget.
 3. For Plex: switch on **Plex stops and says when the subtitle is ready**. For a film or a first episode, the video
-   stops with "Hebrew is ready. Press play to continue." This happens once for the first part and once more before that
+   stops with "Not an error: the Hebrew subtitle is ready. Press play to continue watching." Plex may show "Playback
+   error" above it; that title is Plex's own and nothing is wrong. If Plex asks, choose to resume. This happens once for the first part and once more before that
    part runs out. Play something, press **Look now** and then **Try it** before you rely on it: some Plex setups may
-   not allow it without Plex Pass. TransAI also chooses the new subtitle for the Plex account it is connected with.
+   not allow it without Plex Pass. TransAI also chooses the new subtitle, and makes sure play
+   goes on from the same place, for the Plex account it is connected with. For other people Plex decides both.
 4. In Plex, each person opens the account settings once, Audio and subtitles, and chooses the subtitle language with
    **Always enabled**. Then Plex turns the subtitle on by itself.
 

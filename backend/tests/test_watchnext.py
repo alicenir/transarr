@@ -1,11 +1,12 @@
 """Watch now without opening TransAI: Plex stops with a message, and the next episode is ready before play is pressed."""
 import asyncio
 import json
+from datetime import datetime, timezone
 
 import httpx
 from sqlalchemy import select
 
-from app.models import TranslationRequest
+from app.models import LogEntry, TranslationRequest
 
 from .conftest import make_video
 from .test_watchnow import FILM, MIN, _done, _film, _notes, _ts, _wait
@@ -179,3 +180,49 @@ async def test_watching_starts_while_it_is_being_translated(services, world, cli
     services.translator.run_first(1)
     assert (await _done(services, 1)).status == "completed"
     assert seen[0].first and not seen[0].whole and seen[-1].whole
+
+
+async def _why(client):
+    return (await client.get("/api/watch/playing")).json()[0]["why"]
+
+
+async def test_a_subtitle_deleted_outside_the_app_counts_as_missing(services, world, client):
+    video, m = await _film(services, world, {"en": FILM, "he": HE}, watch_mode="auto")
+    px = await _plex(services, world, video)
+    assert "about to look" in await _why(client)
+    assert [await services.watch.look() for _ in range(2)] == [0, 0]
+    assert await _why(client) == "It already has its subtitle."
+    video.with_name("Alpha.he.srt").unlink()  # while it is on, by hand, no sync since
+    assert await services.watch.look() == 1
+    assert await _why(client) in ("Its translation is on its way.", "Its translation started.")
+    await _done(services, 1)
+    video.with_name("Alpha.he.srt").unlink(missing_ok=True)
+    assert await services.watch.look() == 0  # once for each viewing, whatever happens to the file
+    await _wait(lambda: px.said)
+
+
+async def test_the_reason_is_shown_and_in_the_log_once(services, world, client):
+    video, m = await _film(services, world, watch_mode="auto")
+    await _plex(services, world, video)
+    async with services.sessionmaker() as s:
+        s.add(TranslationRequest(media_type="movie", movie_id=m.id, title="x", source_path="x", target_lang="he", output_path="x",
+                                 trigger="manual", status="failed", completed_at=datetime.now(timezone.utc)))
+        await s.commit()
+    assert [await services.watch.look() for _ in range(4)] == [0, 0, 0, 0]
+    assert "last 24 hours" in await _why(client)
+    async with services.sessionmaker() as s:
+        rows = [e for e in (await s.execute(select(LogEntry))).scalars() if "did not start" in e.title]
+    assert len(rows) == 1 and "Alpha" in rows[0].title
+
+
+async def test_plex_leaves_the_file_out_while_it_converts(world):
+    from app.connectors import mediaserver as ms
+    def answer(req):
+        if req.url.path == "/status/sessions":
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": [{"type": "movie", "ratingKey": "7", "Session": {"id": "a"},
+                                                                              "Media": [{"Part": [{"id": "6", "decision": "transcode"}]}]}]}})
+        return httpx.Response(200, json={"MediaContainer": {"Metadata": [{"Media": [{"Part": [{"id": 5, "file": "/x/HD.mkv"}]}, {"Part": [{"id": 6, "file": "/x/4K.mkv"}]}]}]}})
+    world.extra["plex.on"] = answer
+    async with httpx.AsyncClient(transport=httpx.MockTransport(world.handler)) as http:
+        (p,) = await ms.plex_playing(ms.PlexClient("http://plex.on", "t-12345678", client=http))
+    assert p.file == "/x/4K.mkv"

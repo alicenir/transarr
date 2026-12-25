@@ -824,6 +824,11 @@ People only press play in Plex or Jellyfin. Set this up once, in *Settings, Auto
 
 A title that failed, or that you stopped, isn't started again by itself for 24 hours.
 
+**Nothing happens?** While the video plays, press **Look now** in the Watch now settings. Under its name it says whether
+the translation started, and if not, why: it already has a subtitle, the limit a day is reached, and so on. Reasons you
+can do something about are in the **Log** too. Before each start TransAI looks in the title's folder, so a subtitle you
+just deleted there counts as missing.
+
 ### Half price, slower
 
 *Settings, AI services, Half price, slower.* OpenAI, Anthropic and Gemini translate at half the price

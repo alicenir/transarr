@@ -40,7 +40,11 @@ SPOKEN = (ArrError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeE
 
 
 class CannotWatch(Exception):
-    """Why it can't start, in words a person can act on."""
+    """Why it can't start, in words a person can act on. ``quiet``: nothing is wrong, so it isn't worth a line in the log."""
+
+    def __init__(self, text: str, quiet: bool = False):
+        super().__init__(text)
+        self.quiet = quiet
 
 
 def _tail(path: str) -> tuple[str, str]:
@@ -81,17 +85,20 @@ class _Shown:
 
 class WatchNow:
     def __init__(self, sessionmaker: async_sessionmaker[AsyncSession], store: SettingsStore, automation: Automation, translator: Translator,
-                 tell: Callable[[Movie | None, Episode | None, Show | None], Awaitable[None]], http: httpx.AsyncClient | None = None):
+                 tell: Callable[[Movie | None, Episode | None, Show | None], Awaitable[None]], http: httpx.AsyncClient | None = None,
+                 look_again: Callable[..., Awaitable[int]] | None = None):
         self.sessionmaker = sessionmaker
         self.store = store
         self.automation = automation
         self.translator = translator
         self.tell = tell  # Plex and Jellyfin look at the title's folder again
         self.http = http
+        self.look_again = look_again  # list the title's folder: a subtitle may be gone or new since the last sync
         self.message: Callable[[int, int, int], None] | None = None  # (request, from, until): Telegram or Discord, set by main
         self.pause = 3.0  # between two looks at whether the server or the player did what it was asked
         self._seen: set[tuple[str, str, str]] = set()  # on during the last look: a mis-click is gone by the next one
-        self._tried: set[tuple[str, str, str]] = set()
+        self._begun: set[tuple[str, str, str, str, int]] = set()  # started for this viewing: once is enough
+        self._why: dict[tuple[str, str, str], str] = {}  # what became of each video that is on, for Settings
         self._silent: set[str] = set()  # servers that did not answer, so it is said once
         self._loop: asyncio.Task | None = None
         self._following: dict[int, asyncio.Task] = {}
@@ -139,8 +146,27 @@ class WatchNow:
                 title = movie_title(o) if isinstance(o, Movie) else episode_title(show, o) if o and show else _file(p.file)
                 href = f"/movie/{o.id}" if isinstance(o, Movie) else f"/show/{show.id}" if show else None
                 out.append({"server": p.server, "session": p.session, "device": p.device, "title": title, "href": href,
-                            "at": clock(p.position_ms), "can_reload": p.remote})
+                            "at": clock(p.position_ms), "can_reload": p.remote, "why": await self._now(session, o, p)})
         return out
+
+    async def _now(self, session: AsyncSession, owner: Movie | Episode | None, p: ms.Playing) -> str | None:
+        if owner is None:
+            return None
+        if await self._active(session, owner) is not None:
+            return "Its translation is on its way."
+        if self.store["watch_mode"] != "auto":
+            return None
+        return self._why.get((p.server, p.session, p.file), "TransAI is about to look at it. Press Look again in a minute.")
+
+    async def _refresh(self, owner: Movie | Episode) -> None:
+        if self.look_again is not None:
+            await self.look_again(**({"movie_id": owner.id} if isinstance(owner, Movie) else {"episode_id": owner.id}))
+
+    async def _title(self, owner: Movie | Episode) -> str:
+        if isinstance(owner, Movie):
+            return movie_title(owner)
+        async with self.sessionmaker() as session:
+            return episode_title(await session.get(Show, owner.show_id), owner)
 
     # ------------------------------------------------------------------ starting
     async def start(self, movie_id: int | None = None, episode_id: int | None = None, trigger: str = "manual",
@@ -149,6 +175,8 @@ class WatchNow:
             raise CannotWatch("Watch now is switched off in Settings, Automation.")
         if self.translator.paused:
             raise CannotWatch("The queue is paused. Press Continue in Queue first.")
+        if self.look_again is not None:
+            await self.look_again(**({"movie_id": movie_id} if movie_id else {"episode_id": episode_id}))
         async with self.sessionmaker() as session:
             owner = await session.get(Movie, movie_id) if movie_id else await session.get(Episode, episode_id)
             if owner is None:
@@ -157,7 +185,7 @@ class WatchNow:
             missing = missing_targets(owner.subtitles, s["target_languages"], s["first_target_only"], s["count_embedded_targets"])
             running = await self._active(session, owner)
         if running is None and not missing:
-            raise CannotWatch("This title already has its subtitle.")
+            raise CannotWatch("This title already has its subtitle.", quiet=True)
         if seen is None:  # it may be on already: begin at that minute
             seen = next((p for p in await self.playing() if owner_of(p.file, [owner])), None)
         at = max(0, seen.position_ms - 15_000) if seen else 0
@@ -197,24 +225,47 @@ class WatchNow:
     async def look(self) -> int:
         """One look at what is on. Returns how many translations were started."""
         now = await self.playing()
+        here = {(p.server, p.session, p.file) for p in now}
+        self._begun = {b for b in self._begun if b[:3] in here}
+        self._why = {k: w for k, w in self._why.items() if k in here}
         keys = {(p.server, p.session, p.file): p for p in now if not p.paused}
-        # paused is still on; only what was stopped may be tried again later
-        self._tried &= {(p.server, p.session, p.file) for p in now}
-        fresh = {k: p for k, p in keys.items() if k in self._seen and k not in self._tried}
+        steady = {k: p for k, p in keys.items() if k in self._seen}
         self._seen = set(keys)
         started = 0
-        for key, p in fresh.items():
-            self._tried.add(key)
+        for key, p in steady.items():
             async with self.sessionmaker() as session:
                 owner = owner_of(p.file, await self._owners(session))
                 after = await self._after(session, owner) if self.store["watch_next"] and isinstance(owner, Episode) else []
             if owner is None:
+                await self._say(key, _file(p.file), CannotWatch("It isn't in the library here. Sync movies and shows in Tasks, or check path mapping."))
                 continue
-            if self.store["watch_mode"] == "auto" and not (p.duration_ms and p.position_ms > p.duration_ms - NEARLY_OVER):
-                started += await self._begin(owner, p)
-            for ep in after:
-                started += await self._begin(ep, None)
+            for o, on in [*([(owner, p)] if self.store["watch_mode"] == "auto" else []), *((e, None) for e in after)]:
+                mark = (*key, type(o).__name__, o.id)
+                if mark in self._begun:
+                    continue
+                try:
+                    if await self._begin(o, on):
+                        self._begun.add(mark)
+                        started += 1
+                        await self.translator.journal.note(
+                            f"{await self._title(o)}: translation started by itself", "It is playing now." if on else "The episode before it is playing.", "translate")
+                    if on:
+                        self._why[key] = "Its translation started."
+                except CannotWatch as e:
+                    if on:
+                        await self._say(key, await self._title(o), e)
+                    else:
+                        log.info("watch now: %s was not started: %s", _file(o.file_path or ""), e)
         return started
+
+    async def _say(self, key: tuple[str, str, str], title: str, why: CannotWatch) -> None:
+        """Once for each viewing and reason, so silence never has to be guessed at."""
+        if self._why.get(key) == str(why):
+            return
+        self._why[key] = str(why)
+        log.info("watch now: %s was not started: %s", title, why)
+        if not why.quiet:
+            await self.translator.journal.note(f"{title} is playing, but its translation did not start", str(why), "translate")
 
     async def _after(self, session: AsyncSession, ep: Episode) -> list[Episode]:
         """The next episodes that are in the library, into the next season if need be."""
@@ -225,33 +276,36 @@ class WatchNow:
         return later[: int(self.store["watch_next_count"])] if ep.season_number > 0 else []
 
     async def _begin(self, owner: Movie | Episode, on: ms.Playing | None) -> bool:
-        """Start a title without being asked: the one that is on, or (``on`` is None) an episode that comes after it."""
+        """Start a title without being asked: the one that is on, or (``on`` is None) an episode that comes after it.
+        False: it is on its way already."""
+        await self._refresh(owner)
         async with self.sessionmaker() as session:
-            if not await self._included(session, owner):
-                return False
+            owner = await session.get(type(owner), owner.id) or owner
             running = await self._active(session, owner)
             if running is not None and (on is None or "watch" in json.loads(running.options_json or "{}")):
                 return False
-            day = datetime.now(timezone.utc) - timedelta(days=1)
-            column = TranslationRequest.movie_id if isinstance(owner, Movie) else TranslationRequest.episode_id
+            if not await self._included(session, owner):
+                raise CannotWatch("It's left out of automatic translation. Change that on its page.", quiet=True)
             if running is None:
+                s = self.store
+                if not missing_targets(owner.subtitles, s["target_languages"], s["first_target_only"], s["count_embedded_targets"]):
+                    raise CannotWatch("It already has its subtitle.", quiet=True)
+                if on is not None and on.duration_ms and on.position_ms > on.duration_ms - NEARLY_OVER:
+                    raise CannotWatch("It's in its last five minutes.", quiet=True)
+                day = datetime.now(timezone.utc) - timedelta(days=1)
+                column = TranslationRequest.movie_id if isinstance(owner, Movie) else TranslationRequest.episode_id
                 gave_up = (await session.execute(select(func.count()).select_from(TranslationRequest).where(
                     column == owner.id, TranslationRequest.status.in_(("failed", "cancelled")), TranslationRequest.completed_at >= day))).scalar()
-                if gave_up:
-                    return False  # it failed or a person stopped it: starting over with every press on play would only cost money
+                if gave_up:  # starting over with every press on play would only cost money
+                    raise CannotWatch("Its translation failed or was stopped in the last 24 hours. Press the button on its page to try again.")
                 count = (await session.execute(select(func.count()).select_from(TranslationRequest).where(
                     TranslationRequest.trigger == "watch", TranslationRequest.created_at >= day))).scalar() or 0
-                if count >= int(self.store["watch_per_day"]):
-                    log.info("watch now: the limit of %s titles a day is reached", self.store["watch_per_day"])
-                    return False
-        try:
-            if on is None:
-                return await self._prepare(owner)  # type: ignore[arg-type]
-            await self.start(owner.id if isinstance(owner, Movie) else None, owner.id if isinstance(owner, Episode) else None, "watch", on)
-            return running is None
-        except CannotWatch as e:
-            log.info("watch now: %s was not started: %s", _file(owner.file_path or ""), e)
-            return False
+                if count >= int(s["watch_per_day"]):
+                    raise CannotWatch(f"The limit of {s['watch_per_day']} a day is reached. You can raise it in Settings, Automation, Watch now.")
+        if on is None:
+            return await self._prepare(owner)  # type: ignore[arg-type]
+        await self.start(owner.id if isinstance(owner, Movie) else None, owner.id if isinstance(owner, Episode) else None, "watch", on)
+        return running is None
 
     async def _prepare(self, ep: Episode) -> bool:
         """An ordinary translation of the whole episode, before the rest of the queue."""

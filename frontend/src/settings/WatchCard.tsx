@@ -6,7 +6,7 @@ import { Link } from "../lib/router";
 import { HELP } from "./help";
 import { Card, NumberRow, SelectRow, SwitchRow, useSettings } from "./store";
 
-interface OnNow { server: string; session: string; device: string; title: string; href: string | null; at: string; can_reload: boolean }
+interface OnNow { server: string; session: string; device: string; title: string; href: string | null; at: string; can_reload: boolean; why: string | null }
 
 export function WatchCard() {
   const { s } = useSettings();
@@ -65,7 +65,7 @@ function Try() {
       {data && !data.length && <p>Nothing is playing right now.</p>}
       {data?.map((p) => (
         <div key={p.server + p.session} className="flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 basis-60 wrap-anywhere">{p.href ? <Link href={p.href} className="hover:text-accent">{p.title}</Link> : p.title} <span className="text-mute">· {p.device}, {p.server}, at {p.at}{p.href ? "" : ". Not in your library here"}</span></p>
+          <p className="min-w-0 flex-1 basis-60 wrap-anywhere">{p.href ? <Link href={p.href} className="hover:text-accent">{p.title}</Link> : p.title} <span className="text-mute">· {p.device}, {p.server}, at {p.at}{p.href ? "" : ". Not in your library here"}</span>{p.why && <span className="mt-1 block text-sm">{p.why}</span>}</p>
           {p.can_reload && <Button className="bg-s3!" busy={busy === p.session} disabled={!!busy} onClick={() => go(p)}>Try it</Button>}
         </div>
       ))}

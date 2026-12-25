@@ -218,6 +218,8 @@ async def plex_playing(client: PlexClient) -> list[Playing]:
     for m in (data or {}).get("MediaContainer", {}).get("Metadata", []):
         kind = {"movie": "movie", "episode": "episode"}.get(m.get("type", ""))
         parts = [p["file"] for media in m.get("Media", []) for p in media.get("Part", []) if p.get("file")]
+        if kind and not parts and m.get("ratingKey"):  # while Plex converts a video, its session may leave the file out
+            parts = await plex_files(client, str(m["ratingKey"]), {str(p.get("id")) for media in m.get("Media", []) for p in media.get("Part", [])})
         player = m.get("Player") or {}
         if kind and parts:
             out.append(Playing(
@@ -227,6 +229,13 @@ async def plex_playing(client: PlexClient) -> list[Playing]:
                 bool((m.get("Session") or {}).get("id")),
             ))
     return out
+
+
+async def plex_files(client: PlexClient, item: str, ids: set[str]) -> list[str]:
+    """The files of a video, the one that is on first."""
+    data = await client.get(f"/library/metadata/{item}")
+    parts = [p for m in (data or {}).get("MediaContainer", {}).get("Metadata", []) for media in m.get("Media", []) for p in media.get("Part", []) if p.get("file")]
+    return [p["file"] for p in sorted(parts, key=lambda p: str(p.get("id")) not in ids)]
 
 
 async def plex_subtitles(client: PlexClient, p: Playing) -> tuple[str, list[dict]]:

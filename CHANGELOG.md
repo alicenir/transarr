@@ -2,6 +2,14 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.3 (2026-12-25)
+
+- **Watch now sees a deleted subtitle right away:** if you delete a subtitle in the folder and press play, its
+  translation starts. Before, TransAI went by the last sync, thought the subtitle was still there, and did nothing.
+- **It says why nothing happened:** in Settings, Automation, Watch now, press Look now. Under each video that is playing
+  you see whether its translation started, and if not, why. Reasons you can do something about are in the Log too.
+- A video that Plex has to convert for the TV is recognised as well when Plex leaves out its file name.
+
 ## 3.10.2 (2026-12-25)
 
 More for Watch now (beta), so nobody has to open TransAI. Both are off until you switch them on in Settings, Automation.

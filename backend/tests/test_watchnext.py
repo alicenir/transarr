@@ -298,7 +298,8 @@ async def test_a_player_that_does_not_stop_is_told_apart(services, world, client
     px.deaf, px.app = True, "Infuse"
     await _done(services, (await client.post("/api/watch", json={"movie_id": m.id})).json()["id"])
     await _wait(lambda: services.watch._deaf)
-    await asyncio.sleep(0.1)
+    while not any("went on playing" in t for t, _ in await _titles(services)):  # written down right after
+        await asyncio.sleep(0.02)
     (said,) = [(t, h) for t, h in await _titles(services) if "went on playing" in t]
     assert "Hebrew subtitle is ready, but Living room" in said[0] and said[1].startswith("Infuse doesn't stop")
     assert (await client.get("/api/watch/playing")).json()[0]["app"] == "Infuse"

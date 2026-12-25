@@ -90,7 +90,7 @@ def _notes(services):
     return seen
 
 
-async def _done(services, rid, tries=400):
+async def _done(services, rid, tries=2000):  # it ends as soon as it is done; a slow computer gets the time it needs
     for _ in range(tries):
         async with services.sessionmaker() as s:
             req = await s.get(TranslationRequest, rid)
@@ -167,10 +167,7 @@ async def test_stopping_halfway_takes_the_first_part_away(services, world, clien
             await asyncio.sleep(30)
     services.translator._save_ahead = hold
     rid = (await client.post("/api/watch", json={"movie_id": m.id})).json()["id"]
-    for _ in range(200):
-        await asyncio.sleep(0.02)
-        if seen:
-            break
+    await _wait(lambda: seen)
     under_way = (await client.get("/api/watch")).json()
     assert out.exists() and under_way[0]["id"] == rid and under_way[0]["watch"]["until"] >= 10 * MIN
     await services.translator.cancel(rid)
@@ -214,6 +211,7 @@ async def test_a_file_that_is_there_is_never_half_replaced(services, world, clie
     seen = _notes(services)
     rid = (await client.post("/api/watch", json={"movie_id": m.id})).json()["id"]
     await _done(services, rid)
+    await _wait(lambda: seen)  # told just after it is done
     assert [x.whole for x in seen] == [True]  # no first part over it
 
 
@@ -278,7 +276,7 @@ async def _jelly(services, world, video, **kw):
     return jf
 
 
-async def _wait(check, tries=300):
+async def _wait(check, tries=2000):
     for _ in range(tries):
         if check():
             return

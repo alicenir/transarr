@@ -254,3 +254,11 @@ async def client(services):
     app.state.services = services
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         yield c
+
+
+def pytest_terminal_summary(terminalreporter):
+    """On GitHub, name the failed tests on the page of the build itself: its log can only be read after signing in."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        for r in terminalreporter.getreports("failed") + terminalreporter.getreports("error"):
+            why = str(getattr(getattr(r.longrepr, "reprcrash", None), "message", ""))[:300].replace("%", "%25").replace("\n", "%0A")
+            terminalreporter.write_line(f"::error title={r.nodeid.replace(':', '%3A')}::{why or 'failed'}")

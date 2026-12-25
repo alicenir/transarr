@@ -7,10 +7,11 @@ import { LiveProvider, useLiveStatus } from "./lib/live";
 import { Link, useLocation } from "./lib/router";
 import { BulkPage } from "./pages/Bulk";
 import { ReleaseNotesWindow } from "./components/ReleaseNotes";
-import { Login, Logo, Onboarding } from "./pages/Entry";
+import { Login, Logo } from "./pages/Entry";
 import { LibraryPage } from "./pages/Library";
 import { GuidePage } from "./pages/Guide";
 import { LogPage } from "./pages/Log";
+import { StartPage } from "./pages/Start";
 import { StatsPage } from "./pages/Stats";
 import { QueuePage } from "./pages/Queue";
 import { ReviewPage } from "./pages/Review";
@@ -211,6 +212,7 @@ function Routes({ onAuthChange }: { onAuthChange: () => void }) {
 
 function Gate() {
   const { data: auth, error, reload } = useApi<AuthState>("/auth/state");
+  const { path } = useLocation();
   useEffect(() => {
     const f = () => void reload();
     window.addEventListener("transarr:unauthorised", f);
@@ -222,7 +224,7 @@ function Gate() {
   return (
     <LangProvider>
       <LiveProvider>
-        {!auth.onboarding_done ? <Onboarding auth={auth} onDone={reload} /> : (
+        {!auth.onboarding_done || path.split("/")[1] === "start" ? <StartPage auth={auth} onDone={reload} /> : (
           <TargetProvider>
             <Shell user={auth.auth_enabled ? auth.user : null} onSignOut={async () => { await api.post("/auth/logout"); await reload(); }}>
               <Routes onAuthChange={reload} />

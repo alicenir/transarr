@@ -10,7 +10,7 @@ const GROUPS: { label: string; topics: { id: string; icon: IconName; open?: [hre
     { id: "what-transarr-does", icon: "spark" },
     { id: "what-you-need", icon: "check" },
     { id: "install", icon: "download" },
-    { id: "first-setup", icon: "bolt" },
+    { id: "quick-start", icon: "play", open: ["/start", "Open the quick start"] },
   ] },
   { label: "Every day", topics: [
     { id: "the-library", icon: "grid", open: ["/", "Open the library"] },

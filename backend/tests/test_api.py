@@ -198,3 +198,27 @@ async def test_ui_logs_are_redacted(client, services):
     body = (await client.get("/api/log/export")).text
     assert "sync failed" in body and "RuntimeError" in body
     assert "rk-123456789" not in body
+
+
+async def test_a_refused_key_is_said_in_plain_words(client, world):
+    from app.api.routes_services import in_plain_words
+    from app.services.router import ProviderError
+    for status, text, word in ((401, "HTTP 401: Unauthorized", "didn't accept this API key"), (400, "HTTP 400: API key not valid", "didn't accept this API key"),
+                               (400, "HTTP 400: Your credit balance is too low", "no credit"), (429, "HTTP 429: insufficient_quota", "no credit"),
+                               (429, "HTTP 429", "too many requests"), (404, "HTTP 404", "model or address"), (None, "transport error ConnectError", "no answer")):
+        assert word in in_plain_words(ProviderError(text, status))
+    sid = (await client.get("/api/services")).json()[0]["id"]
+    world.llm_mode = "refused"
+    r = (await client.post(f"/api/services/{sid}/test")).json()
+    assert r["ok"] is False and "didn't accept this API key" in r["error"] and not r.get("lines")
+
+
+async def test_every_link_to_a_key_is_a_full_address(client):
+    links = [p["key_url"] for p in (await client.get("/api/services/providers")).json() if p["needs_key"]]
+    assert links and all(x.startswith("https://") for x in links)
+
+
+async def test_the_first_visit_can_be_skipped_and_stays_skipped(client):
+    assert (await client.get("/api/auth/state")).json()["onboarding_done"] is False
+    assert (await client.patch("/api/settings", json={"onboarding_done": True})).status_code == 200
+    assert (await client.get("/api/auth/state")).json()["onboarding_done"] is True

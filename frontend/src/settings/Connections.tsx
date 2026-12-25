@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Icon, Labeled, useAction, useUi } from "../components/ui";
 import { api, errText, useApi, type Detected, type Mapping } from "../lib/api";
 import { plural } from "../lib/format";
@@ -18,6 +18,25 @@ const APPS = {
     key: { label: "API key", hint: () => "In Overseerr or Jellyseerr: Settings, General, API Key." } },
 } as const;
 type App = keyof typeof APPS;
+/** The page in each app that shows its key, where the address is the same in every version. */
+const KEY_PAGE: Partial<Record<App, string>> = { radarr: "/settings/general", sonarr: "/settings/general", bazarr: "/settings/general", overseerr: "/settings/main" };
+const DOCKER_HOST = "host.docker.internal"; // this computer, seen from inside the container
+const withScheme = (url: string) => { const u = url.trim().replace(/\/+$/, ""); return /^https?:\/\//.test(u) ? u : `http://${u}`; };
+/** Most people run these apps on one server, so the address that opened TransArr is a good first guess. */
+function nearby(port: number) {
+  const h = location.hostname;
+  if (h === "localhost" || h.startsWith("127.")) return `http://${DOCKER_HOST}:${port}`;
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ? `http://${h}:${port}` : "";
+}
+/** The key's page as this browser can open it; null for a container name, which only works inside Docker. */
+function keyPage(app: App, url: string) {
+  if (!KEY_PAGE[app] || !url.trim()) return null;
+  try {
+    const u = new URL(withScheme(url));
+    if (u.hostname === DOCKER_HOST) u.hostname = location.hostname;
+    return u.hostname.includes(".") || u.hostname === "localhost" ? u.href.replace(/\/+$/, "") + KEY_PAGE[app] : null;
+  } catch { return null; }
+}
 interface TestResult { ok: boolean; version?: string; app?: string; error?: string; libraries?: string[] }
 
 /** Turn a client error into something to act on. */
@@ -29,12 +48,14 @@ function explain(name: string, e?: string) {
   return e;
 }
 
-export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
+/** `guess` fills in the usual address when there is none yet. */
+export function ArrCard({ app, guess }: { app: App; guess?: boolean }) {
   const { s, save } = useSettings();
   const { name, port, what, key: keyText } = APPS[app];
   const secret = s[`${app}_api_key`];
   const savedUrl = s[`${app}_url`];
-  const [url, setUrl] = useState(savedUrl);
+  const [url, setUrl] = useState(savedUrl || (guess ? nearby(port) : ""));
+  const page = keyPage(app, url);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<TestResult | null>(null);
@@ -44,15 +65,13 @@ export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
     setBusy(true);
     setResult(null);
     try {
-      const clean = url.trim().replace(/\/+$/, "");
-      const full = /^https?:\/\//.test(clean) ? clean : `http://${clean}`;
+      const full = withScheme(url);
       const r = await api.post<TestResult>("/connections/test", { kind: app, url: full, api_key: key.trim() || null });
       if (r.ok && r.app && r.app.toLowerCase() !== app) Object.assign(r, { ok: false, error: `This is the address of ${r.app}, not ${name}.` });
       setResult(r);
       if (r.ok && (await save({ [`${app}_url`]: full, ...(key.trim() && { [`${app}_api_key`]: key.trim() }) }))) {
         setUrl(full);
         setKey("");
-        onSaved?.();
       }
     } catch (e) {
       setResult({ ok: false, error: errText(e) });
@@ -67,10 +86,10 @@ export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
     <Card title={name} help={HELP[app]} sub={what} action={connected && result?.ok !== false && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />Connected</span>}>
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         <div className="grid gap-4 md:grid-cols-2">
-          <Labeled label="Address">
+          <Labeled label="Address" hint={guess && !savedUrl && url && url === nearby(port) ? "The usual address, filled in for you. Change it if yours is different." : undefined}>
             {(id) => <input id={id} className="field" inputMode="url" autoComplete="off" spellCheck={false} placeholder={`http://192.168.1.10:${port}`} value={url} onChange={(e) => setUrl(e.target.value)} />}
           </Labeled>
-          <Labeled label={keyText.label} hint={keyText.hint(name)}>
+          <Labeled label={keyText.label} hint={<>{keyText.hint(name)}{page && <> <a href={page} target="_blank" rel="noreferrer" className="text-accent underline underline-offset-4">Open that page</a></>}</>}>
             {(id) => <input id={id} type="password" className="field" autoComplete="new-password" spellCheck={false} placeholder={secret.set ? `Saved (${secret.masked})` : ""} value={key} onChange={(e) => setKey(e.target.value)} />}
           </Labeled>
         </div>
@@ -86,7 +105,8 @@ export function ArrCard({ app, onSaved }: { app: App; onSaved?: () => void }) {
   );
 }
 
-export function PathMappingCard() {
+/** `auto` looks at the folders right away and saves what it finds: the match comes from real files, and it can be deleted here. */
+export function PathMappingCard({ auto }: { auto?: boolean }) {
   const { data, reload } = useApi<Mapping[]>("/path-mappings");
   const [found, setFound] = useState<Detected | null>(null);
   const [draft, setDraft] = useState({ remote_prefix: "", local_prefix: "" });
@@ -94,16 +114,30 @@ export function PathMappingCard() {
   const { toast } = useUi();
   const add = (m: { remote_prefix: string; local_prefix: string }) => api.post("/path-mappings", m);
   const detect = () => run("detect", async () => setFound(await api.post<Detected>("/path-mappings/detect")));
+  const once = useRef(false);
+  useEffect(() => {
+    if (!auto || !data || once.current) return;
+    once.current = true;
+    void run("detect", async () => {
+      const r = await api.post<Detected>("/path-mappings/detect");
+      const add_ = r.proposals.filter((p) => !p.identity && !data.some((m) => m.remote_prefix === p.remote_prefix));
+      for (const p of add_) await add({ remote_prefix: p.remote_prefix, local_prefix: p.local_prefix });
+      if (add_.length) await reload();
+      setFound(r);
+    });
+  }, [auto, data, run, reload]);
   const fresh = found?.proposals.filter((p) => !p.identity && !data?.some((m) => m.remote_prefix === p.remote_prefix && m.local_prefix === p.local_prefix)) ?? [];
   const same = found?.proposals.filter((p) => p.identity) ?? [];
   return (
-    <Card title="Path mapping" help={HELP.mapping} sub="Radarr and Sonarr may see your files under a different folder than TransArr does. Detect compares real files on both sides."
-      action={<Button busy={busy === "detect"} onClick={detect}>Detect automatically</Button>}>
+    <Card title={auto ? "Your folders" : "Path mapping"} help={HELP.mapping} sub={auto ? "TransArr checks that it can find the videos Radarr and Sonarr know about." : "Radarr and Sonarr may see your files under a different folder than TransArr does. Detect compares real files on both sides."}
+      action={<Button busy={busy === "detect"} onClick={detect}>{auto ? "Check again" : "Detect automatically"}</Button>}>
       {found && (
         <div role="status" className="grid gap-3 rounded-ctl bg-s2 p-4">
           {found.errors.map((e) => <p key={e} className="break-words text-bad">{e}</p>)}
           {same.map((p) => <p key={p.remote_prefix} className="flex items-center gap-2"><Icon name="check" size={16} className="text-ok" /><span className="wrap-anywhere">{p.remote_prefix} is the same on both sides, no mapping needed.</span></p>)}
           {fresh.map((p) => <p key={p.remote_prefix} className="wrap-anywhere">{p.remote_prefix} → {p.local_prefix} <span className="num text-mute">({plural(p.matched, "file")} matched)</span></p>)}
+          {auto && found.proposals.length > 0 && !fresh.length && <p className="flex items-center gap-2 text-ok"><Icon name="check" size={16} />TransArr can find your videos.</p>}
+          {auto && !found.proposals.length && found.unmatched.length > 0 && <p className="text-warn">TransArr can't find your videos. Check that your media folder is mounted as /media in TransArr's container.</p>}
           {fresh.length > 0 && (
             <div>
               <Button variant="primary" busy={busy === "use"} onClick={() => run("use", async () => {

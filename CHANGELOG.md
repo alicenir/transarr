@@ -2,6 +2,18 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.8 (2026-12-25)
+
+- **Quick start:** a new install opens with five short steps: Radarr and Sonarr, other apps (Bazarr, Overseerr, Plex,
+  Jellyfin), an AI service, languages and a login. Skip any step or all of it, and open it again any time under Settings,
+  Quick start.
+- **Less to type and look up:** the usual addresses are filled in when TransArr can guess them, a link opens the page with
+  the key, and different folder names are matched by themselves.
+- **A refused key says so:** testing an AI service now tells you when the key is wrong or the account has no credit,
+  and what to do.
+- **"Get a key" works:** the links to the providers' pages led nowhere.
+- With one language chosen, you can change it in one go instead of adding the new one and removing the old one.
+
 ## 3.10.7 (2026-12-25)
 
 - **A message when the daily limit stops you:** if something is playing without a subtitle, but Watch now already started

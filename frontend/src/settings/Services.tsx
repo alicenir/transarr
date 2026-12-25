@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Empty, Icon, Labeled, Loading, Modal, Problem, Toggle, useAction, useUi } from "../components/ui";
+import { Button, Icon, Labeled, Loading, Modal, Problem, Toggle, useAction, useUi } from "../components/ui";
 import { api, errText, useApi, type Provider, type Service } from "../lib/api";
 import { why } from "../lib/format";
 import { useLangs } from "../lib/langs";
@@ -38,11 +38,11 @@ const short = (s: string) => s.replace(/ \(.*/, "");
 /** Known prices are filled in, so cost estimates work without looking anything up. */
 const priceOf = (p: Provider, model: string) => ({ cost_per_1m_in: String(p.prices[model]?.in ?? 0), cost_per_1m_out: String(p.prices[model]?.out ?? 0) });
 
-function ServiceDialog({ service, providers, onClose, onSaved }: { service: Service | null; providers: Provider[]; onClose: () => void; onSaved: (s: Service) => void }) {
+function ServiceDialog({ service, start, providers, onClose, onSaved }: { service: Service | null; start: Provider; providers: Provider[]; onClose: () => void; onSaved: (s: Service) => void }) {
   const [f, setF] = useState(service ? {
     ...blank, provider: service.provider, name: service.name, model: service.model, base_url: service.base_url ?? "", enabled: service.enabled,
     max_concurrency: String(service.max_concurrency), rpm_limit: String(service.rpm_limit), cost_per_1m_in: String(service.cost_per_1m_in), cost_per_1m_out: String(service.cost_per_1m_out),
-  } : { ...blank, provider: providers[0].id, name: short(providers[0].name), model: providers[0].default_model, ...priceOf(providers[0], providers[0].default_model) });
+  } : { ...blank, provider: start.id, name: short(start.name), model: start.default_model, ...priceOf(start, start.default_model) });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const p = providers.find((x) => x.id === f.provider) ?? providers[0];
@@ -86,7 +86,7 @@ function ServiceDialog({ service, providers, onClose, onSaved }: { service: Serv
           {(id) => <input id={id} type="password" className="field" autoComplete="new-password" placeholder={service?.has_api_key ? `Saved (${service.api_key_masked})` : ""} value={f.api_key} onChange={set("api_key")} />}
         </Labeled>
         {p.models.length > 0 && (
-          <Labeled label="Model" hint="Prices are per 1M tokens, in and out. Larger models cost more and usually translate better. Which model to use, below the list, recommends one.">
+          <Labeled label="Model" hint="Prices are per 1M tokens, in and out. Larger models cost more and usually translate better. Later, Which model to use in Settings recommends one.">
             {(id) => (
               <select id={id} className="field" value={other ? OTHER : f.model} onChange={(e) => pickModel(e.target.value)}>
                 {p.models.map((m) => <option key={m} value={m}>{m}{p.prices[m] && ` ($${p.prices[m].in} in, $${p.prices[m].out} out)`}</option>)}
@@ -120,20 +120,22 @@ function ServiceDialog({ service, providers, onClose, onSaved }: { service: Serv
   );
 }
 
-export function Services({ onChange }: { onChange?: (n: number) => void }) {
+export function Services({ onChange, onTested }: { onChange?: () => void; onTested?: (works: boolean) => void }) {
   const { data: list, error, reload } = useApi<Service[]>("/services");
   const { data: providers } = useApi<Provider[]>("/services/providers");
-  const [edit, setEdit] = useState<Service | "new" | null>(null);
+  const [edit, setEdit] = useState<Service | null>(null);
+  const [adding, setAdding] = useState<Provider | null>(null);
   const [tests, setTests] = useState<Record<number, TestResult>>({});
   const { busy, run } = useAction();
   const { ask } = useUi();
   if (error) return <Problem message={error} retry={reload} />;
   if (!list || !providers) return <Loading />;
-  const refresh = async () => { await reload(); onChange?.(1); };
+  const refresh = async () => { await reload(); onChange?.(); window.dispatchEvent(new Event("transarr:settings")); }; // the library says when there is no service
   const test = (id: number) => run(`t${id}`, async () => {
     let r: TestResult;
     try { r = await api.post<TestResult>(`/services/${id}/test`); } catch (e) { r = { ok: false, error: errText(e) }; }
     setTests((t) => ({ ...t, [id]: r }));
+    onTested?.(r.ok);
   });
   const move = (i: number, by: number) => run("move", async () => {
     const ids = list.map((s) => s.id);
@@ -157,9 +159,19 @@ export function Services({ onChange }: { onChange?: (n: number) => void }) {
   return (
     <>
       {!list.length ? (
-        <Empty title="Add a service to start translating" action={<Button variant="primary" icon="plus" onClick={() => setEdit("new")}>Add a service</Button>}>
-          Use an API key from a provider such as Anthropic, OpenAI or Google, or point TransArr at your own Ollama server.
-        </Empty>
+        <section className="card grid gap-4">
+          <div><h2>Which one do you want to use?</h2><p className="mt-1.5 max-w-[65ch] text-mute">Pick the one you have a key for. No key yet? The next window has a link to get one. You can add more later.</p></div>
+          <ul className="grid gap-2.5 sm:grid-cols-2">
+            {providers.map((p) => (
+              <li key={p.id} className="grid">
+                <button type="button" aria-haspopup="dialog" onClick={() => setAdding(p)} className="press flex min-h-16 items-center gap-3 rounded-ctl bg-s2 px-[18px] py-3 text-left hover:bg-s3">
+                  <span className="min-w-0 flex-1"><span className="block font-semibold">{p.needs_key ? p.name : short(p.name)}</span><span className="block text-sm text-mute">{p.needs_key ? "Needs an API key" : p.name.match(/\((.*)\)/)?.[1]}</span></span>
+                  <Icon name="next" size={18} className="text-mute" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : (
         <>
           <p className="max-w-[65ch] text-mute">The first service translates everything. If it fails, or returns a line that doesn't pass the checks, the next one is tried.</p>
@@ -186,10 +198,10 @@ export function Services({ onChange }: { onChange?: (n: number) => void }) {
               </li>
             ))}
           </ol>
-          <div><Button icon="plus" onClick={() => setEdit("new")}>Add another service</Button></div>
+          <div><Button icon="plus" onClick={() => setAdding(providers[0])}>Add another service</Button></div>
         </>
       )}
-      {edit && <ServiceDialog service={edit === "new" ? null : edit} providers={providers} onClose={() => setEdit(null)} onSaved={(s) => { setEdit(null); void refresh().then(() => test(s.id)); }} />}
+      {(edit || adding) && <ServiceDialog service={edit} start={adding ?? providers[0]} providers={providers} onClose={() => { setEdit(null); setAdding(null); }} onSaved={(s) => { setEdit(null); setAdding(null); void refresh().then(() => test(s.id)); }} />}
     </>
   );
 }

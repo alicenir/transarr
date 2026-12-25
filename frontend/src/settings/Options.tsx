@@ -19,21 +19,24 @@ export function LangList({ k, label, hint }: { k: "source_languages" | "target_l
       <h3 className="text-lg font-medium">{label}</h3>
       <p className="mt-0.5 mb-2 max-w-[60ch] text-sm text-mute">{hint}</p>
       <ol className="mb-3 grid max-w-md gap-1.5">
-        {codes.map((c, i) => (
+        {codes.length === 1 ? ( // the only one can be swapped for another in one go
+          <li>
+            <select aria-label={label} className="field" value={codes[0]} onChange={(e) => save({ [k]: [e.target.value] })}>
+              {!list.length && <option value={codes[0]}>{name(codes[0])}</option>}
+              {list.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </select>
+          </li>
+        ) : codes.map((c, i) => (
           <li key={c} className="flex min-h-12 items-center rounded-ctl bg-s2 pl-4">
-            <span className="flex-1">{codes.length > 1 && <span className="num mr-2 text-mute">{i + 1}</span>}{name(c)}</span>
-            {codes.length > 1 && (
-              <>
-                <Button variant="ghost" icon="up" aria-label={`Move ${name(c)} up`} disabled={i === 0} onClick={() => swap(i, i - 1)} />
-                <Button variant="ghost" icon="down" aria-label={`Move ${name(c)} down`} disabled={i === codes.length - 1} onClick={() => swap(i, i + 1)} />
-                <Button variant="ghost" icon="x" aria-label={`Remove ${name(c)}`} onClick={() => save({ [k]: codes.filter((x) => x !== c) })} />
-              </>
-            )}
+            <span className="flex-1"><span className="num mr-2 text-mute">{i + 1}</span>{name(c)}</span>
+            <Button variant="ghost" icon="up" aria-label={`Move ${name(c)} up`} disabled={i === 0} onClick={() => swap(i, i - 1)} />
+            <Button variant="ghost" icon="down" aria-label={`Move ${name(c)} down`} disabled={i === codes.length - 1} onClick={() => swap(i, i + 1)} />
+            <Button variant="ghost" icon="x" aria-label={`Remove ${name(c)}`} onClick={() => save({ [k]: codes.filter((x) => x !== c) })} />
           </li>
         ))}
       </ol>
       <select aria-label={`Add to ${label.toLowerCase()}`} className="field max-w-md" value="" onChange={(e) => save({ [k]: [...codes, e.target.value] })}>
-        <option value="" disabled>Add a language</option>
+        <option value="" disabled>Add another language</option>
         {list.filter((l) => !codes.includes(l.code)).map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
       </select>
     </div>

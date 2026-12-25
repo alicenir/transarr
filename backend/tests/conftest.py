@@ -51,7 +51,7 @@ class FakeWorld:
         self.episodes: dict[int, list[dict]] = {}
         self.files: dict[int, list[dict]] = {}
         self.llm_calls: list[dict] = []
-        self.llm_mode = "good"  # good | english | down
+        self.llm_mode = "good"  # good | english | down | refused
         self.systems: list[str] = []  # system prompts, one per call
         self.scripts: list[str] = []  # subtitles sent for reading
         self.notes: dict = {"summary": "Two people test a film.", "characters": [], "terms": [], "scenes": []}
@@ -165,6 +165,8 @@ class FakeWorld:
         self.llm_calls.append(payload)
         if self.llm_mode == "down":
             return httpx.Response(400, json={"error": "bad key"})
+        if self.llm_mode == "refused":
+            return httpx.Response(401, json={"error": {"message": "Unauthorized"}})
         ids = [c["id"] for c in payload.get("cues", [])]
         text = (lambda i: he_line(i)) if self.llm_mode == "good" else (lambda i: "Plain English sentence here")
         answer = {"translations": [{"id": i, "text": text(i), **self.said.get(i, {})} for i in ids]}

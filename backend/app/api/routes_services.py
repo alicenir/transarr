@@ -1,6 +1,7 @@
 """Translation services: an ordered cascade (primary first, then fallbacks)."""
 from __future__ import annotations
 
+import re
 import time
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -124,6 +125,22 @@ async def reorder(body: Reorder, session: AsyncSession = Depends(get_db)):
     return {"ok": True}
 
 
+def in_plain_words(e: ProviderError) -> str:
+    """What to do about a service that refused, for someone who has just pasted a key."""
+    text = str(e)
+    if e.status == 402 or re.search(r"credit|quota|billing|balance", text, re.I):
+        return "This account has no credit or quota left. Add some on the provider's website, then press Test."
+    if e.status in (401, 403) or re.search(r"api[ _-]?key", text, re.I):
+        return "The provider didn't accept this API key. Copy it again in full, press the pencil and paste it."
+    if e.status == 404:
+        return "The provider doesn't know this model or address. Check them with the pencil, then press Test."
+    if e.status == 429:
+        return "The provider refused for now: too many requests, or no credit on the account yet. Check your credit on its website or wait a minute, then press Test."
+    if e.status is None and "transport error" in text:
+        return "There was no answer at this address. Check the address and your internet connection, then press Test."
+    return redact(text)
+
+
 @router.post("/{service_id}/test")
 async def test_service(service_id: int, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
     """Translate two sample lines into the first target language."""
@@ -146,6 +163,9 @@ async def test_service(service_id: int, session: AsyncSession = Depends(get_db),
         return {"ok": False, "error": redact(f"{type(e).__name__}: {e}")}
     ms = int((time.monotonic() - t0) * 1000)
     lines = [{"source": c.text, "target": out[c.id].text, "status": out[c.id].status, "reason": out[c.id].flag_reason} for c in cues]
+    refused = router_.errors.get(s.id)
+    if refused and not any(ln["target"] for ln in lines):
+        return {"ok": False, "error": in_plain_words(refused)}
     ok = all(ln["status"] != "flagged" for ln in lines)
     return {"ok": ok, "target_lang": target, "latency_ms": ms, "lines": lines,
             "error": None if ok else "the service answered but the output did not pass validation"}

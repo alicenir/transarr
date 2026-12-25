@@ -8,7 +8,7 @@ Any target language works. Hebrew and other right-to-left languages get special 
 
 **[See the website](https://alicenir.github.io/transarr/)** · [User guide](docs/USER-GUIDE.md) · [Release notes](CHANGELOG.md)
 
-![Version 3](https://img.shields.io/badge/version-3.10.7-8ab4ff)
+![Version 3](https://img.shields.io/badge/version-3.10.8-8ab4ff)
 
 ## What it does
 
@@ -70,7 +70,7 @@ services:
       - /path/to/your/media:/media
 ```
 
-Run `docker compose up -d`, open `http://your-server:8787` and follow the setup. You need the
+Run `docker compose up -d`, open `http://your-server:8787` and follow the quick start (every step can be skipped). You need the
 address and API key of Radarr and/or Sonarr, and a key for a translation service (or a local model).
 
 **With Portainer:** Stacks, Add stack, Repository. URL `https://github.com/alicenir/transarr`, reference
@@ -117,7 +117,7 @@ tells you when a new version is out. With Portainer you can also set up an
 [docs/USER-GUIDE.md](docs/USER-GUIDE.md) covers everything in detail. The same guide is in the app, under **Guide** in the menu:
 [what you need](docs/USER-GUIDE.md#1-what-you-need) ·
 [install](docs/USER-GUIDE.md#2-install) ·
-[first setup](docs/USER-GUIDE.md#3-first-setup) ·
+[quick start](docs/USER-GUIDE.md#3-quick-start) ·
 [the library](docs/USER-GUIDE.md#4-the-library) ·
 [a movie or show](docs/USER-GUIDE.md#5-a-movie-or-show) ·
 [translating many titles](docs/USER-GUIDE.md#6-translating-many-titles-at-once) ·

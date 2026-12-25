@@ -9,7 +9,7 @@ TransArr itself, under **Guide** in the menu. For why it works the way it does, 
 
 1. [What you need](#1-what-you-need)
 2. [Install](#2-install)
-3. [First setup](#3-first-setup)
+3. [Quick start](#3-quick-start)
 4. [The library](#4-the-library)
 5. [A movie or show](#5-a-movie-or-show)
 6. [Translating many titles at once](#6-translating-many-titles-at-once)
@@ -140,23 +140,32 @@ Open `http://<the server's address>:8787` from any device on your network. On an
 to the Home Screen from Safari's share menu. If anyone else can reach that address, turn on the login
 (see [Sign-in and access](#sign-in-and-access)). Don't open the port to the internet without a reverse proxy with HTTPS.
 
-## 3. First setup
+## 3. Quick start
 
-The first time you open TransArr, four short steps walk you through:
+The first time you open TransArr, a quick start takes you through five steps:
 
-1. **Connect your library.** Enter the address and API key of Radarr and/or Sonarr and press
-   **Connect**. TransArr checks them before saving. If Radarr and Sonarr see your files under other
-   folder names than TransArr does (for example `/data/movies` and `/media/movies`), the path mapping
-   is detected by comparing real files.
-2. **Choose the AI that translates.** Pick a provider, paste the key, choose a model. The list shows
-   prices per million tokens; larger models cost more and usually translate better. Later,
-   [Which model to use](#which-model-to-use) recommends one.
-3. **Pick your languages.** What to translate to (Hebrew by default) and what to translate from
-   (English by default).
-4. **Protect it with a login.** Optional, recommended if others can reach the address.
+1. **Your library.** Enter the address and API key of Radarr and/or Sonarr and press **Connect**. If you opened TransArr
+   by the server's number, such as `http://192.168.1.10:8787`, the usual addresses are filled in. **Open that page** takes
+   you to the page with the key. TransArr checks both before saving, and then checks that it can find your videos. If
+   Radarr and Sonarr use other folder names than TransArr (for example `/data/movies` and `/media/movies`), it finds
+   the match by comparing real files and saves it.
+2. **Other apps.** Bazarr, Overseerr or Jellyseerr, Plex, Jellyfin or Emby. All optional.
+3. **AI service.** Choose a provider, paste the key and choose a model. **Get a key** opens the provider's page. TransArr
+   translates two short lines as a test and says what to do if the key is refused. The list shows prices per million
+   tokens; larger models cost more and usually translate better. Later, [Which model to use](#which-model-to-use)
+   recommends one.
+4. **Languages.** What to translate to (Hebrew by default) and what to translate from (English by default).
+5. **Login.** Optional, recommended if others can reach the address.
 
-Then the first library sync starts. It takes a few minutes the first time, because every title is
-checked for subtitles. Posters appear when it's done.
+The last page shows what is set up, what is still missing, and what you can do next.
+
+- **Skipping:** *Skip this step* goes on without it, and *Skip setup* at the top goes straight to the library.
+- **Coming back:** *Settings, Quick start* opens it again, with everything you filled in. Without an AI service, the
+  library also shows a button to choose one.
+- **Your library is read in the background** from the moment you leave the first step. It takes a few minutes the first
+  time, because every title is checked for subtitles.
+- **Moving from another server?** Skip the setup and restore your backup (see
+  [Updating, backups and moving](#15-updating-backups-and-moving)).
 
 ## 4. The library
 

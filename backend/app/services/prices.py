@@ -11,17 +11,17 @@ def _p(pid: str, name: str, models: dict[str, tuple[float, float]], note: str = 
 PROVIDERS = [
     _p("anthropic", "Claude (Anthropic)", {
         "claude-sonnet-5-5": (2, 10), "claude-haiku-5-5": (0.1, 0.5), "claude-opus-5-5": (4, 20),
-    }, key_url="console.anthropic.com"),
+    }, key_url="https://platform.claude.com/settings/keys"),
     _p("openai", "OpenAI", {
         "gpt-6.2-sol": (2, 10), "gpt-6.1-terra": (1, 5), "gpt-6-luna": (0.1, 0.5),
-    }, key_url="platform.openai.com"),
+    }, key_url="https://platform.openai.com/api-keys"),
     _p("gemini", "Google Gemini", {
         "gemini-3.8-flash": (1.5, 7.5), "gemini-4-neon": (3, 15), "gemini-4-carbon": (4, 20), "gemini-3.5-flash-lite": (0.3, 2.5),
-    }, key_url="aistudio.google.com"),
+    }, key_url="https://aistudio.google.com/apikey"),
     _p("deepseek", "DeepSeek", {"deepseek-v4-pro": (1.32, 3.96), "deepseek-flash": (0.3, 1.2)},
-       "Half this price outside its busy hours.", key_url="platform.deepseek.com"),
-    _p("mistral", "Mistral", {"mistral-large-4-0": (0.7, 2.1)}, key_url="console.mistral.ai"),
-    _p("xai", "xAI Grok", {"grok-4.7": (2, 6), "grok-4.3": (1.25, 2.5)}, key_url="console.x.ai"),
+       "Half this price outside its busy hours.", key_url="https://platform.deepseek.com/api_keys"),
+    _p("mistral", "Mistral", {"mistral-large-4-0": (0.7, 2.1)}, key_url="https://console.mistral.ai/api-keys"),
+    _p("xai", "xAI Grok", {"grok-4.7": (2, 6), "grok-4.3": (1.25, 2.5)}, key_url="https://console.x.ai"),
     _p("openai_compat", "Your own server (Ollama, LM Studio, OpenRouter)", {}, needs_base_url=True) | {"needs_key": False},
 ]
 

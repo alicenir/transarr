@@ -43,7 +43,7 @@ backend/app/services/    library (sync + path mapping), selection (what's missin
 backend/app/api/         routes_{system,settings,services,models,library,requests,queue,story,screens,log,
                          glossary,webhooks,notify,backup,watch}.py
 backend/tests/           pytest, no network (httpx.MockTransport)
-frontend/src/            App.tsx, lib/, components/, pages/, settings/
+frontend/src/            App.tsx, lib/, components/, pages/ (Start.tsx: the quick start, also at /start), settings/
 ```
 
 ## Configuration

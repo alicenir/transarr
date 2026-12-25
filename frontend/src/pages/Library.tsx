@@ -107,7 +107,7 @@ function PickBar({ picked, onClear }: { picked: WallItem[]; onClear: () => void 
 
 export function LibraryPage() {
   const { data, error, reload, setData } = useApi<Wall>("/library/wall");
-  const { name, wanted: lang } = useTarget();
+  const { name, wanted: lang, status } = useTarget();
   const { query } = useLocation();
   const filter = (query.get("show") as Filter) ?? "all";
   const kind = query.get("kind") ?? "";
@@ -157,7 +157,7 @@ export function LibraryPage() {
           ? <Empty title="This takes a few minutes the first time" action={<Loading />}>{running.length ? `${count(running.reduce((a, [d]) => a + d, 0))} of ${count(running.reduce((a, [, t]) => a + t, 0))} titles checked for subtitles. Posters show up here as soon as it's done.` : "Titles come from Radarr and Sonarr. Posters show up here as soon as they are read."}</Empty>
           : data.connected
             ? <Empty title="No titles yet" action={<Button variant="primary" busy={busy === "sync"} onClick={doSync}>Sync now</Button>}>Radarr and Sonarr are connected. Sync to read your movies and shows from them.</Empty>
-            : <Empty title="Connect Radarr or Sonarr" action={<LinkButton href="/settings/connections" variant="primary">Connect your library</LinkButton>}>TransArr reads your movies and shows from them, and saves new subtitles next to your videos.</Empty>}
+            : <Empty title="Connect Radarr or Sonarr" action={<LinkButton href="/start" variant="primary">Open the quick start</LinkButton>}>TransArr reads your movies and shows from them, and saves new subtitles next to your videos.</Empty>}
       </>
     );
   }
@@ -180,6 +180,12 @@ export function LibraryPage() {
           <Button variant="primary" onClick={() => translate({ all_missing: true })}>Translate all {count(need)}</Button>
         </>}
       </PageHead>
+      {status?.services === 0 && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-card bg-info-bg p-[18px] text-info">
+          <p className="min-w-0 flex-1 basis-64"><strong className="font-semibold">One step left:</strong> choose the AI service that translates.</p>
+          <LinkButton href="/start/ai" variant="primary">Choose a service</LinkButton>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Chips<Filter> label="Show" value={filter} onChange={(v) => setQuery({ show: v === "all" ? null : v })} options={[
           { value: "all", label: "Everything", short: "All" }, { value: "need", label: `Needs ${name}`, short: "Missing" }, { value: "check", label: "To check", count: nCheck }, { value: "ready", label: "Ready" },

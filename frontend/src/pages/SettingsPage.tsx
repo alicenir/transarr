@@ -40,6 +40,8 @@ const SECTIONS: { id: keyof typeof PAGE_HELP; title: string; icon: IconName; sum
 ];
 const ALIASES: Record<string, string> = { languages: "general" };
 
+const QUICK = { href: "/start", title: "Quick start", text: "The first steps again, one by one" } as const;
+
 /** Only on phones and small windows, where there is no room for the side menu. */
 function Overview() {
   const { s } = useSettings();
@@ -62,6 +64,13 @@ function Overview() {
           </li>
         );
       })}
+      <li>
+        <Link href={QUICK.href} className="flex min-h-[72px] items-center gap-4 rounded-ctl px-4 py-2 hover:bg-s2">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-ctl bg-s2 text-accent"><Icon name="play" /></span>
+          <span className="min-w-0 flex-1"><span className="block text-lg font-medium">{QUICK.title}</span><span className="block text-sm text-mute">{QUICK.text}</span></span>
+          <Icon name="next" size={18} className="text-mute" />
+        </Link>
+      </li>
     </ul>
   );
 }
@@ -85,6 +94,7 @@ function SideMenu({ current }: { current: string | null }) {
             </li>
           );
         })}
+        <li className="mt-3 border-t border-line pt-3"><Link href={QUICK.href} className="press flex min-h-12 items-center gap-3 rounded-ctl px-3.5 font-medium text-soft hover:bg-s1 hover:text-text"><Icon name="play" />{QUICK.title}</Link></li>
       </ul>
     </nav>
   );

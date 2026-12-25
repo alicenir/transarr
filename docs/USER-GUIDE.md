@@ -176,9 +176,11 @@ The home page. The title says where you stand, for example "37 titles need Hebre
 
 ![The library, with the titles that need a subtitle and those that are ready](guide/library.webp)
 
-- **Filters:** Everything, Needs (your language), To check, Ready. On a phone the first two are called
-  All and Missing. Next to them: movies, TV or both, A to Z or newest first, and a search.
-- **Posters or list:** the two buttons next to the search. The list shows one row per title with its
+- **All, Movies, TV:** what the page is about. The title, the numbers, **Select all missing** and **Translate all**
+  follow it: with **TV** chosen, only episodes are counted and translated. Your choice is remembered.
+- **Filters:** Any status, Needs (your language), To check, Ready. On a phone the first two are called Any and Missing.
+- **Search and order:** A to Z or newest first. On a phone, the order is the small button beside the search.
+- **Posters or list:** beside the search. The list shows one row per title with its
   status, handy for big libraries. Your choice is remembered.
 - **What's under each poster:**
 
@@ -196,8 +198,9 @@ The home page. The title says where you stand, for example "37 titles need Hebre
 - **Opening a title:** tap the poster or the name.
 - **Choosing titles to translate:** tap the round circle in the poster's corner (or at the start of a
   row in the list). A bar appears at the bottom with the number of lines, the estimated cost and time,
-  and **Translate**. **Select all missing** picks everything that needs your language.
-- **Translate all** starts the bulk page for everything that's missing (see [Translating many titles at once](#6-translating-many-titles-at-once)).
+  and **Translate**. **Select all missing** picks everything that needs your language,
+  in what you chose: All, Movies or TV.
+- **Translate all** starts the bulk page for everything that's missing in what you chose: All, Movies or TV (see [Translating many titles at once](#6-translating-many-titles-at-once)).
 - Search, filters and order are kept in the address. Going back from a title returns you to the same
   spot.
 

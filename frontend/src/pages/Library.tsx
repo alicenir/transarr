@@ -8,6 +8,7 @@ import { useDebounced, useLive } from "../lib/live";
 import { Link, setQuery, useLocation, useScrollMemory } from "../lib/router";
 import { translate } from "../lib/scope";
 
+type Kind = "all" | "movie" | "show";
 type Filter = "all" | "need" | "check" | "ready";
 const keyOf = (i: WallItem) => `${i.kind}:${i.id}`;
 const canPick = (i: WallItem) => !!i.counts.need && i.include;
@@ -79,6 +80,9 @@ const Row = memo(function Row({ item, picked, onPick, lang }: { item: WallItem; 
 
 type View = "posters" | "list";
 const VIEW_KEY = "transarr:library-view";
+const KIND_KEY = "transarr:library-kind";
+const ORDERS = <><option value="">A to Z</option><option value="new">Newest first</option></>;
+const KINDS: { value: Kind; label: string; short?: string }[] = [{ value: "all", label: "All" }, { value: "movie", label: "Movies" }, { value: "show", label: "TV" }];
 
 function PickBar({ picked, onClear }: { picked: WallItem[]; onClear: () => void }) {
   const scope: ScopeBody = useMemo(() => ({ movies: picked.filter((i) => i.kind === "movie").map((i) => i.id), shows: picked.filter((i) => i.kind === "show").map((i) => i.id) }), [picked]);
@@ -90,11 +94,12 @@ function PickBar({ picked, onClear }: { picked: WallItem[]; onClear: () => void 
     return () => { live = false; clearTimeout(t); };
   }, [scope]);
   const titles = picked.reduce((a, i) => a + (i.counts.need ?? 0), 0);
+  const movies = scope.movies?.length ?? 0;
   const p = est?.levels[settings?.context_level ?? "scene"];
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-20 px-3 pb-3 md:bottom-0 md:pb-6">
       <div role="region" aria-label="Selection" className="rise pointer-events-auto mx-auto flex max-w-[1360px] flex-wrap items-center gap-x-7 gap-y-3 rounded-card bg-s3 p-3 pl-5 shadow-[0_-20px_60px_#000] sm:p-4 sm:pl-6">
-        <strong className="text-xl font-semibold">{count(titles)} selected</strong>
+        <strong className="text-xl font-semibold">{[movies && plural(movies, "movie"), titles > movies && plural(titles - movies, "episode")].filter(Boolean).join(" and ")} selected</strong>
         <span className="num text-soft">{est && p && `${plural(est.lines, "line")}, ${p.cost_usd === null ? "" : `${about(p.cost_usd)} and `}${duration(p.seconds)}`}</span>
         <span className="flex w-full gap-3 sm:ml-auto sm:w-auto">
           <Button className="bg-s4!" onClick={onClear}>Clear</Button>
@@ -110,7 +115,10 @@ export function LibraryPage() {
   const { name, wanted: lang, status } = useTarget();
   const { query } = useLocation();
   const filter = (query.get("show") as Filter) ?? "all";
-  const kind = query.get("kind") ?? "";
+  const items = data?.items ?? [];
+  const both = items.some((i) => i.kind === "movie") && items.some((i) => i.kind === "show");
+  const kind = (both ? query.get("kind") ?? localStorage.getItem(KIND_KEY) ?? "all" : "all") as Kind;
+  const setKind = (v: Kind) => { localStorage.setItem(KIND_KEY, v); setQuery({ kind: v }); };
   const sort = query.get("sort") ?? "";
   const [q, setQ] = useState(query.get("q") ?? "");
   const words = useDeferredValue(q.trim().toLowerCase());
@@ -137,12 +145,13 @@ export function LibraryPage() {
     "task.state": (e) => { if (e.name.endsWith("_sync")) soon(); },
   });
   const onPick = useCallback((i: WallItem) => setSel((s) => { const n = new Set(s); if (!n.delete(keyOf(i))) n.add(keyOf(i)); return n; }), []);
-  const items = data?.items ?? [];
   const picked = useMemo(() => items.filter((i) => sel.has(keyOf(i)) && canPick(i)), [items, sel]);
-  const shown = useMemo(() => {
+  const [shown, elsewhere] = useMemo(() => {
     const test: Record<Filter, (i: WallItem) => boolean> = { all: () => true, need: canPick, check: (i) => !!i.counts.check, ready: (i) => i.state === "ready" && !!i.counts.ready };
-    const l = items.filter((i) => (test[filter] ?? test.all)(i) && (!kind || i.kind === kind) && (!words || i.title.toLowerCase().includes(words)));
-    return sort === "new" ? [...l].sort((a, b) => (b.added_at ?? "").localeCompare(a.added_at ?? "")) : l;
+    const l = items.filter((i) => (test[filter] ?? test.all)(i) && (!words || i.title.toLowerCase().includes(words)));
+    const here = l.filter((i) => kind === "all" || i.kind === kind);
+    if (sort === "new") here.sort((a, b) => (b.added_at ?? "").localeCompare(a.added_at ?? ""));
+    return [here, l.length - here.length];
   }, [items, filter, kind, words, sort]);
 
   if (error && !data) return <><PageHead title="Library" /><Problem message={error} retry={reload} /></>;
@@ -161,23 +170,27 @@ export function LibraryPage() {
       </>
     );
   }
-  const need = data.need.movies + data.need.episodes;
+  // every number, and what the buttons do, is about the kind on screen
+  const mine = kind === "all" ? items : items.filter((i) => i.kind === kind);
+  const [one, total] = kind === "movie" ? ["movie", mine.length] : kind === "show" ? ["episode", mine.reduce((a, i) => a + i.total, 0)] : ["title", data.total];
+  const need = kind === "movie" ? data.need.movies : kind === "show" ? data.need.episodes : data.need.movies + data.need.episodes;
   const parts = [data.need.movies && plural(data.need.movies, "movie"), data.need.episodes && plural(data.need.episodes, "episode")].filter(Boolean).join(" and ");
-  const tally = (...states: (keyof WallItem["counts"])[]) => items.reduce((a, i) => a + (i.include ? states.reduce((n, s) => n + (i.counts[s] ?? 0), 0) : 0), 0);
+  const ofAll = `ut of ${kind === "all" ? count(total) : plural(total, one)} in your library`;
+  const tally = (...states: (keyof WallItem["counts"])[]) => mine.reduce((a, i) => a + (i.include ? states.reduce((n, s) => n + (i.counts[s] ?? 0), 0) : 0), 0);
   const busyNow = tally("busy"), stuck = tally("none", "wrong", "lost");
   // never claim more than is true: waiting titles and titles without a usable subtitle don't have the language yet
-  const [title, sub] = need ? [`${plural(need, "title")} ${need === 1 ? "needs" : "need"} ${lang}`, `${parts}, out of ${count(data.total)} in your library`]
-    : busyNow ? [`${plural(busyNow, "title")} on the way`, `Being translated or waiting in the queue, out of ${count(data.total)} in your library`]
-      : stuck ? ["Nothing left to translate", `${plural(stuck, "title")} ${stuck === 1 ? "has" : "have"} no usable subtitle or video. The reason is under the poster.`]
-        : [`Everything has ${lang}`, `${plural(data.total, "movie or episode", "movies and episodes")} in your library`];
-  const nCheck = items.filter((i) => i.counts.check).length;
+  const [title, sub] = need ? [`${plural(need, one)} ${need === 1 ? "needs" : "need"} ${lang}`, kind === "all" ? `${parts}, o${ofAll}` : `O${ofAll}`]
+    : busyNow ? [`${plural(busyNow, one)} on the way`, `Being translated or waiting in the queue, o${ofAll}`]
+      : stuck ? ["Nothing left to translate", `${plural(stuck, one)} ${stuck === 1 ? "has" : "have"} no usable subtitle or video. The reason is under the poster.`]
+        : [kind === "all" ? `Everything has ${lang}` : `Every ${one} has ${lang}`, `${kind === "all" ? plural(total, "movie or episode", "movies and episodes") : plural(total, one)} in your library`];
+  const nCheck = mine.filter((i) => i.counts.check).length;
   return (
     <>
-      <PageHead title={title} sub={sub}>
+      <PageHead title={title} sub={sub} tabs={both && <Chips<Kind> label="Movies or TV" value={kind} onChange={setKind} options={KINDS} />}>
         {!need && busyNow > 0 && <LinkButton href="/queue">Open the queue</LinkButton>}
         {need > 0 && <>
-          <Button onClick={() => { setSel(new Set(items.filter(canPick).map(keyOf))); setQuery({ show: "need" }); }}>Select all missing</Button>
-          <Button variant="primary" onClick={() => translate({ all_missing: true })}>Translate all {count(need)}</Button>
+          <Button onClick={() => { setSel(new Set(mine.filter(canPick).map(keyOf))); setQuery({ show: "need" }); }}>Select all missing</Button>
+          <Button variant="primary" onClick={() => translate(kind === "all" ? { all_missing: true } : { [`${kind}s`]: mine.filter(canPick).map((i) => i.id) })}>Translate all {count(need)}</Button>
         </>}
       </PageHead>
       {status?.services === 0 && (
@@ -188,13 +201,23 @@ export function LibraryPage() {
       )}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Chips<Filter> label="Show" value={filter} onChange={(v) => setQuery({ show: v === "all" ? null : v })} options={[
-          { value: "all", label: "Everything", short: "All" }, { value: "need", label: `Needs ${name}`, short: "Missing" }, { value: "check", label: "To check", count: nCheck }, { value: "ready", label: "Ready" },
+          { value: "all", label: "Any status", short: "Any" }, { value: "need", label: `Needs ${name}`, short: "Missing" }, { value: "check", label: "To check", count: nCheck }, { value: "ready", label: "Ready" },
         ]} />
-        <div className="flex w-full flex-wrap gap-2 lg:w-auto">
-          <select aria-label="Movies or TV" className="field min-h-12! w-auto! flex-1" value={kind} onChange={(e) => setQuery({ kind: e.target.value || null })}><option value="">Movies and TV</option><option value="movie">Movies</option><option value="show">TV shows</option></select>
-          <select aria-label="Order" className="field min-h-12! w-auto! flex-1" value={sort} onChange={(e) => setQuery({ sort: e.target.value || null })}><option value="">A to Z</option><option value="new">Newest first</option></select>
-          <SearchField label="Search your library" placeholder="Search movies and shows" value={q} onChange={setQ} />
-          <div role="group" aria-label="Show as" className="flex shrink-0 rounded-ctl bg-s1 p-1">
+        {/* on a phone: the search with two small buttons beside it */}
+        <div className="flex w-full gap-2 sm:flex-wrap lg:w-auto">
+          {both && (
+            <div role="group" aria-label="Movies or TV" className="flex shrink-0 rounded-ctl bg-s1 p-1 max-sm:hidden">
+              {KINDS.map((k) => <button key={k.value} type="button" aria-pressed={kind === k.value} onClick={() => setKind(k.value)} className={`press h-10 rounded-chip px-4 font-medium ${kind === k.value ? "bg-s3 text-white" : "text-mute hover:text-text"}`}>{k.label}</button>)}
+            </div>
+          )}
+          <select aria-label="Order" className="field min-h-12! w-auto! flex-1 max-sm:hidden" value={sort} onChange={(e) => setQuery({ sort: e.target.value || null })}>{ORDERS}</select>
+          <SearchField label="Search your library" placeholder={kind === "movie" ? "Search movies" : kind === "show" ? "Search shows" : "Search titles"} value={q} onChange={setQ} />
+          <label className={`relative grid h-12 w-12 shrink-0 place-items-center rounded-ctl bg-s2 has-focus-visible:outline-3 has-focus-visible:outline-accent sm:hidden ${sort ? "text-accent" : "text-soft"}`}>
+            <Icon name="sort" />
+            <select aria-label="Order" className="absolute inset-0 appearance-none opacity-0" value={sort} onChange={(e) => setQuery({ sort: e.target.value || null })}>{ORDERS}</select>
+          </label>
+          <button type="button" aria-label={view === "list" ? "Show as posters" : "Show as a list"} onClick={() => setView(view === "list" ? "posters" : "list")} className="press grid h-12 w-12 shrink-0 place-items-center rounded-ctl bg-s2 text-soft sm:hidden"><Icon name={view === "list" ? "grid" : "list"} /></button>
+          <div role="group" aria-label="Show as" className="flex shrink-0 rounded-ctl bg-s1 p-1 max-sm:hidden">
             {(["posters", "list"] as const).map((v) => (
               <button key={v} type="button" aria-pressed={view === v} aria-label={v === "posters" ? "Posters" : "List"} title={v === "posters" ? "Posters" : "List"} onClick={() => setView(v)}
                 className={`press grid h-10 w-11 place-items-center rounded-chip ${view === v ? "bg-s3 text-white" : "text-mute hover:text-text"}`}><Icon name={v === "posters" ? "grid" : "list"} /></button>
@@ -202,7 +225,10 @@ export function LibraryPage() {
           </div>
         </div>
       </div>
-      {!shown.length ? <p className="text-lg text-mute">Nothing matches. Try another filter or a shorter search.</p> : view === "list" ? (
+      {!shown.length ? (
+        elsewhere ? <div className="flex flex-wrap items-center gap-x-5 gap-y-3"><p className="text-lg text-mute">Nothing in {kind === "movie" ? "Movies" : "TV"}, but {plural(elsewhere, "match", "matches")} in {kind === "movie" ? "TV" : "Movies"}.</p><Button onClick={() => setKind(kind === "movie" ? "show" : "movie")}>Show {kind === "movie" ? "TV" : "Movies"}</Button></div>
+          : <p className="text-lg text-mute">Nothing matches. Try another filter or a shorter search.</p>
+      ) : view === "list" ? (
         <ul className={`card flex flex-col p-2! sm:p-3! ${picked.length ? "mb-40 md:mb-24" : ""}`}>
           {shown.map((i) => <li key={keyOf(i)} className="line-row min-w-0 [contain-intrinsic-size:auto_64px]"><Row item={i} picked={sel.has(keyOf(i)) && canPick(i)} onPick={onPick} lang={lang} /></li>)}
         </ul>

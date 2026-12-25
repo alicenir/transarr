@@ -90,6 +90,14 @@ async def test_estimate(services, world, client):
     assert less["titles"] == 3 and less["lines"] < est["lines"] and len(less["groups"]) == 2  # still listed, switched off
 
 
+async def test_only_the_shows_that_were_asked_for(services, world, client):
+    """Translate all with TV chosen in the library: no movie may come along, it costs money."""
+    await _library(services, world)
+    show = next(i["id"] for i in (await client.get("/api/library/wall")).json()["items"] if i["kind"] == "show")
+    est = (await client.post("/api/bulk/estimate", json={"shows": [show]})).json()
+    assert [(g["kind"], g["count"]) for g in est["groups"]] == [("show", 2)]
+
+
 async def test_estimate_without_prices_or_services_says_so(services, world, client):
     await _library(services, world, "A", 0)
     async with services.sessionmaker() as s:

@@ -2,6 +2,15 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.10 (2026-12-25)
+
+- **Movies and TV have their own buttons** in the library: *All*, *Movies*, *TV*. They replace the menu, and your choice
+  is remembered.
+- The title, the numbers, *Select all missing* and *Translate all* now follow that choice. Before, *Translate all*
+  took movies and shows together, even while you looked at one of them.
+- The bar for selected titles says how many movies and how many episodes you picked.
+- On a phone, the order and the poster or list view are small buttons beside the search, so the posters start higher.
+
 ## 3.10.9 (2026-12-25)
 
 - **Pictures in the guide:** the most used pages now show what they look like. On a phone you see the phone's own

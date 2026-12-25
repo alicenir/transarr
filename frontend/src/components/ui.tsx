@@ -13,6 +13,7 @@ const PATHS = {
   pause: "M8 5v14M16 5v14", person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.500-7 8-7s8 3 8 7",
   play: "M7 5l12 7-12 7z", stop: "M7 7h10v10H7z", trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", edit: "M4 20h4L19 9l-4-4L4 16z",
   download: "M12 4v11M7 11l5 5 5-5M5 20h14", copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  sort: "M7 5v14M4 16l3 3 3-3M13 7h7M13 12h5M13 17h3",
   grid: "M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z", list: "M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1",
   keys: "M3 7h18v11H3zM7 11h.1M11 11h.1M15 11h.1M8 14.5h8",
   chart: "M5 20V11M12 20V4M19 20v-6", clock: "M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
@@ -114,7 +115,7 @@ export function Problem({ message, retry }: { message: string; retry?: () => voi
 }
 export const Loading = () => <div className="grid place-items-center py-20 text-mute"><Spinner size={28} /></div>;
 
-export function PageHead({ title, help, sub, back, children }: { title: string; help?: ReactNode; sub?: ReactNode; back?: { href: string; label: string }; children?: ReactNode }) {
+export function PageHead({ title, help, sub, tabs, back, children }: { title: string; help?: ReactNode; sub?: ReactNode; tabs?: ReactNode; back?: { href: string; label: string }; children?: ReactNode }) {
   useEffect(() => { document.title = `${title} · TransArr`; }, [title]);
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
@@ -123,6 +124,7 @@ export function PageHead({ title, help, sub, back, children }: { title: string; 
         {help ? <div className="flex items-center gap-2"><h1 className="min-w-0 break-words">{title}</h1>{help}</div> : <h1 className="break-words">{title}</h1>}
         {sub && <div role="status" className="mt-2.5 max-w-[760px] text-lg text-mute">{sub}</div>}
       </div>
+      {tabs && <div className="w-full sm:hidden">{tabs}</div>}
       {children && <div className="flex flex-wrap gap-3">{children}</div>}
     </header>
   );
@@ -159,7 +161,7 @@ export function Choices<T extends string>({ value, options, onChange, label, cla
 }
 export function SearchField({ value, onChange, label, placeholder, wide }: { value: string; onChange: (v: string) => void; label: string; placeholder: string; wide?: boolean }) {
   return (
-    <label className={`flex min-h-12 w-full items-center gap-2.5 rounded-ctl bg-s2 px-4 has-focus-visible:outline-3 has-focus-visible:outline-accent ${wide ? "" : "sm:w-[340px]"}`}>
+    <label className={`flex min-h-12 w-full min-w-0 items-center gap-2.5 rounded-ctl bg-s2 px-4 has-focus-visible:outline-3 has-focus-visible:outline-accent ${wide ? "" : "sm:w-[340px]"}`}>
       <Icon name="search" className="text-mute" />
       <input type="search" aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[#8e8e97]" />
     </label>

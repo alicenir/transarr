@@ -351,7 +351,7 @@ export function HalfPriceCard() {
 export function CompareCard() {
   return (
     <Card title="Compare services" help={HELP.compare} sub="On a title's check page, send one scene to two or more services and read the results side by side. It runs only when you press the button, and costs a few cents.">
-      <SwitchRow k="compare_enabled" label="Show the compare button" />
+      <SwitchRow k="compare_enabled" label="Show the compare button and the blind test" />
     </Card>
   );
 }

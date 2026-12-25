@@ -86,7 +86,7 @@ function ServiceDialog({ service, providers, onClose, onSaved }: { service: Serv
           {(id) => <input id={id} type="password" className="field" autoComplete="new-password" placeholder={service?.has_api_key ? `Saved (${service.api_key_masked})` : ""} value={f.api_key} onChange={set("api_key")} />}
         </Labeled>
         {p.models.length > 0 && (
-          <Labeled label="Model" hint="Prices are per 1M tokens, in and out. Larger models cost more and usually translate better.">
+          <Labeled label="Model" hint="Prices are per 1M tokens, in and out. Larger models cost more and usually translate better. Which model to use, below the list, recommends one.">
             {(id) => (
               <select id={id} className="field" value={other ? OTHER : f.model} onChange={(e) => pickModel(e.target.value)}>
                 {p.models.map((m) => <option key={m} value={m}>{m}{p.prices[m] && ` ($${p.prices[m].in} in, $${p.prices[m].out} out)`}</option>)}

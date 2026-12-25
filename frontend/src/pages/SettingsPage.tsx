@@ -6,6 +6,7 @@ import { plural } from "../lib/format";
 import { useLangs } from "../lib/langs";
 import { Link } from "../lib/router";
 import { useWide } from "../lib/wide";
+import { AdviceCard } from "../settings/AdviceCard";
 import { Connections } from "../settings/Connections";
 import { Automation, CompareCard, HalfPriceCard, ListenCard, Languages, Look, Output, Quality } from "../settings/Options";
 import { PAGE_HELP } from "../settings/help";
@@ -109,6 +110,13 @@ function Results({ query, onPick }: { query: string; onPick: () => void }) {
   );
 }
 
+/** The list and the recommendation tell each other when something changed. */
+function ServicesAndAdvice() {
+  const [list, setList] = useState(0);
+  const [advice, setAdvice] = useState(0);
+  return <><Services key={`s${list}`} onChange={() => setAdvice((n) => n + 1)} /><AdviceCard key={`a${advice}`} onChange={() => { setList((n) => n + 1); setAdvice((n) => n + 1); }} /></>;
+}
+
 export function SettingsPage({ section, onAuthChange }: { section: string | null; onAuthChange: () => void }) {
   const wide = useWide();
   const id = section ? (ALIASES[section] ?? section) : wide ? "general" : null; // with a side menu there is always an open section
@@ -137,7 +145,7 @@ export function SettingsPage({ section, onAuthChange }: { section: string | null
               <div className="grid gap-5">
                 {def.id === "general" && <><Languages /><Look /></>}
                 {def.id === "connections" && <Connections />}
-                {def.id === "services" && <><Services /><HalfPriceCard /><ListenCard /><CompareCard /></>}
+                {def.id === "services" && <><ServicesAndAdvice /><HalfPriceCard /><ListenCard /><CompareCard /></>}
                 {def.id === "output" && <Output />}
                 {def.id === "automation" && <Automation />}
                 {def.id === "notifications" && <Notifications />}

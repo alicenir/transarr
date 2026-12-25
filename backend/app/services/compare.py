@@ -37,6 +37,17 @@ class Comparer:
         self.allowed = allowed  # budget check: awaited with the trigger, True to go on
 
     async def run(self, request_id: int, service_ids: list[int], start: int, count: int) -> dict:
+        async with self.sessionmaker() as session:
+            configs = [c for c in await load_service_configs(session) if c.id in service_ids]
+        _, picked, results, spent = await self.through(request_id, configs, start, count)
+        return {
+            "lines": [{"position": ln.position, "start_ms": ln.start_ms, "source": ln.source, "now": ln.target} for ln in picked],
+            "services": results, "cost_usd": spent,
+        }
+
+    async def through(self, request_id: int, configs: list[ProviderConfig], start: int,
+                      count: int) -> tuple[TranslationRequest, list[TranslationLine], list[dict], float]:
+        """The same lines through each of these: (the request, the lines, an answer each, what it cost)."""
         if not self.store["compare_enabled"]:
             raise PermissionError("Comparing services is switched off in Settings.")
         if self.allowed is not None and not await self.allowed("manual"):
@@ -50,8 +61,7 @@ class Comparer:
             picked, ordered = scene(lines, start, count)
             if not picked:
                 raise ValueError("There are no lines to compare there.")
-            configs = [c for c in await load_service_configs(session) if c.id in service_ids]
-            if len(configs) < 1:
+            if not configs:
                 raise ValueError("Choose at least one service.")
             show_id = None
             if req.episode_id and (ep := await session.get(Episode, req.episode_id)):
@@ -73,10 +83,7 @@ class Comparer:
                     session.add(row)
                 row.cost_usd = round(row.cost_usd + spent, 6)
                 await session.commit()
-        return {
-            "lines": [{"position": ln.position, "start_ms": ln.start_ms, "source": ln.source, "now": ln.target} for ln in picked],
-            "services": results, "cost_usd": spent,
-        }
+        return req, picked, results, spent
 
     async def _one(self, cfg: ProviderConfig, target: str, source_lang: str | None, cues: list[BatchCue],
                    lookup: dict[int, BatchCue], order: list[int], glossary) -> dict:  # noqa: ANN001

@@ -132,7 +132,9 @@ SPECS: dict[str, Spec] = {
     "next_request_days": Spec(14, "int", min=1, max=90),
     "overseerr_url": Spec("", "url"),
     "overseerr_api_key": Spec("", "secret"),
-    # --- try one scene with several services, side by side
+    # --- say which model is the best quality, the best value and the cheapest
+    "recommend_enabled": Spec(True, "bool"),
+    # --- try one scene with several services, side by side, or as a blind test
     "compare_enabled": Spec(True, "bool"),
     # --- suggest Names and terms from the lines you correct
     "learn_enabled": Spec(True, "bool"),

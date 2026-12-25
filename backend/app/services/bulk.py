@@ -198,10 +198,10 @@ class Bulk:
             "services": [{"name": c.name, "model": c.model_name} for c in configs],
         }
 
-    async def models(self, source: Subtitle | None, media_type: str, level: str | None = None) -> list[dict]:
+    async def models(self, source: Subtitle | None, media_type: str, level: str | None = None, lines: int | None = None) -> list[dict]:
         """Every service and model this title could be translated with, and about what each would cost."""
         level = level or self.store["context_level"]
-        lines = count_lines(source, media_type)
+        lines = lines or count_lines(source, media_type)
         async with self.sessionmaker() as session:
             configs = await load_service_configs(session)
             if not configs:

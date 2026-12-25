@@ -14,6 +14,8 @@ from .services import auth
 from .services.checkup import Checkup
 from .services.retime import Retimer
 from .services.arrivals import ArrivalWatch
+from .services.advice import Advisor
+from .services.blind import BlindTests
 from .services.compare import Comparer
 from .services.automation import Automation
 from .services.budget import BudgetWatch
@@ -51,6 +53,8 @@ class Services:
     checkup: Checkup | None = None
     updater: Updater | None = None
     retimer: Retimer | None = None
+    advisor: Advisor | None = None
+    blind: BlindTests | None = None
 
 
 def get_services(request: Request) -> Services:

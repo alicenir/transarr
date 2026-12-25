@@ -1,5 +1,8 @@
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 export const count = (n: number) => n.toLocaleString("en");
+/** "about $0.60", or "less than $0.01", which needs no "about". */
+export const about = (n: number) => (n > 0 && n < 0.01 ? money(n) : `about ${money(n)}`);
+export const upper = (t: string) => t[0].toUpperCase() + t.slice(1);
 export const money = (n: number) => (n > 0 && n < 0.01 ? "less than $0.01" : `$${n.toFixed(2)}`);
 /** The API stores UTC; SQLite drops the offset. */
 export const when = (iso: string) => new Date(/[Z+]|-\d\d:\d\d$/.test(iso.slice(10)) ? iso : `${iso}Z`);

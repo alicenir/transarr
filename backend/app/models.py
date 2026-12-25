@@ -456,6 +456,21 @@ class StatTally(Base):
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
 
 
+class BlindTest(Base):
+    """A few models translated the same lines without their names. ``winner`` stays empty until someone chose."""
+
+    __tablename__ = "blind_tests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    request_id: Mapped[int] = mapped_column(Integer, index=True)  # whose lines; the history may be cleared since
+    title: Mapped[str] = mapped_column(String(600))
+    target_lang: Mapped[str] = mapped_column(String(15))
+    models_json: Mapped[str] = mapped_column(Text)  # in the order of the letters
+    winner: Mapped[str | None] = mapped_column(String(200))
+    same: Mapped[bool] = mapped_column(Boolean, default=False)  # nobody could tell: the winner is the cheapest
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+
+
 class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)

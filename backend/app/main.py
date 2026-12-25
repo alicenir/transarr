@@ -15,6 +15,7 @@ from .api import (
     routes_glossary,
     routes_library,
     routes_log,
+    routes_models,
     routes_notify,
     routes_backup,
     routes_queue,
@@ -49,6 +50,8 @@ from .services.translator import Translator
 from .services.undo import Undo
 from .services.upgrade import UpgradeWatch
 from .services.arrivals import ArrivalWatch
+from .services.advice import Advisor
+from .services.blind import BlindTests
 from .services.compare import Comparer
 from .services.listen import Listener
 from .services.watching import WatchingNext
@@ -167,7 +170,7 @@ async def build_services(
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
     return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer, Undo(sm, store),
-                    checkup, updater, Retimer(sm, store, translator, library.notify_written))
+                    checkup, updater, Retimer(sm, store, translator, library.notify_written), Advisor(sm, store, bulk), BlindTests(sm, comparer))
 
 
 @asynccontextmanager
@@ -206,7 +209,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="TransAI", version=__version__, lifespan=lifespan)
-    for r in (routes_system, routes_settings, routes_services, routes_library, routes_requests, routes_glossary,
+    for r in (routes_system, routes_settings, routes_services, routes_models, routes_library, routes_requests, routes_glossary,
               routes_queue, routes_story, routes_log, routes_screens, routes_webhooks, routes_notify, routes_backup):
         app.include_router(r.router)
 

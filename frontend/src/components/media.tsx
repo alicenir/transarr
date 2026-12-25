@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { api, useApi, type KeptList, type MediaItem, type ModelChoice, type Movie, type ReqStatus, type Sub, type TargetState } from "../lib/api";
-import { money, plural } from "../lib/format";
+import { about, plural, upper } from "../lib/format";
 import { Link } from "../lib/router";
 import { useLangs } from "../lib/langs";
 import { useLive } from "../lib/live";
+import { keyOf, PickButtons } from "./Advice";
 import { KeptOfTitle, usePutBack } from "./Kept";
 import { Button, Icon, Labeled, Modal, Spinner, TONE, useAction, useUi, type Tone } from "./ui";
 
@@ -106,9 +107,9 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
   const [sdh, setSdh] = useState("");
   const { data: models } = useApi<ModelChoice[]>(path ? `/${kind}/${item.id}/models?source_path=${encodeURIComponent(path)}` : null);
   const [picked, setPicked] = useState("");
-  const keyOf = (m: ModelChoice) => `${m.service_id}|${m.model}`;
   const model = models?.find((m) => (picked ? keyOf(m) === picked : m.usual));
-  const price = !model ? "" : model.cost_usd === null ? "No price is known for this model." : `About ${money(model.cost_usd)} for this title.`;
+  const price = !model ? "" : model.cost_usd === null ? "No price is known for this model." : `${upper(about(model.cost_usd))} for this title.`;
+  const ofShow = models?.find((m) => m.same_show); // the model the other episodes were translated with
   const exists = item.targets[target] && item.targets[target].state !== "missing";
   const there = item.subtitles.filter((s) => s.kind === "sidecar" && s.lang?.split("-")[0] === target.split("-")[0]);
   const theirs = there.length > 0 && !there.some((s) => s.created_by_us);
@@ -173,10 +174,15 @@ export function TranslateDialog({ kind, item, title, initial, onClose }: { kind:
         {targets.length > 1 && <Labeled label="To">{(id) => <select id={id} className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
           {targets.map(([t, st]) => <option key={t} value={t}>{name(t)}{st.state === "have" ? " (already present)" : ""}</option>)}
         </select>}</Labeled>}
+        {!!models?.length && <PickButtons models={models} chosen={model ? keyOf(model) : ""} onPick={setPicked} />}
+        {ofShow && model && ofShow.model !== model.model && <div className="flex flex-wrap items-center gap-3 rounded-ctl bg-s2 p-4">
+          <p className="min-w-0 flex-1 basis-60 text-sm text-soft">{plural(ofShow.same_show!, "other episode")} of this show {ofShow.same_show === 1 ? "was" : "were"} translated with {ofShow.name ?? ofShow.model}. Staying with it keeps names and tone the same.</p>
+          <Button className="bg-s3!" onClick={() => setPicked(keyOf(ofShow))}>Use the same</Button>
+        </div>}
         {!!models?.length && <Labeled label="AI model" hint={`${price}${picked ? " Only for this translation, your settings stay the same." : ""}`}>{(id) => <select id={id} className="field" value={picked || (model ? keyOf(model) : "")} onChange={(e) => setPicked(e.target.value)}>
           {[...new Set(models.map((m) => m.service_id))].map((sid) => {
             const of = models.filter((m) => m.service_id === sid);
-            return <optgroup key={sid} label={of[0].service}>{of.map((m) => <option key={m.model} value={keyOf(m)}>{m.model}{m.usual ? " (the usual one)" : ""}{m.cost_usd !== null ? `, about ${money(m.cost_usd)}` : ""}</option>)}</optgroup>;
+            return <optgroup key={sid} label={of[0].service}>{of.map((m) => <option key={m.model} value={keyOf(m)}>{m.model}{m.usual ? " (the usual one)" : ""}{m.cost_usd !== null ? `, ${about(m.cost_usd)}` : ""}</option>)}</optgroup>;
           })}
         </select>}</Labeled>}
         <Labeled label="Sound descriptions" hint="Lines such as [door slams] and speaker names.">{(id) => <select id={id} className="field" value={sdh} onChange={(e) => setSdh(e.target.value)}>

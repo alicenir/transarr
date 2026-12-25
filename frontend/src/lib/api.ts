@@ -30,7 +30,16 @@ export type ShowDetail = Omit<Show, "seasons"> & { seasons: Season[] };
 export interface Page<T> { total: number; page: number; size: number; items: T[] }
 export type FailKind = "off" | "cut" | "language" | "no_service" | "service" | "source" | "halfway" | "other";
 export interface OtherSource { path: string; lang: string | null; lang_name: string; caption: string; kind: "sidecar" | "embedded"; title: string | null }
-export interface ModelChoice { service_id: number; service: string; model: string; usual: boolean; cost_usd: number | null }
+export type PickLabel = "quality" | "value" | "cheapest";
+export interface ModelChoice {
+  service_id: number; service: string; model: string; usual: boolean; cost_usd: number | null;
+  name?: string; labels?: PickLabel[]; why?: string; seen?: "tested" | "used" | "new"; // only on the recommended ones
+  same_show?: number; // so many other episodes of this show were translated with it
+}
+export interface Advice {
+  picks: (ModelChoice & { name: string })[]; models: (ModelChoice & { name: string; test_usd: number | null })[]; test_lines: number;
+  tests: { id: number; title: string; winner: string; same: boolean; models: string[]; at: string }[];
+}
 export interface Req {
   problem?: FailKind | null; // only when it failed
   id: number; title: string; media_type: string; movie_id: number | null; episode_id: number | null;
@@ -79,7 +88,7 @@ export interface Settings {
   batch_api: "off" | "automatic" | "everything";
   listen_mode: "off" | "ask" | "auto"; listen_url: string; listen_api_key: Secret; listen_model: string; listen_price: number;
   next_enabled: boolean; next_plex: boolean; next_jellyfin: boolean; next_requests: boolean; next_episodes_ahead: number; next_request_days: number;
-  compare_enabled: boolean; learn_enabled: boolean; learn_min_count: number;
+  recommend_enabled: boolean; compare_enabled: boolean; learn_enabled: boolean; learn_min_count: number;
   human_arrival: "off" | "ask" | "human"; upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
   update_check: boolean; update_hook: Secret; update_auto: boolean;
   undo_enabled: boolean; undo_days: number;

@@ -68,6 +68,17 @@ glossary, story and the neighbouring lines.
 A separate subtitle file always comes before a text track inside the video. Reading a track means reading
 the whole video, minutes on a NAS, so it is only done when there is no file.
 
+## Which model to use
+
+- It recommends and never switches. The strongest reason is the person's own ear (a blind test), then the share of
+  lines that needed a look here, then a published score and the price.
+- The published score is a general one. No published Hebrew test covered the listed versions when it was added, so
+  the app says that a pick isn't tested here yet. Scores live in `advice.py` with their date and source; a score
+  that belongs to an earlier version carries that version's name into the reason.
+- In a blind test the server keeps which model is behind which letter, and doesn't send prices, times or failed
+  checks that could give it away. The first answer stays, because after it the names are known.
+- "About the same" counts for the cheapest model in the test: when you can't hear the difference, don't pay for it.
+
 ## Timing against the sound
 
 - A translation keeps the timing of its source, so a source made for another release wastes the money.

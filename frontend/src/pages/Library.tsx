@@ -2,7 +2,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } fro
 import { Poster, SmallPoster } from "../components/media";
 import { Button, Chips, Empty, Icon, LinkButton, Loading, PageHead, Problem, SearchField, TONE, useAction, type Tone } from "../components/ui";
 import { api, useApi, type Estimate, type ScopeBody, type Settings, type Wall, type WallItem } from "../lib/api";
-import { count, duration, money, plural } from "../lib/format";
+import { count, duration, about, plural } from "../lib/format";
 import { useTarget } from "../lib/langs";
 import { useDebounced, useLive } from "../lib/live";
 import { Link, setQuery, useLocation, useScrollMemory } from "../lib/router";
@@ -95,7 +95,7 @@ function PickBar({ picked, onClear }: { picked: WallItem[]; onClear: () => void 
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-20 px-3 pb-3 md:bottom-0 md:pb-6">
       <div role="region" aria-label="Selection" className="rise pointer-events-auto mx-auto flex max-w-[1360px] flex-wrap items-center gap-x-7 gap-y-3 rounded-card bg-s3 p-3 pl-5 shadow-[0_-20px_60px_#000] sm:p-4 sm:pl-6">
         <strong className="text-xl font-semibold">{count(titles)} selected</strong>
-        <span className="num text-soft">{est && p && `${plural(est.lines, "line")}, ${p.cost_usd === null ? "" : `about ${money(p.cost_usd)} and `}${duration(p.seconds)}`}</span>
+        <span className="num text-soft">{est && p && `${plural(est.lines, "line")}, ${p.cost_usd === null ? "" : `${about(p.cost_usd)} and `}${duration(p.seconds)}`}</span>
         <span className="flex w-full gap-3 sm:ml-auto sm:w-auto">
           <Button className="bg-s4!" onClick={onClear}>Clear</Button>
           <Button variant="primary" className="flex-1" onClick={() => translate(scope)}>Translate {count(titles)}</Button>

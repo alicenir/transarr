@@ -2,6 +2,17 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.0 (2026-12-25)
+
+- **Which model to use:** Settings, AI services now shows the best quality, the best value and the cheapest of your
+  models, with the reason and the price of a film. The same choices are in the window where you translate a title.
+- **Blind test:** a few models translate the same 30 lines and you read them without their names. Pick the one that
+  sounds best, and the recommendation follows your choice. You see the price before it starts.
+- **Your own numbers count:** how many lines of each model needed a look on your library is part of the reason.
+- **Same model for a show:** when you choose another model than the one the other episodes were translated with,
+  TransAI says so.
+- TransAI never changes your model by itself.
+
 ## 3.9.1 (2026-12-24)
 
 - **Better filter bars on a phone:** the bar in the Library (All, Missing, To check, Ready) now fits the screen, with

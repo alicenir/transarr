@@ -61,6 +61,8 @@ Any language works. Hebrew is the default, and right-to-left languages get speci
   subtitle made by a person. See [Automation](#automation).
 - **Hear about it.** Telegram or Discord tells you when a title is ready or something needs you. See
   [Notifications](#notifications).
+- **Know which AI to use.** TransAI recommends a model and says why, and a blind test shows which one sounds best to
+  you. See [Which model to use](#which-model-to-use).
 - **Follow the numbers.** Stats shows your library, your spending and each AI model. See [Stats](#stats).
 
 ### What it doesn't do
@@ -145,7 +147,8 @@ The first time you open TransAI, four short steps walk you through:
    folder names than TransAI does (for example `/data/movies` and `/media/movies`), the path mapping
    is detected by comparing real files.
 2. **Choose the AI that translates.** Pick a provider, paste the key, choose a model. The list shows
-   prices per million tokens; larger models cost more and usually translate better.
+   prices per million tokens; larger models cost more and usually translate better. Later,
+   [Which model to use](#which-model-to-use) recommends one.
 3. **Pick your languages.** What to translate to (Hebrew by default) and what to translate from
    (English by default).
 4. **Protect it with a login.** Optional, recommended if others can reach the address.
@@ -195,6 +198,10 @@ The page of one title.
 - **Translate again:** for a title that already has your language, on the movie's page and on each
   episode. Every line is asked for again and paid for again, so you get a new translation, not the
   saved one. You can start from another subtitle, for example one inside the video.
+- **Best quality, Best value, Cheapest** (in both windows): the recommended models, each with the reason and the
+  price of this title. Tap one to use it for this translation. When the other episodes of a show were translated with
+  another model, TransAI says so: staying with it keeps names and tone the same. See
+  [Which model to use](#which-model-to-use).
 - **AI model** (in both windows): the services from Settings with their models, each with an estimated price for
   this title. Pick a stronger one for a difficult film. It counts for this translation only; your
   settings stay the same, and your other services still step in if it fails.
@@ -435,6 +442,8 @@ Move them up or down to change the order.
   `http://host.docker.internal:11434/v1` for Ollama.
 - **Requests at once / per minute:** limits for providers with rate limits (0 means no limit).
 - **Prices per million tokens:** filled in for known models; only used for estimates.
+- **Which model to use:** the best quality, the best value and the cheapest of your models, and the blind test. See
+  [Which model to use](#which-model-to-use).
 
 ### General: languages and look
 
@@ -714,6 +723,34 @@ subtitle on its own. A file that is set aside is moved to the config folder, nev
 *Settings, Quality and glossary, Learned from your edits.* On by default. When you correct the same word
 the same way more than once on the check page, it is offered as a names-and-terms entry, with the likely
 original word picked from the source lines. Nothing changes until you press **Add**.
+
+### Which model to use
+
+*Settings, AI services, Which model to use.* On by default, and free. Out of the services you added, TransAI names three
+models and says why:
+
+- **Best quality:** for films with wordplay, slang or many characters.
+- **Best value:** the everyday choice. It costs clearly less than the best one and isn't far behind it.
+- **Cheapest:** fine if a few lines sound a bit rough.
+
+One model can be more than one of them. **Use it** makes a model the usual one. TransAI only recommends: it never
+changes your model by itself.
+
+What the reason is based on, the strongest first:
+
+1. **Your blind tests.** The model you picked most often is the best quality for you.
+2. **Your library.** How many lines of a model needed a look, once it has translated at least 500. With more than
+   one in ten, a model is no longer recommended for quality or value. This counts lines that look wrong, not how
+   natural they sound.
+3. **A general language score and the price.** The score comes from BenchLM (December 2026). It isn't about Hebrew
+   or subtitles, so "Not tested on your library yet" stands beside it. When only the version before a model has a
+   score, the reason says so.
+
+**Blind test:** press **Start a blind test**, choose a title you already translated and two to four models. The price is
+on the button. Every model translates the same 30 lines from a part with a lot of talking, and you read them as A, B and C.
+Press the letter that sounds best, or **About the same**; then the cheapest of them counts as the better buy. After that you
+see the names. A second test with another title makes the answer surer. The price counts toward the month, and your
+subtitle files don't change. The test has the same switch as [Compare services](#compare-services).
 
 ### Compare services
 

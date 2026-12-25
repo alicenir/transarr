@@ -160,8 +160,7 @@ async def _delete_subtitle(services: Services, owner: Movie | Episode, path: str
 async def _models(services: Services, owner: Movie | Episode | None, source_path: str | None) -> list[dict]:
     if owner is None:
         raise HTTPException(404, "That title is no longer in the library.")
-    source = next((s for s in owner.subtitles if s.path == source_path), None)
-    return await services.bulk.models(source, "movie" if isinstance(owner, Movie) else "episode")
+    return await services.advisor.for_title(owner, source_path)
 
 
 @router.get("/movies/{movie_id}/models")

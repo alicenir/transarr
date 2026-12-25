@@ -154,9 +154,12 @@ async def test_the_next_episode_is_translated_while_this_one_is_on(services, wor
     # it is on before it was translated: from now on the parts come early
     await services.store.update({"watch_mode": "auto"})
     px.video, px.at, px.n = videos[(2, 1)], 0, 50
+    run, held = services.translator.run_first, []
+    services.translator.run_first = held.append  # a quick computer would be done, and the mark gone, before we look
     assert [await services.watch.look() for _ in range(2)] == [0, 1]
     q = await _queued(services)
-    assert q[0][2] and [x[0] for x in q] == ["S02E01", "S02E02"]
+    assert q[0][2] and [x[0] for x in q] == ["S02E01", "S02E02"] and held == [1]
+    run(1)
     assert (await _done(services, 1)).status == "completed"
     await _wait(lambda: px.said)
 

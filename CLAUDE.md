@@ -101,5 +101,6 @@ frontend/src/            App.tsx, lib/, components/, pages/, settings/
   `TRANSARR_API`); `npm run build` type-checks and builds.
 - Container: `docker compose up -d --build` → http://localhost:8787
 - `.github/workflows/image.yml` runs the tests on every push; a push to `main` publishes
-  `ghcr.io/alicenir/transarr` (`latest` and the version). Raise the version with every release and write its
+  `ghcr.io/alicenir/transarr` (`latest` and the version). Raise the version with every release: the last number for
+  every normal update, new features too (3.10.0, 3.10.1, 3.10.2); a whole number (4.0.0) only for a major change. Write its
   notes in `CHANGELOG.md` (plain words, for the user): the app shows them, and GitHub makes the release page from them.

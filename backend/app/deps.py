@@ -29,6 +29,7 @@ from .services.translator import Translator
 from .services.undo import Undo
 from .services.updates import Updater
 from .services.upgrade import UpgradeWatch
+from .services.watchnow import WatchNow
 from .settings_store import SettingsStore
 
 
@@ -55,6 +56,7 @@ class Services:
     retimer: Retimer | None = None
     advisor: Advisor | None = None
     blind: BlindTests | None = None
+    watch: WatchNow | None = None
 
 
 def get_services(request: Request) -> Services:

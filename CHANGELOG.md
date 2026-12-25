@@ -2,6 +2,18 @@
 
 What changed in TransAI, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.1 (2026-12-25)
+
+- **Watch now (beta):** want to see a title that has no subtitle yet? Press the button under Watch now on its page. The
+  first 10 minutes are translated before everything else, and the rest follows while you watch.
+- If the title is already on in Plex or Jellyfin, it begins at the minute you're at.
+- Telegram or Discord tells you when you can start.
+- It can also start by itself when something plays, with a limit per day. That is off until you choose it in Settings,
+  Automation.
+- Jellyfin can load the subtitle by itself on some players. "Try it" in Settings is free and tells you whether yours
+  does. In Plex, stop and resume the video.
+- It is a beta: not every player has been tried yet.
+
 ## 3.10.0 (2026-12-25)
 
 - **Which model to use:** Settings, AI services now shows the best quality, the best value and the cheapest of your

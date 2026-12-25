@@ -109,6 +109,7 @@ SPECS: dict[str, Spec] = {
     "notify_batches": Spec(True, "bool"),
     "notify_sample_line": Spec(True, "bool"),
     "notify_budget": Spec(True, "bool"),
+    "notify_watch": Spec(True, "bool"),  # Watch now: the first part is ready
     "public_url": Spec("", "url"),  # how people reach TransAI, for links in messages
     # --- budget (off by default)
     "budget_enabled": Spec(False, "bool"),
@@ -132,6 +133,11 @@ SPECS: dict[str, Spec] = {
     "next_request_days": Spec(14, "int", min=1, max=90),
     "overseerr_url": Spec("", "url"),
     "overseerr_api_key": Spec("", "secret"),
+    # --- watch now (beta): the part someone is about to watch first. off | ask (a button) | auto (also when something is on)
+    "watch_mode": Spec("ask", "choice", ("off", "ask", "auto")),
+    "watch_minutes": Spec(10, "int", min=3, max=60),  # of film, translated before it is saved
+    "watch_per_day": Spec(5, "int", min=1, max=50),  # started by themselves
+    "watch_reload": Spec(False, "bool"),  # Jellyfin starts the video again at the same second to load the subtitle
     # --- say which model is the best quality, the best value and the cheapest
     "recommend_enabled": Spec(True, "bool"),
     # --- try one scene with several services, side by side, or as a blind test

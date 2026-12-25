@@ -37,7 +37,7 @@ from ..models import (
     Batch, Episode, HumanArrival, Movie, Service, StatDaily, Subtitle, TranslationCache, TranslationLine, TranslationRequest, WrittenFile,
 )
 from ..settings_store import SettingsStore
-from . import files, stats, story, sync, undo
+from . import ahead, files, stats, story, sync, undo
 from . import parser as P
 from .align import Fit, align
 from .credit import credit_text, free_slot
@@ -69,7 +69,7 @@ ACTIVE = ("pending", "in_progress")
 FINISHED = ("completed", "needs_review", "failed", "cancelled")
 RETRYABLE_FLAGS = ("service_error", "bad_json")
 #: these never replace a subtitle someone else put there in the meantime
-UNATTENDED = ("bulk", "automation", "webhook")
+UNATTENDED = ("bulk", "automation", "webhook", "watch")
 #: lines of context around a batch, per level (quick uses the numbers from the settings)
 CONTEXT_LINES = {"scene": (12, 6), "full": (8, 4)}
 PostWrite = Callable[[TranslationRequest], Awaitable[None]]
@@ -258,6 +258,7 @@ def request_summary(r: TranslationRequest) -> dict:
         "progress": r.progress,
         "waiting_until": r.wait_until.isoformat() if r.wait_until else None,
         "from_sound": is_sound(r.source_path),
+        "watch": json.loads(r.options_json or "{}").get("watch"),
         "done_lines": r.done_lines,
         "total_lines": r.total_lines,
         "flagged_lines": r.flagged_lines,
@@ -448,6 +449,9 @@ class Translator:
         self._workers: list[asyncio.Task] = []
         self.after_batch: list[Callable[[int], None]] = []  # a batch finished or stopped at its limit
         self._checks: dict[int, asyncio.Task] = {}  # timing checks of finished titles
+        self._extras: set[asyncio.Task] = set()  # titles someone is watching: they don't wait for a free worker
+        self.on_saved: Callable[[int, int, int, bool, bool], Awaitable[None]] | None = None  # Watch now: a part is on disk
+        self.on_dropped: Callable[[TranslationRequest], Awaitable[None]] | None = None  # that part was taken away again
         self._stopping = False
         self._sleep: float | None = None
         self.listener = None  # subtitles from the sound (services/listen.py), set by main
@@ -524,6 +528,8 @@ class Translator:
             while True:
                 self._wake.clear()
                 rid = await self.pick()
+                if rid is not None and rid in self._running:  # run_first took it while we looked
+                    continue
                 if rid is not None:
                     self._running[rid] = asyncio.current_task()  # type: ignore[assignment]
                     return rid
@@ -543,6 +549,7 @@ class Translator:
             if req is None or req.status not in ACTIVE:
                 return False
             req.status, req.completed_at, req.wait_until = "cancelled", utcnow(), None
+            await self._drop_ahead(session, req)
             await session.commit()
             self._publish(req)
         await self.cancel_provider_batch(req)
@@ -573,24 +580,35 @@ class Translator:
 
     async def _worker(self, n: int) -> None:
         while True:
-            request_id = await self._next()
-            task = asyncio.create_task(self.run(request_id))
-            self._running[request_id] = task
-            try:
-                await task
-            except asyncio.CancelledError:
-                # Shutdown cancels the worker and its request together. Never swallow that: the worker
-                # would loop forever, and the request must stay active so the next start resumes it.
-                if self._stopping or request_id not in self._cancelled:
-                    raise
-                await self._mark_cancelled(request_id)
-            except Exception:  # noqa: BLE001
-                log.exception("worker %d crashed on request %s", n, request_id)
-            finally:
-                self._cancelled.discard(request_id)
-                self._running.pop(request_id, None)
-                self._phase.pop(request_id, None)
-            await self._after_request(request_id)
+            await self._see_through(await self._next(), n)
+
+    async def _see_through(self, request_id: int, n: int, task: asyncio.Task | None = None) -> None:
+        task = task or asyncio.create_task(self.run(request_id))
+        self._running[request_id] = task
+        try:
+            await task
+        except asyncio.CancelledError:
+            # Shutdown cancels the worker and its request together. Never swallow that: the worker
+            # would loop forever, and the request must stay active so the next start resumes it.
+            if self._stopping or request_id not in self._cancelled:
+                raise
+            await self._mark_cancelled(request_id)
+        except Exception:  # noqa: BLE001
+            log.exception("worker %d crashed on request %s", n, request_id)
+        finally:
+            self._cancelled.discard(request_id)
+            self._running.pop(request_id, None)
+            self._phase.pop(request_id, None)
+        await self._after_request(request_id)
+
+    def run_first(self, request_id: int) -> None:
+        """Watch now: begin this one at once, beside whatever the workers are busy with."""
+        if request_id in self._running or self.paused or self._stopping:
+            return
+        task = self._running[request_id] = asyncio.create_task(self.run(request_id))
+        extra = asyncio.create_task(self._see_through(request_id, -1, task))
+        self._extras.add(extra)
+        extra.add_done_callback(self._extras.discard)
 
     def start(self) -> None:
         if not self._workers:
@@ -599,7 +617,7 @@ class Translator:
 
     async def stop(self) -> None:
         self._stopping = True
-        tasks = [*self._running.values(), *self._workers, *self._checks.values()]
+        tasks = [*self._running.values(), *self._workers, *self._extras, *self._checks.values()]
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -610,6 +628,7 @@ class Translator:
             req = await session.get(TranslationRequest, request_id)
             if req is not None and req.status in ACTIVE:
                 req.status, req.completed_at = "cancelled", utcnow()
+                await self._drop_ahead(session, req)
                 await session.commit()
                 self._publish(req)
 
@@ -751,6 +770,7 @@ class Translator:
                 req.status, req.error, req.completed_at = "failed", redact(plain_error(e))[:2000], utcnow()
                 _because(req, "no_service" if isinstance(e, NoServiceError) else "service" if isinstance(e, ServiceDownError)
                          else "source" if isinstance(e, (UserError, ListenError, OSError)) else None)
+                await self._drop_ahead(session, req)
                 await session.commit()
                 self._publish(req)
                 if isinstance(e, NoServiceError):
@@ -803,7 +823,8 @@ class Translator:
         usage: Usage, money: BatchMoney | None, show_id: int | None,
     ) -> story.StoryContext:
         target, level = req.target_lang, req.context_level
-        if level == "full" and not await story.already_read(session, target, req.movie_id, req.episode_id):
+        soon = "watch" in json.loads(req.options_json or "{}")  # someone is waiting: no time to read the whole film first
+        if level == "full" and not soon and not await story.already_read(session, target, req.movie_id, req.episode_id):
             self._phase[req.id] = "reading"
             self._publish(req)
             try:
@@ -1063,7 +1084,8 @@ class Translator:
         if opts.get("timing_src") != stamp or "lines" in (opts.get("moved") or {}):
             for k in ("timing", "moved", "timing_go", "track_off"):
                 opts.pop(k, None)
-            if self.store["check_timing"] and req.video_path and not in_video:  # a track inside the video always fits
+            # a track inside the video always fits; when someone waits to watch, the check comes afterwards
+            if self.store["check_timing"] and req.video_path and not in_video and "watch" not in opts:
                 self._phase[req.id] = "timing"
                 self._publish(req)
                 try:
@@ -1215,6 +1237,7 @@ class Translator:
                 continue
             todo.append(ln)
         await self._commit_progress(session, req, [ln for ln in lines if ln.cache_hit and ln.status == "ok"])
+        await self._save_ahead(session, req, lines)
 
         batches = story.split_batches(todo, int(s["batch_size"]), by_scene=ctx.level != "quick")
         ctx_before, ctx_after = CONTEXT_LINES.get(ctx.level, (int(s["context_before"]), int(s["context_after"])))
@@ -1225,6 +1248,8 @@ class Translator:
                                        usage, base_cost, keys, model, ctx_before, ctx_after)
             todo = [ln for ln in todo if ln.status == "pending"]  # what the job did not bring back goes the usual way
             batches = story.split_batches(todo, int(s["batch_size"]), by_scene=ctx.level != "quick")
+        if opts.get("watch"):
+            batches = ahead.in_order(batches, opts["watch"]["from"])
         sem = asyncio.Semaphore(max(1, get_settings().batch_parallelism))
         write_lock = asyncio.Lock()
 
@@ -1266,6 +1291,7 @@ class Translator:
                 req.tokens_in, req.tokens_out = usage.tokens_in, usage.tokens_out
                 req.cost_usd = round(base_cost + usage.cost_usd, 6)
                 await self._commit_progress(session, req, batch)
+                await self._save_ahead(session, req, lines)
 
         # let every answer that is already paid for arrive before stopping
         results = await asyncio.gather(*(one(b) for b in batches), return_exceptions=True)
@@ -1278,6 +1304,8 @@ class Translator:
 
     def _half_price(self, req: TranslationRequest, router: ProviderRouter) -> bool:
         mode = self.store["batch_api"]
+        if "watch" in json.loads(req.options_json or "{}"):  # it would come back tomorrow
+            return False
         if mode == "off" or router.primary is None or not router.primary.supports_batch:
             return False
         return mode == "everything" or req.trigger in ("automation", "webhook", "schedule") or req.batch_id is not None
@@ -1408,6 +1436,10 @@ class Translator:
                 raise ServiceDownError("No AI service answered. Check your services in Settings, then try again.")
             raise UserError("The AI service did not return a usable translation. Try again, or try another model.")
         written = await self._write(session, req, lines)
+        opts = json.loads(req.options_json or "{}")
+        watch = opts.pop("watch", None)
+        if watch:
+            req.options_json = json.dumps(opts)
         req.status = "needs_review" if to_check else "completed"
         req.completed_at = utcnow()
         req.progress = 100
@@ -1428,6 +1460,59 @@ class Translator:
                 await hook(req)
             except Exception as e:  # noqa: BLE001
                 log.warning("post-write hook failed for request %s: %s", req.id, redact(str(e)))
+        if watch:
+            self._tell_saved(req, watch, max(ln.end_ms for ln in lines), "until" not in watch, True)
+            if self.store["check_timing"] and req.video_path and probe_mod.split_embedded_ref(req.source_path)[1] is None and not is_sound(req.source_path):
+                self.start_timing_check(req)
+
+    # ------------------------------------------------------------------ Watch now
+    def _tell_saved(self, req: TranslationRequest, watch: dict, until: int, first: bool, whole: bool) -> None:
+        """In the background: translating never waits for a television."""
+        if self.on_saved is None:
+            return
+        task = asyncio.create_task(self.on_saved(req.id, watch["from"], until, first, whole))
+        self._extras.add(task)
+        task.add_done_callback(self._extras.discard)
+        task.add_done_callback(lambda t: t.cancelled() or t.exception() and log.warning("watch now: %s", redact(str(t.exception()))))
+
+    async def _save_ahead(self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine]) -> None:
+        """Save what can be watched already; the lines after it are still in their own language. Never over a file that was there."""
+        opts = json.loads(req.options_json or "{}")
+        watch = opts.get("watch")
+        if not watch or watch.get("blocked") or not any(ln.status == "pending" for ln in lines):
+            return  # with nothing left to do, the finished subtitle is saved right after this
+        had = watch.get("until")
+        until = ahead.ready_until(lines, watch["from"])
+        if not ahead.worth_saving(until, had or watch["from"], watch["step"], max(ln.end_ms for ln in lines)):
+            return
+        there = await asyncio.to_thread(Path(req.output_path).exists)
+        if (there and had is None) or await files.is_foreign(session, req.output_path):
+            watch["blocked"] = True
+        else:
+            await asyncio.to_thread(atomic_write, req.output_path, render(req, lines, self.store))
+            await files.remember(session, req)
+            watch["until"] = until
+        req.options_json = json.dumps(opts)
+        await session.commit()
+        self._publish(req)
+        if not watch.get("blocked"):
+            self._tell_saved(req, watch, until, had is None, False)
+
+    async def _drop_ahead(self, session: AsyncSession, req: TranslationRequest) -> None:
+        """It stopped halfway: half a translation must not stay behind under the name of a whole one. The caller commits."""
+        opts = json.loads(req.options_json or "{}")
+        if (opts.get("watch") or {}).pop("until", None) is None:
+            return
+        req.options_json = json.dumps(opts)
+        row = await session.get(WrittenFile, req.output_path)
+        if row is None or await files.is_foreign(session, req.output_path):
+            return
+        await asyncio.to_thread(Path(req.output_path).unlink, True)
+        await session.delete(row)
+        if self.on_dropped is not None:
+            task = asyncio.create_task(self.on_dropped(req))
+            self._extras.add(task)
+            task.add_done_callback(self._extras.discard)
 
     async def _write(self, session: AsyncSession, req: TranslationRequest, lines: list[TranslationLine]) -> bool:
         """Save the subtitle. Unattended work never replaces a file that isn't ours."""
@@ -1436,7 +1521,8 @@ class Translator:
             return False
         text, there = render(req, lines, self.store), Path(req.output_path)
         before = await asyncio.to_thread(there.read_bytes) if await asyncio.to_thread(there.is_file) else None
-        if before is not None and before.replace(b"\r\n", b"\n") != text.encode("utf-8"):  # a person's file, or an earlier translation
+        part = "until" in (json.loads(req.options_json or "{}").get("watch") or {}) and not foreign  # our own first part of it
+        if before is not None and not part and before.replace(b"\r\n", b"\n") != text.encode("utf-8"):  # a person's file, or an earlier translation
             await self._keep(session, req)
         await asyncio.to_thread(atomic_write, req.output_path, text)
         await files.remember(session, req)

@@ -1,6 +1,7 @@
 import { Arrivals } from "../components/Arrivals";
 import { useEffect, useState } from "react";
 import { Badges, DelayEditor, isActive, movieTitle, patchItem, Poster, StatusText, TranslateDialog, wants } from "../components/media";
+import { WatchNow } from "../components/WatchNow";
 import { StoryPanel } from "../components/StoryPanel";
 import { Button, Icon, Loading, PageHead, Problem, Toggle, useAction } from "../components/ui";
 import { api, useApi, type Episode, type Movie, type Season, type Settings, type ShowDetail, type Sub } from "../lib/api";
@@ -82,6 +83,7 @@ function MoviePage({ id }: { id: number }) {
         {src && <Button variant="primary" className="min-h-[60px] text-lg" onClick={() => (need && Object.values(m.targets).every((t) => t.state === "missing" || t.state === "have") ? translate({ movies: [id] }) : setDialog({ s: null }))}>{need ? `Translate to ${name}` : "Translate again"}</Button>}
       </Head>
       <Arrivals movieId={id} />
+      <WatchNow kind="movies" titles={[{ item: m, label: m.title }]} settings={settings} />
       <StoryPanel kind="movie" id={id} nonce={nonce} readFrom={src ? { id, label: "Read it now" } : null} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
         <section className="card">
@@ -140,6 +142,7 @@ function ShowPage({ id }: { id: number }) {
       <Head title={show.title} poster={show.poster_url} sub={`${show.year ? `${show.year}, ` : ""}${plural(show.episodes, "episode")}. ${show.missing ? `${show.missing} ${show.missing === 1 ? "needs" : "need"} ${wanted}.` : "Nothing is missing."}`}>
         {show.missing > 0 && <Button variant="primary" className="min-h-[60px] text-lg" onClick={() => translate({ shows: [id] })}>Translate {plural(show.missing, "episode")}</Button>}
       </Head>
+      <WatchNow kind="episodes" titles={show.seasons.flatMap((s) => s.episodes).map((e) => ({ item: e, label: `S${String(e.season_number).padStart(2, "0")}E${String(e.episode_number).padStart(2, "0")}${e.title ? ` · ${e.title}` : ""}` }))} settings={settings} />
       <section className="card">
         <h2 className="mb-2">Episodes</h2>
         {show.seasons.map((s) => (

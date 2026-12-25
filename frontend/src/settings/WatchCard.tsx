@@ -1,0 +1,69 @@
+import { useState } from "react";
+import { Button, Icon, Spinner, useAction, useUi } from "../components/ui";
+import { Beta } from "../components/WatchNow";
+import { api, useApi } from "../lib/api";
+import { Link } from "../lib/router";
+import { HELP } from "./help";
+import { Card, NumberRow, SelectRow, SwitchRow, useSettings } from "./store";
+
+interface OnNow { server: string; session: string; device: string; title: string; href: string | null; at: string; can_reload: boolean }
+
+export function WatchCard() {
+  const { s } = useSettings();
+  const plex = !!(s.plex_url && s.plex_api_key.set), jelly = !!(s.jellyfin_url && s.jellyfin_api_key.set);
+  return (
+    <Card title="Watch now" badge={<Beta />} help={HELP.watch_now} sub="For a title you want to see right away: the first minutes are translated before the rest, and the rest follows while you watch. This is new and not tried on every player yet.">
+      <SelectRow k="watch_mode" label="Use it" options={[
+        ["off", "Never"],
+        ["ask", "When I press the button on a title"],
+        ["auto", "Also by itself, when something plays"],
+      ]} hint={s.watch_mode !== "auto" ? undefined : plex || jelly ? "When something without a subtitle plays in Plex or Jellyfin, its translation starts. Each one uses your paid service, whoever is watching. Titles you left out of automatic translation are skipped, and the monthly budget counts." : undefined} />
+      {s.watch_mode === "auto" && !plex && !jelly && <p className="text-warn">Connect Plex or Jellyfin in Settings, <Link href="/settings/connections" className="underline">Connections</Link>, so TransAI can see what is playing.</p>}
+      {s.watch_mode !== "off" && (
+        <>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <NumberRow k="watch_minutes" label="Minutes to translate first" hint="Fewer is quicker, more gives you a longer start." min={3} max={60} />
+            {s.watch_mode === "auto" && <NumberRow k="watch_per_day" label="Started by itself, at most a day" min={1} max={50} />}
+          </div>
+          {jelly && <SwitchRow k="watch_reload" label="Jellyfin loads the subtitle by itself" hint="The video starts again at the same second, which interrupts it for a moment: once when the first part is ready, and once before that part runs out. Try it below first." />}
+          {plex && <p className="text-sm text-mute">Plex can&apos;t be told to load a new subtitle. Stop and resume the video when the first part is ready.</p>}
+          {(plex || jelly) && <Try jelly={jelly} />}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** What is on, and a free try of loading a subtitle on that television. */
+function Try({ jelly }: { jelly: boolean }) {
+  const { busy, run } = useAction();
+  const { ask } = useUi();
+  const [open, setOpen] = useState(false);
+  const { data, reload } = useApi<OnNow[]>(open ? "/watch/playing" : null);
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const go = async (p: OnNow) => {
+    if (!(await ask({ title: `Try it on ${p.device}?`, body: `${p.title} starts again at the same second with the subtitle it already has. It's free and changes no file, but whoever is watching sees it stop for a moment.`, confirm: "Try it" }))) return;
+    setSaid(null);
+    await run(p.session, async () => {
+      const { worked } = await api.post<{ worked: boolean }>("/watch/try", { session: p.session });
+      setSaid(worked ? { ok: true, text: `${p.device} loaded the subtitle by itself. You can switch it on.` } : { ok: false, text: `${p.device} did not load it. Leave the switch off, and stop and resume the video yourself.` });
+    });
+  };
+  return (
+    <div className="grid gap-3 rounded-ctl bg-s2 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1 basis-60"><h3 className="font-semibold">What is playing</h3><p className="mt-1 text-sm text-mute">{jelly ? "Play something in Jellyfin that already has a subtitle, then try whether your player loads it by itself. It's free." : "See whether TransAI knows what is on."}</p></div>
+        <Button className="bg-s3!" busy={busy === "look"} onClick={() => run("look", async () => { setSaid(null); if (open) await reload(); else setOpen(true); })}>{open ? "Look again" : "Look now"}</Button>
+      </div>
+      {open && !data && <Spinner />}
+      {data && !data.length && <p>Nothing is playing right now.</p>}
+      {data?.map((p) => (
+        <div key={p.server + p.session} className="flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-1 basis-60 wrap-anywhere">{p.href ? <Link href={p.href} className="hover:text-accent">{p.title}</Link> : p.title} <span className="text-mute">· {p.device}, {p.server}, at {p.at}{p.href ? "" : ". Not in your library here"}</span></p>
+          {p.can_reload && <Button className="bg-s3!" busy={busy === p.session} disabled={!!busy} onClick={() => go(p)}>Try it</Button>}
+        </div>
+      ))}
+      <div aria-live="polite">{said && <p className={`flex gap-2.5 ${said.ok ? "text-ok" : "text-warn"}`}><Icon name={said.ok ? "check" : "warn"} className="mt-0.5 shrink-0" />{said.text}</p>}</div>
+    </div>
+  );
+}

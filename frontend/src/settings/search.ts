@@ -39,6 +39,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["automation", "Translate automatically", "automatic schedule"],
   ["automation", "Translations per run, at most", "cap limit"],
   ["automation", "Wait for downloaded subtitles first", "delay hours bazarr"],
+  ["automation", "Watch now", "beta on the fly live while watching play plex jellyfin first minutes reload"],
   ["automation", "Watching next first", "plex on deck jellyfin next up overseerr jellyseerr requests priority continue watching"],
   ["automation", "When a person's subtitle turns up later", "human bazarr downloaded replace keep both"],
   ["automation", "When a video is replaced", "upgrade timing sync new copy release"],

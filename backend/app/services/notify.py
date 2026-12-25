@@ -24,6 +24,7 @@ from ..config import redact, register_secret
 from ..connectors import probe as probe_mod
 from ..models import Batch, Episode, Movie, Show, StatDaily, TranslationLine, TranslationRequest
 from ..settings_store import SettingsStore
+from .ahead import clock
 from .credit import model_name
 from .journal import Journal, Problem
 
@@ -249,6 +250,21 @@ class Notifier:
         if not self.store["notify_done"] or (req.batch_id and not self.store["notify_batch_titles"]):
             return
         self.later(lambda: self.title_message(req.id))
+
+    def watch_ready(self, request_id: int, start: int, until: int) -> None:
+        if self.store["notify_watch"]:
+            self.later(lambda: self.watch_message(request_id, start, until))
+
+    async def watch_message(self, request_id: int, start: int, until: int) -> Message | None:
+        async with self.sessionmaker() as session:
+            req = await session.get(TranslationRequest, request_id)
+            if req is None:
+                return None
+            lang = languages.name(req.target_lang)
+            part = f"from {clock(start)} to {clock(until)}" if start else f"for the first {clock(until)}"
+            return Message("▶️", req.title, f"{lang} is ready {part}. Start the video now, or stop and resume it, and choose {lang}.",
+                           footer="The rest is being translated.", link=self._link(f"/check/{req.id}"),
+                           poster_url=await self._poster_of(session, req.movie_id, req.episode_id))
 
     def batch_ended(self, batch_id: int) -> None:
         if self.store["notify_batches"]:

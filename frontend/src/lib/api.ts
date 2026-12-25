@@ -47,6 +47,8 @@ export interface Req {
   total_lines: number; flagged_lines: number; error: string | null; trigger: string; cost_usd: number;
   created_at: string | null; completed_at: string | null; context_level: Level; batch_id: number | null;
   waiting_until?: string | null; // a half-price batch job is out
+  watch?: { from: number; until?: number } | null; // Watch now: ready from here to there, in milliseconds
+  phase?: string | null;
   from_sound?: boolean; // the source is the video's sound, written down first
 }
 export type Level = "quick" | "scene" | "full";
@@ -88,6 +90,7 @@ export interface Settings {
   batch_api: "off" | "automatic" | "everything";
   listen_mode: "off" | "ask" | "auto"; listen_url: string; listen_api_key: Secret; listen_model: string; listen_price: number;
   next_enabled: boolean; next_plex: boolean; next_jellyfin: boolean; next_requests: boolean; next_episodes_ahead: number; next_request_days: number;
+  watch_mode: "off" | "ask" | "auto"; watch_minutes: number; watch_per_day: number; watch_reload: boolean; notify_watch: boolean;
   recommend_enabled: boolean; compare_enabled: boolean; learn_enabled: boolean; learn_min_count: number;
   human_arrival: "off" | "ask" | "human"; upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;
   update_check: boolean; update_hook: Secret; update_auto: boolean;

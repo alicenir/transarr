@@ -28,7 +28,7 @@ const dayName = (iso: string, unit: string, long = false) => {
   const s = d.toLocaleDateString("en", { month: "short", day: "numeric" });
   return unit === "week" && long ? `Week of ${s}` : s;
 };
-const TRIGGERS: Record<string, string> = { manual: "You, one title at a time", bulk: "You, in a bulk translation", automation: "Automatic translation", webhook: "A new download", schedule: "A schedule", api: "Another app" };
+const TRIGGERS: Record<string, string> = { manual: "You, one title at a time", bulk: "You, in a bulk translation", automation: "Automatic translation", webhook: "A new download", watch: "Watch now, by itself", schedule: "A schedule", api: "Another app" };
 
 export function StatsPage() {
   const { query } = useLocation();

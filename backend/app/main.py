@@ -25,6 +25,7 @@ from .api import (
     routes_settings,
     routes_story,
     routes_system,
+    routes_watch,
     routes_webhooks,
 )
 from .config import get_fernet, get_settings, setup_logging
@@ -55,6 +56,7 @@ from .services.blind import BlindTests
 from .services.compare import Comparer
 from .services.listen import Listener
 from .services.watching import WatchingNext
+from .services.watchnow import WatchNow
 from .settings_store import SettingsStore
 
 log = logging.getLogger("transarr")
@@ -169,8 +171,11 @@ async def build_services(
                            enabled=lambda: bool(store["update_check"]), quiet=True))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)
+    watch = WatchNow(sm, store, automation, translator, library.tell_media_servers, http)
+    watch.message = notifier.watch_ready
+    translator.on_saved, translator.on_dropped = watch.saved, after_write
     return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer, Undo(sm, store),
-                    checkup, updater, Retimer(sm, store, translator, library.notify_written), Advisor(sm, store, bulk), BlindTests(sm, comparer))
+                    checkup, updater, Retimer(sm, store, translator, library.notify_written), Advisor(sm, store, bulk), BlindTests(sm, comparer), watch)
 
 
 @asynccontextmanager
@@ -190,6 +195,7 @@ async def lifespan(app: FastAPI):
     recovered = await svc.translator.recover()
     svc.translator.start()
     svc.tasks.start()
+    svc.watch.begin()
     await svc.updater.settle()
     if not svc.store["onboarding_done"]:
         await svc.store.update({"notes_seen": __version__})  # a new install: nothing is new yet
@@ -197,6 +203,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        await svc.watch.stop()
         await svc.tasks.stop()
         await svc.upgrades.stop()
         await svc.updater.stop()
@@ -209,7 +216,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="TransAI", version=__version__, lifespan=lifespan)
-    for r in (routes_system, routes_settings, routes_services, routes_models, routes_library, routes_requests, routes_glossary,
+    for r in (routes_system, routes_settings, routes_services, routes_models, routes_watch, routes_library, routes_requests, routes_glossary,
               routes_queue, routes_story, routes_log, routes_screens, routes_webhooks, routes_notify, routes_backup):
         app.include_router(r.router)
 

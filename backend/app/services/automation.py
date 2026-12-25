@@ -165,7 +165,7 @@ class Automation:
                 source_lang=source.lang,
                 source_caption=source.caption,
                 trigger="automation",
-                options=dict(options or {}),
+                options={k: v for k, v in (options or {}).items() if k != "watch" or source.caption != "forced"},
             )
             out = output_path_for(self.store, spec)
             if out in blocked and (respect_rules or skip_blocked):

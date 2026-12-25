@@ -36,11 +36,12 @@ backend/app/services/    library (sync + path mapping), selection (what's missin
                          subtitle turns up), learn (terms from edits), compare (services side by side),
                          advice (which model to use and why), blind (the test without names),
                          watching (Plex/Jellyfin/Overseerr first), listen (subtitles from the sound),
+                         watchnow (beta: what is on in Plex/Jellyfin, first part first, loading it on the player), ahead (its order),
                          undo (30 days of replaced and deleted files), checkup (nightly look at the files
                          already there), updates (is there a new version, and installing it through Portainer's webhook),
                          notes (release notes from CHANGELOG.md)
 backend/app/api/         routes_{system,settings,services,models,library,requests,queue,story,screens,log,
-                         glossary,webhooks,notify,backup}.py
+                         glossary,webhooks,notify,backup,watch}.py
 backend/tests/           pytest, no network (httpx.MockTransport)
 frontend/src/            App.tsx, lib/, components/, pages/, settings/
 ```

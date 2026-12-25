@@ -184,3 +184,88 @@ class OverseerrClient(ArrClient):
                 seasons = tuple(s.get("seasonNumber") for s in r.get("seasons") or [] if s.get("seasonNumber") is not None)
                 out.append(Upcoming("show", tvdb=m["tvdbId"], seasons=seasons, source="Requested"))
         return out
+
+
+# ---------------------------------------------------------------- what is on right now
+@dataclass(frozen=True)
+class Playing:
+    """A video that is on somewhere, as Plex or Jellyfin reports it."""
+
+    server: str  # "Plex" or "Jellyfin"
+    session: str
+    kind: str  # "movie" or "episode"
+    file: str
+    item: str  # the server's own id of the video
+    position_ms: int
+    duration_ms: int
+    device: str
+    paused: bool = False
+    remote: bool = False  # it takes orders: start this video again with that subtitle
+    media: str | None = None  # Jellyfin: which copy of the video
+    audio: int | None = None  # the how-manieth sound track is on, counted from 0
+    subtitle: int | None = None  # Jellyfin: number of the subtitle that is on
+
+
+def _nth(streams: list[dict], kind: str, index: int | None) -> int | None:
+    """Tracks are numbered anew when a subtitle is added, so remember "the second sound track" instead."""
+    same = [s.get("Index") for s in streams if s.get("Type") == kind]
+    return same.index(index) if index in same else None
+
+
+async def plex_playing(client: PlexClient) -> list[Playing]:
+    data = await client.get("/status/sessions")
+    out = []
+    for m in (data or {}).get("MediaContainer", {}).get("Metadata", []):
+        kind = {"movie": "movie", "episode": "episode"}.get(m.get("type", ""))
+        parts = [p["file"] for media in m.get("Media", []) for p in media.get("Part", []) if p.get("file")]
+        player = m.get("Player") or {}
+        if kind and parts:
+            out.append(Playing(
+                "Plex", str((m.get("Session") or {}).get("id") or m.get("sessionKey") or player.get("machineIdentifier") or ""), kind, parts[0],
+                str(m.get("ratingKey") or ""), int(m.get("viewOffset") or 0), int(m.get("duration") or 0),
+                player.get("title") or player.get("product") or "Plex", player.get("state") == "paused",
+            ))
+    return out
+
+
+async def jellyfin_playing(client: JellyfinClient) -> list[Playing]:
+    out = []
+    for s in await client.get("/Sessions") or []:
+        it, state = s.get("NowPlayingItem") or {}, s.get("PlayState") or {}
+        kind = {"Movie": "movie", "Episode": "episode"}.get(it.get("Type", ""))
+        if not kind or not it.get("Id"):
+            continue
+        file = it.get("Path") or (await jellyfin_item(client, it["Id"])).get("Path") or ""
+        if file:
+            out.append(Playing(
+                "Jellyfin", str(s.get("Id") or ""), kind, file, str(it["Id"]), int(state.get("PositionTicks") or 0) // 10_000,
+                int(it.get("RunTimeTicks") or 0) // 10_000, s.get("DeviceName") or s.get("Client") or "Jellyfin", bool(state.get("IsPaused")),
+                bool(s.get("SupportsMediaControl") or s.get("SupportsRemoteControl")), state.get("MediaSourceId"),
+                _nth(it.get("MediaStreams") or [], "Audio", state.get("AudioStreamIndex")), state.get("SubtitleStreamIndex"),
+            ))
+    return out
+
+
+async def jellyfin_item(client: JellyfinClient, item: str) -> dict:
+    data = await client.get("/Items", ids=item, fields="Path,MediaStreams")
+    return next(iter((data or {}).get("Items") or []), {})
+
+
+async def jellyfin_look_again(client: JellyfinClient, item: str) -> None:
+    """One video, at once. The usual "this folder changed" waits a minute before Jellyfin acts on it."""
+    await client.request("POST", f"/Items/{item}/Refresh", params={"metadataRefreshMode": "Default", "imageRefreshMode": "Default"})
+
+
+async def jellyfin_say(client: JellyfinClient, session: str, text: str) -> None:
+    await client.request("POST", f"/Sessions/{session}/Message", json={"Header": "TransAI", "Text": text, "TimeoutMs": 10_000})
+
+
+async def jellyfin_restart(client: JellyfinClient, p: Playing, streams: list[dict], subtitle: int) -> None:
+    """Start the same video again at the same second, with this subtitle and the same sound track."""
+    params: dict = {"playCommand": "PlayNow", "itemIds": p.item, "startPositionTicks": p.position_ms * 10_000, "subtitleStreamIndex": subtitle}
+    sound = [s.get("Index") for s in streams if s.get("Type") == "Audio"]
+    if p.audio is not None and p.audio < len(sound):
+        params["audioStreamIndex"] = sound[p.audio]
+    if p.media:
+        params["mediaSourceId"] = p.media
+    await client.request("POST", f"/Sessions/{p.session}/Playing", params=params, attempts=1)

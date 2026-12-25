@@ -6,6 +6,7 @@ import { Link } from "../lib/router";
 import { LEVELS } from "../lib/scope";
 import { Card, NumberRow, ScheduleRow, SelectRow, SwitchRow, useSettings } from "./store";
 import { HELP } from "./help";
+import { WatchCard } from "./WatchCard";
 
 // ---------------------------------------------------------------- languages
 export function LangList({ k, label, hint }: { k: "source_languages" | "target_languages"; label: string; hint: string }) {
@@ -144,6 +145,7 @@ export function Automation() {
           <NumberRow k="show_delay_hours" label="Hours to wait for episodes" min={0} max={1440} />
         </div>
       </Card>
+      <WatchCard />
       <WatchingNext />
       <Card title="When a person's subtitle turns up later" help={HELP.human} sub="Bazarr may find a human-made subtitle after TransAI translated the title. It can sit next to TransAI's, or be saved over it.">
         <SelectRow k="human_arrival" label="What to do" hint="TransAI's own can always be saved again from its lines, and someone else's file is never deleted." options={[

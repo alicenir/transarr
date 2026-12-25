@@ -19,7 +19,7 @@ from ..settings_store import SettingsStore
 from .journal import Journal, Problem
 
 log = logging.getLogger(__name__)
-AUTOMATIC = ("automation", "webhook", "schedule")
+AUTOMATIC = ("automation", "webhook", "schedule", "watch")
 
 
 def month_key(now: datetime | None = None) -> str:

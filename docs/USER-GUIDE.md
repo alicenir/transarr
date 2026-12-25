@@ -63,6 +63,8 @@ Any language works. Hebrew is the default, and right-to-left languages get speci
   [Notifications](#notifications).
 - **Know which AI to use.** TransAI recommends a model and says why, and a blind test shows which one sounds best to
   you. See [Which model to use](#which-model-to-use).
+- **Start watching sooner (beta).** The first minutes of a title are translated before the rest, so you can press play
+  while the rest follows. See [Watch now (beta)](#watch-now-beta).
 - **Follow the numbers.** Stats shows your library, your spending and each AI model. See [Stats](#stats).
 
 ### What it doesn't do
@@ -225,6 +227,8 @@ The page of one title.
   - **Read it now** (for a show: **Read season 1, episode 1**): the AI reads the subtitles once (about a
     minute) and fills this in. **Read again** after a correction to the subtitle. The Full story level
     does this on its own when it translates.
+- **Watch now (beta):** translates the first minutes before the rest, so you can start soon. For a show, choose the
+  episode. See [Watch now (beta)](#watch-now-beta).
 
 ## 6. Translating many titles at once
 
@@ -496,7 +500,8 @@ them on its own.
   Paste it and press **Turn on and send a test**.
 - **What to send:** a title is ready (with the poster, lines, lines to check, cost, model, time,
   timing and which subtitle it came from), a sample line, failures, problems that need you, and one
-  summary per bulk translation (plus each title in it, if you want).
+  summary per bulk translation (plus each title in it, if you want). With Watch now (beta), also when the first part
+  is ready.
 - **Link in the messages:** TransAI's address as your phone reaches it, for the button that opens the
   title. **Use** fills in the address you're on.
 
@@ -651,6 +656,10 @@ For a group or channel, the bot has to be a member.
 **Portainer installed an old version.** Remove the image `ghcr.io/alicenir/transarr:latest` (or `transarr:latest`)
 under **Images** and deploy again.
 
+**I pressed Watch now, but my player shows no Hebrew.** Players read a subtitle when the video starts. Stop the video,
+resume it and choose the subtitle. In the part that isn't ready yet you see the original language; stop and resume
+once more when the title page says that the whole subtitle is ready.
+
 **Something else.** Open **Log** in the menu. Every failure there says what happened and what to do.
 The container log (`docker logs transarr`) has the technical detail; set `TRANSARR_LOG_LEVEL=DEBUG` for
 more.
@@ -765,6 +774,37 @@ month. **Make it the main service** moves the one you liked to the top.
 watch: Plex On Deck, Jellyfin Next Up and Continue Watching, and the next episodes after those, plus
 recent Overseerr or Jellyseerr requests (add Overseerr under Connections). The usual rules still apply:
 the wait for a human subtitle, the cap per run, and files that already exist.
+
+### Watch now (beta)
+
+*Settings, Automation, Watch now.* For a title without a subtitle that you want to see right away. This is a beta: it
+works, but it isn't tried on every player yet.
+
+1. Open the movie or show and press the button under **Watch now**. If the title is already on in Plex or Jellyfin,
+   TransAI begins at that minute.
+2. It goes before everything else in the queue. When the first 10 minutes are translated, the file is saved and the page
+   says from where to where you can watch. Telegram or Discord tells you too.
+3. Start the video, or stop and resume it, and choose the subtitle. TransAI goes on translating and saves again after
+   every 10 minutes. Lines that aren't ready yet show in the original language.
+4. Stop and resume once more later, to load the rest.
+
+The settings:
+
+- **Use it:** never, when you press the button (the start setting), or also by itself when something without a subtitle
+  plays in Plex or Jellyfin. By itself skips titles that you left out of automatic translation, doesn't start in the
+  last five minutes of a video, and counts toward the monthly budget.
+- **Minutes to translate first:** fewer is quicker, more gives you a longer start.
+- **Started by itself, at most a day:** 5 unless you change it.
+- **Jellyfin loads the subtitle by itself:** off. Jellyfin starts the video again at the same second with the subtitle on:
+  once for the first part, and once before that part runs out. Not every player does this. Play something that already
+  has a subtitle, press **Look now** and then **Try it**: it's free and tells you whether yours does. Plex can't be
+  told to load a new subtitle, so there you stop and resume.
+
+Good to know: it costs about the same as an ordinary translation. Half price isn't used, because the answer would come
+too late, and the film isn't read as a whole first, so check the he and she forms if that matters to you. The timing
+check runs after the translation instead of before it. If you cancel or the translation fails, the unfinished file is
+removed. A file that was already there is never replaced by an unfinished one. For a title with the text only inside the
+video, TransAI has to read the whole video first, which can take a few minutes.
 
 ### Half price, slower
 

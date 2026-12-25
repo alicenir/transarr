@@ -48,12 +48,12 @@ export function SavePill() {
   );
 }
 
-export function Card({ title, help, sub, action, children }: { title: string; help: HelpText; sub?: ReactNode; action?: ReactNode; children: ReactNode }) {
+export function Card({ title, badge, help, sub, action, children }: { title: string; badge?: ReactNode; help: HelpText; sub?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="card">
       <div className="mb-4 flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1 basis-56">
-          <div className="flex items-center gap-1"><h2 className="min-w-0">{title}</h2><Help about={title} text={help} /></div>
+          <div className="flex items-center gap-1"><h2 className="min-w-0">{title}{badge && <> {badge}</>}</h2><Help about={title} text={help} /></div>
           {sub && <div className="mt-1.5 max-w-[65ch] text-mute">{sub}</div>}
         </div>
         {action}

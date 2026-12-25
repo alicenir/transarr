@@ -79,6 +79,19 @@ the whole video, minutes on a NAS, so it is only done when there is no file.
   checks that could give it away. The first answer stays, because after it the names are known.
 - "About the same" counts for the cheapest model in the test: when you can't hear the difference, don't pay for it.
 
+## Watch now (beta)
+
+- Players read a subtitle file once, when the video starts. So the file is saved in parts, and someone has to load it
+  again; there is no way to add lines to a film that is on. Jellyfin can be told to start the video again at the same
+  second with the subtitle on, but clients differ, so it's off until the free try on that player worked. TransAI looks
+  afterwards whether the subtitle is really on, and otherwise puts a line on the screen. Plex has no such command.
+- Lines that aren't ready stay in the source language in the saved part, so nobody watches a silent stretch. That is only
+  allowed while the request runs: when it fails or is cancelled, the part is taken away, unless someone changed it.
+- A part is never saved over a file that was there before. The finished file replaces our own part without a copy for
+  undo, because half a translation isn't something to go back to.
+- It runs beside the workers and doesn't wait for one: a bulk run must not keep someone waiting on the couch.
+- By itself it waits for two looks 20 seconds apart, so a wrong button in the player costs nothing.
+
 ## Timing against the sound
 
 - A translation keeps the timing of its source, so a source made for another release wastes the money.

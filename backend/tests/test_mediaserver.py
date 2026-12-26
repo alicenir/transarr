@@ -71,5 +71,6 @@ async def test_emby_has_its_own_connection(client, world):
     world.extra["other.test"] = lambda req: httpx.Response(200, json={"ProductName": "Jellyfin Server", "Version": "10.10.7"})
     r = (await client.post("/api/connections/test", json={**test, "url": "http://other.test"})).json()
     assert r["app"] == "Jellyfin"  # the page says that this is the address of Jellyfin
-    await client.put("/api/settings", json={"emby_api_key": "emby-key-123456"})
-    assert "emby-key-123456" not in (await client.get("/api/settings")).text
+    assert (await client.patch("/api/settings", json={"emby_api_key": "emby-key-123456"})).status_code == 200
+    shown = await client.get("/api/settings")
+    assert shown.json()["emby_api_key"]["set"] and "emby-key-123456" not in shown.text

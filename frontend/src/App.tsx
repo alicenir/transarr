@@ -84,7 +84,6 @@ function Foot() {
 
 function SideMenu({ user, onSignOut }: { user: string | null; onSignOut: () => void }) {
   const { items } = useNav();
-  const { connected } = useLiveStatus();
   const link = (n: (typeof items)[number]) => (
     <Link key={n.href} href={n.href} aria-current={n.current ? "page" : undefined} className={`press flex min-h-12 items-center gap-3 rounded-ctl px-3.5 font-medium ${n.current ? "bg-s2 text-text" : "text-soft hover:bg-s1 hover:text-text"}`}>
       <Icon name={n.icon} /><span className="min-w-0 flex-1 truncate">{n.label}</span>{!!n.badge && <Badge n={n.badge} tone={n.tone ?? ""} hint={n.hint ?? ""} />}
@@ -100,10 +99,13 @@ function SideMenu({ user, onSignOut }: { user: string | null; onSignOut: () => v
       </nav>
       <div className="mt-auto flex flex-col gap-2.5">
       <Foot />
-      <div className="flex flex-col gap-2 rounded-ctl bg-s1 p-3.5 text-sm">
-        <p className={`flex items-center gap-2 ${connected ? "text-soft" : "text-warn"}`}><span aria-hidden className={`h-2 w-2 rounded-full ${connected ? "bg-ok" : "bg-warn"}`} />{connected ? "Live updates on" : "Reconnecting"}</p>
-        {user && <button type="button" onClick={onSignOut} className="press -mx-1 min-h-11 rounded-chip px-1 text-left text-mute hover:text-text">Sign out {user}</button>}
-      </div>
+      {user && (
+        <div className="flex items-center gap-3 border-t border-line pt-3 pl-2">
+          <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-s3 font-semibold text-accent">{[...user][0]?.toUpperCase()}</span>
+          <span className="min-w-0 flex-1 truncate font-medium" title={user}>{user}</span>
+          <button type="button" aria-label="Sign out" title="Sign out" onClick={onSignOut} className="press grid h-12 w-12 shrink-0 place-items-center rounded-ctl text-mute hover:bg-s2 hover:text-text"><Icon name="signout" /></button>
+        </div>
+      )}
       </div>
     </aside>
   );

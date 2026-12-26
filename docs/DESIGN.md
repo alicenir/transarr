@@ -159,6 +159,22 @@ the whole video, minutes on a NAS, so it is only done when there is no file.
 - TransArr remembers each file it wrote with a fingerprint. Only those files, unchanged, inside the
   library folders, and without their video, are ever offered for deletion.
 
+## Media folders
+
+Not everyone runs Radarr and Sonarr, so TransArr can also read a library from plain folders. The same tables, pages and
+queue serve both; only the way a title gets in differs.
+
+- **Names are read, not guessed.** A file whose name doesn't say what it is goes on a short list for the person. A wrong
+  guess would give the translator the wrong story and the wrong characters.
+- **The person sees the result first.** Adding the wrong folder should cost nothing, so there is a preview.
+- **Looking on a schedule, not watching for changes.** File events don't arrive from network shares, which is where most
+  of these libraries are. A file counts as finished when it has stopped growing.
+- **A folder that vanishes isn't a deleted library.** If a folder can't be read, or many titles are gone at once, the
+  titles are held and TransArr asks, as with Radarr and Sonarr.
+- **Docker mounts the share, not TransArr.** Mounting from inside would need extra rights for the container and the
+  password in our database. TransArr writes the text for the compose file instead.
+- **Posters are optional.** TMDB asks every app for a key and a credit, so each user brings a free key of their own.
+
 ## The log
 
 Written for people: what failed, in plain words, and what to do, with a button that does it. Entries

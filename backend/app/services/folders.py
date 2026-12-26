@@ -683,6 +683,8 @@ class FolderService:
                     movies=sum(1 for x, f, n in named if x.id == r.id and n.kind == "movie" and f.path not in growing),
                     episodes=len(mine_eps), shows=len({n.key for n in mine_eps}),
                 )
+                if walks[r.id].error and r.looked_at:  # its titles stay, so the last numbers do too
+                    state[r.id] = {**json.loads(r.state_json or "{}"), "error": walks[r.id].error}
                 r.state_json = json.dumps(state[r.id], ensure_ascii=False)
                 if not walks[r.id].error:
                     r.looked_at = utcnow()

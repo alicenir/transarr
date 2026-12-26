@@ -16,14 +16,14 @@ export interface MediaItem {
   subtitles: Sub[]; targets: Record<string, TargetState>; source: Sub | null; file_path?: string | null;
 }
 export interface Movie extends MediaItem {
-  title: string; year: number | null; poster_url: string | null; delay_hours: number | null;
+  title: string; year: number | null; poster_url: string | null; delay_hours: number | null; from_folder: boolean;
   remote_path?: string | null; requests?: Req[];
 }
 export interface Episode extends MediaItem { season_number: number; episode_number: number; air_date: string | null }
 export interface Season { id: number; number: number; monitored: boolean; include: boolean; missing: number; episodes: Episode[] }
 export interface Show {
   id: number; title: string; year: number | null; poster_url: string | null; monitored: boolean; include: boolean;
-  delay_hours: number | null; episodes: number; missing: number; translating: number; needs_review: number;
+  from_folder: boolean; delay_hours: number | null; episodes: number; missing: number; translating: number; needs_review: number;
   no_source: number; file_missing: number; seasons: number;
 }
 export type ShowDetail = Omit<Show, "seasons"> & { seasons: Season[] };
@@ -77,6 +77,7 @@ export interface Settings {
   source_languages: string[]; target_languages: string[]; first_target_only: boolean;
   output_format: string; rtl_mode: RtlMode; write_bom: boolean; max_line_chars: number; max_lines: number; subtitle_tag: string; add_credit: boolean; check_timing: boolean; match_track: boolean;
   sdh_mode: string; prefer_non_sdh_source: boolean; use_embedded_subtitles: boolean; count_embedded_targets: boolean;
+  folders_schedule: string; folders_held: string[]; tmdb_api_key: Secret;
   movies_schedule: string; shows_schedule: string; leftovers_mode: "ask" | "delete"; movies_held: string[]; shows_held: string[];
   context_level: Level; automation_enabled: boolean; automation_schedule: string; max_translations_per_run: number;
   movie_delay_hours: number; show_delay_hours: number;
@@ -130,6 +131,22 @@ export interface CheckedFile {
 }
 export interface CheckupList { enabled: boolean; checked: number; timing: boolean; waiting: number; files: CheckedFile[] }
 export type RtlMode = "strong" | "standard" | "plain" | "flipped";
+
+// ---------------------------------------------------------------- media folders
+export type FolderKind = "movies" | "shows" | "mixed";
+export interface UnknownFile { path: string; name: string; needs: "show" | "episode" | "movie" | "kind"; why: string }
+export interface MediaFolder {
+  id: number; path: string; kind: FolderKind; looked_at: string | null; movies: number; shows: number; episodes: number;
+  unknown: UnknownFile[]; unknown_count: number; waiting: number; left_out: number; elsewhere: number; error: string | null;
+}
+export interface FolderList { folders: MediaFolder[]; looking: boolean }
+export interface FolderPreview {
+  path: string; kind: FolderKind; files: number; elsewhere: number; can_write: boolean;
+  movies: { title: string; year: number | null; name: string }[]; movie_count: number;
+  shows: { title: string; year: number | null; seasons: number; episodes: number }[]; show_count: number; episode_count: number;
+  unknown: UnknownFile[]; unknown_count: number;
+}
+export interface TmdbHit { tmdb_id: number; title: string; year: number | null; poster_url: string | null }
 
 // ---------------------------------------------------------------- library wall
 export type WallState = "busy" | "need" | "check" | "wrong" | "none" | "lost" | "ready" | "off";
@@ -198,7 +215,7 @@ export interface Dashboard {
     completed_at: string | null; poster_url: string | null; show_id: number | null; movie_id: number | null }[];
 }
 export interface Status {
-  version: string; update: string | null; whats_new: boolean; updating: string | null; update_problem: string | null; ffprobe: boolean; media_dir: string; media_dir_exists: boolean; radarr: boolean; sonarr: boolean; bazarr: boolean;
+  version: string; update: string | null; whats_new: boolean; updating: string | null; update_problem: string | null; ffprobe: boolean; media_dir: string; media_dir_exists: boolean; radarr: boolean; sonarr: boolean; bazarr: boolean; folders: boolean;
   services: number; active: number; paused: boolean; open_failures: number; target_languages: string[];
   budget: BudgetView | null;
 }

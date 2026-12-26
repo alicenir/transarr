@@ -11,7 +11,8 @@ export interface LiveEvents {
   "library.changed": { kind: "movies" | "shows" };
   "batch.changed": { id: number; status: string };
   "queue.changed": { paused: boolean };
-  "sync.progress": { kind: "movies" | "shows"; done: number; total: number };
+  "folders.changed": object;
+  "sync.progress": { kind: "movies" | "shows" | "folders"; done: number; total: number };
   "leftovers.changed": object;
   "checkup.changed": { found: number };
   "arrivals.changed": object;

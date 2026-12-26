@@ -8,8 +8,9 @@ import { api, useApi, type Episode, type Movie, type Season, type Settings, type
 import { ago, plural } from "../lib/format";
 import { useLangs, useTarget } from "../lib/langs";
 import { useDebounced, useLive } from "../lib/live";
-import { Link } from "../lib/router";
+import { Link, navigate } from "../lib/router";
 import { translate } from "../lib/scope";
+import { RenameTitle } from "../settings/Folders";
 
 const back = { href: "/", label: "Library" };
 export const TitlePage = ({ kind, id }: { kind: "movie" | "show"; id: number }) => (kind === "movie" ? <MoviePage id={id} /> : <ShowPage id={id} />);
@@ -30,6 +31,17 @@ function Auto({ include, delay, fallback, onInclude, onDelay }: { include: boole
       <div className="flex items-center gap-3"><span className="flex-1">Translate this on its own, and count it as missing</span><Toggle label="Include in automatic translation" checked={include} onChange={onInclude} /></div>
       <DelayEditor value={delay} fallback={fallback} onSave={onDelay} />
     </section>
+  );
+}
+
+/** Only for titles from a media folder: their name was read from the file, which can go wrong. */
+function Correct({ kind, id, title, year, settings, reload }: { kind: "movie" | "show"; id: number; title: string; year: number | null; settings: Settings | null; reload: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button icon="edit" className="min-h-[60px]" onClick={() => setOpen(true)}>Correct the title</Button>
+      {open && <RenameTitle kind={kind} id={id} title={title} year={year} canSearch={!!settings?.tmdb_api_key.set} onClose={() => setOpen(false)} onDone={(joins) => { setOpen(false); if (joins) navigate("/"); else void reload(); }} />}
+    </>
   );
 }
 
@@ -81,6 +93,7 @@ function MoviePage({ id }: { id: number }) {
         {check && <Link href={`/check/${check.id}`} className="inline-flex min-h-[60px] items-center rounded-ctl bg-s2 px-5 font-semibold text-warn">Check {plural(check.flagged, "line")}</Link>}
         {!src && need && !m.file_missing && settings && settings.listen_mode !== "off" && <Button variant="primary" className="min-h-[60px] text-lg" busy={busy === "listen"} onClick={() => run("listen", () => listen(`/movies/${id}/translate`, reload))}>Make subtitles from the sound</Button>}
         {src && <Button variant="primary" className="min-h-[60px] text-lg" onClick={() => (need && Object.values(m.targets).every((t) => t.state === "missing" || t.state === "have") ? translate({ movies: [id] }) : setDialog({ s: null }))}>{need ? `Translate to ${name}` : "Translate again"}</Button>}
+        {m.from_folder && <Correct kind="movie" id={id} title={m.title} year={m.year} settings={settings} reload={reload} />}
       </Head>
       <Arrivals movieId={id} />
       <WatchNow kind="movies" titles={[{ item: m, label: m.title }]} settings={settings} />
@@ -90,7 +103,8 @@ function MoviePage({ id }: { id: number }) {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2>Subtitles</h2><Button busy={busy === "rescan"} onClick={() => run("rescan", async () => { await api.post(`/movies/${id}/rescan`); await reload(); })}>Look again</Button></div>
           <Badges item={m} onPick={(s) => setDialog({ s })} />
           <p className="mt-4 text-sm wrap-anywhere text-mute">{m.file_path}</p>
-          {m.file_missing && <p className="mt-2 text-bad">Radarr reports this file, but TransArr can't see it at that path. <Link href="/settings/connections" className="underline">Check path mapping</Link></p>}
+          {m.file_missing && m.from_folder && <p className="mt-2 text-bad">The video isn&apos;t in its folder any more. Check that the disk or the NAS is on.</p>}
+          {m.file_missing && !m.from_folder && <p className="mt-2 text-bad">Radarr reports this file, but TransArr can't see it at that path. <Link href="/settings/connections" className="underline">Check path mapping</Link></p>}
           {!!m.requests?.length && (
             <ul className="mt-4">
               {m.requests.map((r) => (
@@ -141,6 +155,7 @@ function ShowPage({ id }: { id: number }) {
     <>
       <Head title={show.title} poster={show.poster_url} sub={`${show.year ? `${show.year}, ` : ""}${plural(show.episodes, "episode")}. ${show.missing ? `${show.missing} ${show.missing === 1 ? "needs" : "need"} ${wanted}.` : "Nothing is missing."}`}>
         {show.missing > 0 && <Button variant="primary" className="min-h-[60px] text-lg" onClick={() => translate({ shows: [id] })}>Translate {plural(show.missing, "episode")}</Button>}
+        {show.from_folder && <Correct kind="show" id={id} title={show.title} year={show.year} settings={settings} reload={reload} />}
       </Head>
       <WatchNow kind="episodes" titles={show.seasons.flatMap((s) => s.episodes).map((e) => ({ item: e, label: `S${String(e.season_number).padStart(2, "0")}E${String(e.episode_number).padStart(2, "0")}${e.title ? ` · ${e.title}` : ""}` }))} settings={settings} />
       <section className="card">

@@ -11,7 +11,7 @@ from ..config import register_secret
 from ..services.naming import norm
 from .base import ArrClient
 
-POSTER = "https://image.tmdb.org/t/p/w500"
+POSTER = "https://image.tmdb.org/t/p/original"  # the page asks for the size it needs
 
 
 @dataclass(frozen=True)

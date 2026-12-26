@@ -3,7 +3,7 @@ import { Icon, PageHead, SearchField, type IconName } from "../components/ui";
 import { Help } from "../components/Help";
 import { useApi, type Service, type Settings } from "../lib/api";
 import { plural } from "../lib/format";
-import { useLangs } from "../lib/langs";
+import { useLangs, useTarget } from "../lib/langs";
 import { Link } from "../lib/router";
 import { useWide } from "../lib/wide";
 import { AdviceCard } from "../settings/AdviceCard";
@@ -16,13 +16,14 @@ import { Services } from "../settings/Services";
 import { SavePill, SettingsProvider, useSettings } from "../settings/store";
 import { Backups, Security, System, UpdateLink } from "../settings/System";
 
-type Summary = (s: Settings, x: { name: (c: string) => string; services: Service[] | null }) => { text: string; todo?: boolean };
+type Summary = (s: Settings, x: { name: (c: string) => string; services: Service[] | null; folders: boolean }) => { text: string; todo?: boolean };
 const THEMES = { dim: "Dim", dark: "Dark", black: "Black" } as const;
 const SECTIONS: { id: keyof typeof PAGE_HELP; title: string; icon: IconName; summary: Summary }[] = [
   { id: "general", title: "General", icon: "globe", summary: (s, { name }) => ({ text: `${s.source_languages.map(name).join(", ")} to ${s.target_languages.map(name).join(", ")} · ${THEMES[s.ui_theme]}` }) },
-  { id: "connections", title: "Connections", icon: "link", summary: (s) => {
+  { id: "connections", title: "Connections", icon: "link", summary: (s, { folders }) => {
     const on = (["radarr", "sonarr", "bazarr", "plex", "jellyfin", "overseerr"] as const).filter((k) => s[`${k}_url`] && s[`${k}_api_key`].set).map((k) => k[0].toUpperCase() + k.slice(1));
-    return on.length ? { text: on.join(", ") } : { text: "Connect Radarr or Sonarr", todo: true };
+    if (folders) on.unshift("Media folders");
+    return on.length ? { text: on.join(", ") } : { text: "Connect Radarr or Sonarr, or add a folder", todo: true };
   } },
   { id: "services", title: "AI services", icon: "spark", summary: (_, { services }) => {
     const on = services?.filter((x) => x.enabled) ?? [];
@@ -47,10 +48,11 @@ function Overview() {
   const { s } = useSettings();
   const { name } = useLangs();
   const { data: services } = useApi<Service[]>("/services");
+  const folders = !!useTarget().status?.folders;
   return (
     <ul className="card p-2.5! sm:p-3!">
       {SECTIONS.map((x) => {
-        const { text, todo } = x.summary(s, { name, services });
+        const { text, todo } = x.summary(s, { name, services, folders });
         return (
           <li key={x.id}>
             <Link href={`/settings/${x.id}`} className="flex min-h-[72px] items-center gap-4 rounded-ctl px-4 py-2 hover:bg-s2">
@@ -79,11 +81,12 @@ function Overview() {
 function SideMenu({ current }: { current: string | null }) {
   const { s } = useSettings();
   const { name } = useLangs();
+  const folders = !!useTarget().status?.folders;
   return (
     <nav aria-label="Settings sections">
       <ul className="grid gap-0.5">
         {SECTIONS.map((x) => {
-          const todo = x.summary(s, { name, services: null }).todo;
+          const todo = x.summary(s, { name, services: null, folders }).todo;
           return (
             <li key={x.id}>
               <Link href={`/settings/${x.id}`} aria-current={x.id === current ? "page" : undefined}

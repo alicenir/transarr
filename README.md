@@ -2,18 +2,20 @@
 
 <img src="docs/logo.jpg" alt="TransArr, AI-powered media translation" width="320">
 
-Self-hosted subtitle translation for your Radarr and Sonarr library. It shows which movies and
+Self-hosted subtitle translation for your movies and shows, with Radarr and Sonarr or straight from a folder. It shows which movies and
 episodes lack a subtitle in your language and translates them with the AI service you choose.
 Any target language works. Hebrew and other right-to-left languages get special care.
 
 **[See the website](https://alicenir.github.io/transarr/)** · [User guide](docs/USER-GUIDE.md) · [Release notes](CHANGELOG.md)
 
-![Version 3](https://img.shields.io/badge/version-3.10.14-8ab4ff)
+![Version 4](https://img.shields.io/badge/version-4.0.0-8ab4ff)
 
 ## What it does
 
 - **Your library is the app.** Movies and TV shows from Radarr and Sonarr, each with the subtitles it
   has, including tracks inside the video file.
+- **Or just a folder.** No Radarr or Sonarr? Pick a folder, also on a NAS share. TransArr reads the titles from the file
+  names, shows what it found before it adds anything, and looks for new files as often as you like.
 - **Translate one or all.** Pick titles or take everything that's missing. You see the cost and time
   first, can set a spending limit, and can try one title before the rest.
 - **It knows the story.** English hides who speaks to whom. TransArr can read the whole film first, note
@@ -71,20 +73,20 @@ services:
 ```
 
 Run `docker compose up -d`, open `http://your-server:8787` and follow the quick start (every step can be skipped). You need the
-address and API key of Radarr and/or Sonarr, and a key for a translation service (or a local model).
+address and API key of Radarr and/or Sonarr, or a folder with your videos, and a key for a translation service (or a local model).
 
 **With Portainer:** Stacks, Add stack, Repository. URL `https://github.com/alicenir/transarr`, reference
 `refs/heads/main`, compose path `docker-compose.yml`. Under Environment variables set `MEDIA_PATH` (your
 media folder on the NAS) and `CONFIG_PATH` (where TransArr keeps its database), then Deploy. If Radarr and Sonarr
 are on a Docker network of their own, use `docker-compose.portainer.yml` instead and set `DOCKER_NETWORK` to its name.
 
-`/media` has to contain the files that Radarr and Sonarr manage. If they use different folder names,
+`/media` has to contain your videos. If Radarr and Sonarr use different folder names,
 setup detects the mapping by comparing real files.
 
 ## How to use it
 
 1. **Connect your library.** On first start, enter the address and API key of Radarr and/or Sonarr
-   (Settings, General in each). TransArr reads your movies and shows and finds their subtitles.
+   (Settings, General in each), or choose **A folder**. TransArr reads your movies and shows and finds their subtitles.
 2. **Add an AI service.** Pick OpenAI, Anthropic, Gemini, DeepSeek, Mistral, xAI or a local model,
    paste the key and choose a model. Prices are shown next to each model.
 3. **Pick your languages.** What to translate to (Hebrew by default) and from (English by default).
@@ -141,6 +143,11 @@ tells you when a new version is out. With Portainer you can also set up an
   up together with the database.
 - Login is optional. Turn it on in Settings, Sign-in and access if others can reach the address, and don't
   expose the port to the internet without a reverse proxy with HTTPS.
+
+## Credits
+
+Posters for media folders can come from [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not
+endorsed or certified by TMDB.
 
 ## Development
 

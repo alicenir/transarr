@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bar, Button, Icon, useAction, useUi, type IconName } from "../components/ui";
+import { Bar, Button, Choices, Icon, useAction, useUi, type IconName } from "../components/ui";
 import { api, useApi, type AuthState, type Service } from "../lib/api";
-import { count } from "../lib/format";
+import { count, plural } from "../lib/format";
 import { useLangs } from "../lib/langs";
 import { useLive } from "../lib/live";
 import { Link, navigate, useLocation } from "../lib/router";
 import { ArrCard, PathMappingCard, WebhooksCard } from "../settings/Connections";
+import { FoldersCard, TmdbCard, useFolders } from "../settings/Folders";
 import { LangList } from "../settings/Options";
 import { Services } from "../settings/Services";
 import { Card, SavePill, SettingsProvider, SwitchRow, useSettings } from "../settings/store";
@@ -57,6 +58,8 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => Promise<void> 
   const { s, save } = useSettings();
   const { name, isRtl } = useLangs();
   const { data: services, reload } = useApi<Service[]>("/services");
+  const folders = useFolders().data?.folders ?? [];
+  const [picked, setPicked] = useState<"apps" | "folders" | null>(null); // where the titles come from
   const [aiWorks, setAiWorks] = useState<boolean | null>(null); // the last test in this visit
   const { busy, run } = useAction();
   const { toast } = useUi();
@@ -66,22 +69,25 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => Promise<void> 
   const [read, setRead] = useState(false);
   useLive({
     "sync.progress": (e) => { setRead(false); setReading((r) => ({ ...r, [e.kind]: [e.done, e.total] })); },
-    "library.changed": (e) => { setReading(({ [e.kind]: _, ...rest }) => rest); setRead(true); },
+    "library.changed": (e) => { setReading(({ [e.kind]: _, folders: _f, ...rest }) => rest); setRead(true); },
   });
 
   const on = (app: "radarr" | "sonarr" | (typeof EXTRAS)[number]["app"]) => !!s[`${app}_url`] && s[`${app}_api_key`].set;
   const arrs = (["radarr", "sonarr"] as const).filter(on);
   const extras = EXTRAS.filter((x) => on(x.app));
   const ai = services?.filter((x) => x.enabled) ?? [];
-  const ready: Record<StepId, boolean> = { library: arrs.length > 0, apps: extras.length > 0, ai: ai.length > 0 && aiWorks !== false, languages: true, login: auth.has_users };
+  const from = picked ?? (folders.length && !arrs.length ? "folders" : "apps");
+  const has = arrs.length > 0 || folders.length > 0;
+  const others = EXTRAS.filter((x) => x.app !== "bazarr" || on("bazarr") || arrs.length || !folders.length); // Bazarr works on what Radarr and Sonarr know
+  const ready: Record<StepId, boolean> = { library: has, apps: extras.length > 0, ai: ai.length > 0 && aiWorks !== false, languages: true, login: auth.has_users };
 
   const sync = () => { synced.current = true; void api.post("/library/sync").catch(() => undefined); }; // Tasks has its own sync button
   const go = (id: string) => {
-    if (here === "library" && arrs.length) sync(); // so the library is there by the end
+    if (here === "library" && has) sync(); // so the library is there by the end
     navigate(id ? `/start/${id}` : "/start");
   };
   const leave = (to: string) => run("leave", async () => {
-    if (arrs.length && !synced.current && !auth.onboarding_done) sync();
+    if (has && !synced.current && !auth.onboarding_done) sync();
     if (!auth.onboarding_done && !(await save({ onboarding_done: true }))) return;
     await onDone();
     navigate(to, true);
@@ -97,14 +103,14 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => Promise<void> 
   }, [here, step, done]);
   useEffect(() => {
     if (!done) return;
-    if (arrs.length && !synced.current) sync();
+    if (has && !synced.current) sync();
     void save({ onboarding_done: true }); // closing the page here counts as finished
   }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const title = (text: string, sub: ReactNode) => <div className="mb-2"><h1 tabIndex={-1} className="outline-none">{text}</h1><p className="mt-3 max-w-[65ch] text-lg text-mute">{sub}</p></div>;
   const counts = Object.values(reading);
   const summary: { id: StepId; text: string; state: "ok" | "todo" | "skipped" }[] = [
-    { id: "library", text: arrs.length ? arrs.map((a) => a[0].toUpperCase() + a.slice(1)).join(" and ") : "Not connected. TransArr can't see your titles yet.", state: ready.library ? "ok" : "todo" },
+    { id: "library", text: has ? [...arrs.map((a) => a[0].toUpperCase() + a.slice(1)), folders.length && plural(folders.length, "folder")].filter(Boolean).join(" and ") : "Not connected. TransArr can't see your titles yet.", state: ready.library ? "ok" : "todo" },
     { id: "apps", text: extras.map((x) => x.name).join(", ") || "None. They're optional.", state: ready.apps ? "ok" : "skipped" },
     { id: "ai", text: !ai.length ? "None yet. Nothing can be translated without one." : aiWorks === false ? `${ai[0].name} is added, but the test didn't work.` : `${ai[0].name}, ${ai[0].model}`, state: ready.ai ? "ok" : "todo" },
     { id: "languages", text: `${s.source_languages.map(name).join(", ")} to ${s.target_languages.map(name).join(", ")}`, state: "ok" },
@@ -146,7 +152,7 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => Promise<void> 
           <section className="card grid gap-5">
             <h2>Have these ready</h2>
             <ul className="grid gap-5">
-              <Need icon="film" title="Radarr or Sonarr, or both">Their address and API key. TransArr finds your movies and shows through them.</Need>
+              <Need icon="film" title="Your movies and shows">The address and API key of Radarr and Sonarr. If you don&apos;t use them, just the folder your videos are in.</Need>
               <Need icon="spark" title="A key for an AI service">From OpenAI, Anthropic, Google or another one. Or your own server, such as Ollama.</Need>
               <Need icon="plus" title="If you use them">Bazarr, Overseerr or Jellyseerr, Plex, Jellyfin or Emby.</Need>
             </ul>
@@ -155,14 +161,20 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => Promise<void> 
           {!auth.onboarding_done && <p className="text-mute">Moving from another server? Skip the setup and restore your backup in Settings, About and backups.</p>}
         </>}
         {here === "library" && <>
-          {title("Connect your movies and shows", "Radarr has your movies, Sonarr your shows. Connect one or both. New subtitles are saved next to your videos.")}
-          <ArrCard app="radarr" guess /><ArrCard app="sonarr" guess />
-          {arrs.length > 0 && <PathMappingCard key={arrs.join()} auto />}
-          <WebhooksCard apps={arrs} />
+          {title("Where are your movies and shows?", "New subtitles are saved next to your videos, wherever they come from.")}
+          <Choices label="Where are your movies and shows?" className="grid gap-2.5 sm:grid-cols-2" value={from} onChange={setPicked} options={[
+            { value: "apps", title: "Radarr and Sonarr", text: "They know what you have, with posters and all. Connect one or both." },
+            { value: "folders", title: "A folder", text: "TransArr looks through it and reads the titles from the file names." },
+          ]} />
+          {from === "apps" ? <>
+            <ArrCard app="radarr" guess /><ArrCard app="sonarr" guess />
+            {arrs.length > 0 && <PathMappingCard key={arrs.join()} auto />}
+            <WebhooksCard apps={arrs} />
+          </> : <><FoldersCard first /><TmdbCard /></>}
         </>}
         {here === "apps" && <>
           {title("Do you use any of these?", "They're all optional. Connect the ones you have, or go on without them.")}
-          {EXTRAS.map((x) => <Extra key={x.app} {...x} connected={on(x.app)} />)}
+          {others.map((x) => <Extra key={x.app} {...x} connected={on(x.app)} />)}
           {extras.some((x) => x.app !== "bazarr") && (
             <Card title="Watching next first" help={HELP.watching}>
               <SwitchRow k="next_enabled" label="Translate what's watched next first" hint="Also what people asked for in Overseerr. It counts once you switch on automatic translation." />
@@ -196,7 +208,7 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => Promise<void> 
         </>}
         {done && <>
           {title(all ? "You're ready" : "Almost there", all ? "Here is what's set up. You can change it any time in Settings." : "You can already look around. What's marked is needed before TransArr can translate.")}
-          {arrs.length > 0 && (
+          {has && (
             <section role="status" className="card grid gap-3">
               {counts.length ? <>
                 <p>Reading your library, <span className="num">{count(counts.reduce((a, [d]) => a + d, 0))} of {count(counts.reduce((a, [, t]) => a + t, 0))}</span> titles</p>

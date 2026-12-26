@@ -31,13 +31,13 @@ TransArr itself, under **Guide** in the menu. For why it works the way it does, 
 ## What TransArr does
 
 TransArr finds the movies and episodes in your library that have no subtitle in your language, and translates
-one for them with the AI service you choose. It runs on your own computer or NAS, next to Radarr and Sonarr.
+one for them with the AI service you choose. It runs on your own computer or NAS, with Radarr and Sonarr or on its own.
 Any language works. Hebrew is the default, and right-to-left languages get special care.
 
 ### How it works
 
-1. **It reads your library.** Radarr and Sonarr tell it which movies and shows you have. It then looks at the
-   subtitles each one has, also those inside the video file.
+1. **It reads your library.** Radarr and Sonarr tell it which movies and shows you have, or it reads them from your
+   folders ([Media folders](#media-folders)). It then looks at the subtitles each one has, also those inside the video file.
 2. **It shows what's missing.** The library says which titles need your language.
 3. **You pick, or it picks.** Translate one title, a season or everything that's missing. Or switch on
    automatic translation.
@@ -91,9 +91,9 @@ Any language works. Hebrew is the default, and right-to-left languages get speci
 ## 1. What you need
 
 - **Docker** on the computer or NAS that will run TransArr (Docker Compose, Portainer or Dockge).
-- **Radarr and/or Sonarr.** TransArr reads your movies and shows from them. You need each one's
-  address (for example `http://192.168.1.10:7878`) and API key (in Radarr or Sonarr: Settings,
-  General).
+- **A way to find your movies and shows.** Either **Radarr and/or Sonarr**: you need each one's address (for example
+  `http://192.168.1.10:7878`) and API key (in Radarr or Sonarr: Settings, General). Or just **a folder** with your
+  videos, which TransArr reads itself. You can use both.
 - **Your media folder**, mounted into TransArr, so it can read subtitles and write new ones next to
   the videos.
 - **An AI service** that translates: an API key for OpenAI, Anthropic, Google Gemini, DeepSeek,
@@ -124,7 +124,7 @@ Everything else is set in the web page. These go in `.env` or in Portainer's env
 
 | Name | What it is | Default |
 |---|---|---|
-| `MEDIA_PATH` | The folder on the host with your movies and shows. It must contain the files Radarr and Sonarr manage. Mounted as `/media`. | `./media` |
+| `MEDIA_PATH` | The folder on the host with your movies and shows. If you use Radarr and Sonarr, it must contain the files they manage. Mounted as `/media`. | `./media` |
 | `CONFIG_PATH` | Where TransArr keeps its database and encryption key. Mounted as `/config`. | `./config` |
 | `TZ` | Your time zone, for schedules, for example `Asia/Jerusalem`. | `Asia/Jerusalem` |
 | `TRANSARR_SECRET_KEY` | The key that encrypts your API keys. Leave empty and one is made in `/config/.secret_key`. | empty |
@@ -146,7 +146,8 @@ The first time you open TransArr, a quick start takes you through five steps:
 
 ![The first step of the quick start, with Radarr connected](guide/quick-start.webp)
 
-1. **Your library.** Enter the address and API key of Radarr and/or Sonarr and press **Connect**. If you opened TransArr
+1. **Your library.** Choose where your movies and shows are: **Radarr and Sonarr**, or **A folder**. For a folder, see
+   [Media folders](#media-folders). For Radarr and Sonarr, enter the address and API key of one or both and press **Connect**. If you opened TransArr
    by the server's number, such as `http://192.168.1.10:8787`, the usual addresses are filled in. **Open that page** takes
    you to the page with the key. TransArr checks both before saving, and then checks that it can find your videos. If
    Radarr and Sonarr use other folder names than TransArr (for example `/data/movies` and `/media/movies`), it finds
@@ -192,7 +193,7 @@ The home page. The title says where you stand, for example "37 titles need Hebre
   | Hebrew ready | Done (named after your language). |
   | No subtitle to translate | No subtitle in a language you translate from. |
   | Labelled Hebrew, but isn't | A file is named as Hebrew but written in another language. |
-  | Video not found | Radarr or Sonarr report a file TransArr can't see. Check path mapping. |
+  | Video not found | TransArr can't see the file. With Radarr or Sonarr, check path mapping. With a media folder, check that the disk or NAS is on. |
   | Left out | Excluded from automatic translation. |
 
 - **Opening a title:** tap the poster or the name.
@@ -234,6 +235,8 @@ The page of one title.
 - **Episodes (shows):** grouped by season. Each episode has its badges, a **Translate** button and a
   switch to include or leave it out. **Translate season** does every missing episode of that season,
   and each season has its own switch too.
+- **Correct the title** (only for titles from a [media folder](#media-folders)): type the right title and year, or pick
+  the right one from TMDB. Your files keep their names.
 - **Look again:** reads the title's subtitles again. You rarely need it: opening the page already notices files that were
   added, changed or deleted outside TransArr.
 - **Automatic translation:** whether this title is translated on its own when automation is on, and
@@ -405,12 +408,14 @@ screen.
 
 - **Sync movies / Sync TV shows:** read the library from Radarr and Sonarr. Their schedule is set here
   (a cron expression: minute, hour, day, month, weekday).
+- **Media folders:** looks for new files in the folders you added, every 15 minutes unless you choose another time.
+  **Look now** does it at once. With media folders, only the apps you connected are listed beside it.
 - **Translate what is missing:** the automation run, when automation is on.
 - **Save finished subtitles again:** rewrites every finished subtitle, for example after changing the
   direction marks.
 - **Clear old history:** runs at night on its own.
 
-**When a title is deleted** from Radarr or Sonarr, it leaves TransArr on the next sync. Choose whether
+**When a title is deleted** from Radarr, Sonarr or your media folder, it leaves TransArr on the next sync. Choose whether
 its translated files are deleted too or listed under *Leftovers* for your OK. Only files TransArr wrote,
 unchanged, inside your library, whose video is gone, are ever deleted. If many titles vanish at once
 (for example your NAS was offline), cleanup stops and asks first.
@@ -459,6 +464,10 @@ live in these sections too.
 - **Path mapping:** when Radarr and Sonarr see your files under another folder than TransArr does.
   **Detect automatically** compares real files on both sides and proposes the mapping; you can also add
   one by hand ("Folder in Radarr or Sonarr" and "Same folder in TransArr").
+- **Media folders:** movies and shows that TransArr reads from your files, without Radarr or Sonarr. See
+  [Media folders](#media-folders).
+- **Posters** (optional): a free key from The Movie Database (TMDB) for posters, proper titles and episode names in your
+  media folders.
 - **Bazarr** (optional): told to rescan after TransArr writes a subtitle, so it doesn't download one
   too.
 - **Plex** (optional): told to look at that title's folder again, so the new subtitle shows up right
@@ -469,6 +478,54 @@ live in these sections too.
 - **React to new downloads** (optional): a webhook lets Radarr and Sonarr tell TransArr about a new file at once,
   instead of at the next sync. See [The webhook, step by step](#the-webhook-step-by-step).
 - **New titles:** whether new movies and shows are included in automatic translation.
+
+### Media folders
+
+For movies and shows that don't come from Radarr or Sonarr. TransArr looks through a folder and reads the titles, seasons
+and episodes from the names of your files. It never moves, renames or deletes a video.
+
+**Add a folder**
+
+1. Go to Settings, Connections, **Media folders**, and press **Add a folder**. The quick start has the same card.
+2. Say what it holds: movies, TV shows or both.
+3. Open the folder in the list. You see what TransArr can see: `/media` and other folders you gave the container.
+4. Press **Show what's in it**. You see the movies and shows it found. Nothing is added yet.
+5. Press **Add this folder**.
+
+**Names that work**
+
+| What | Examples |
+|---|---|
+| Movies | `Heat (1995)/Heat.1995.1080p.mkv`, `Heat (1995).mkv` |
+| Episodes | `Dark (2017)/Season 1/Dark - S01E02.mkv`, `Dark/Season 1/02.mkv`, `Dark 1x02.mkv` |
+
+- **A name that isn't clear** is not guessed. It's listed under the folder. Press **Name it**, type what it is once, and
+  TransArr remembers. **Leave this file out** hides files that aren't movies or episodes.
+- **A wrong title:** open its page and press **Correct the title**.
+- **New files** are found every 15 minutes. Choose another time under **Look for new files**, or *Only when I press Look
+  now*. A file that is still being copied or downloaded waits until it has stopped growing.
+- **Together with Radarr and Sonarr:** a file they already know isn't added a second time.
+- **Bazarr** isn't told about these titles, because it only knows the ones from Radarr and Sonarr.
+- **Removing a folder** from the list takes its titles out of TransArr. Your files stay.
+
+**Posters and proper titles.** Under **Posters**, paste a free key from [TMDB](https://www.themoviedb.org/settings/api)
+and press **Test and save**. Only the title and year are sent there. Without a key, posters come from Plex or Jellyfin if
+you connected one. Otherwise you see a plain card with the title.
+
+### A share on your NAS
+
+TransArr runs in Docker, so it only sees folders that Docker gives it. A drive letter such as `M:` on your computer
+isn't one of them. If your videos are on another computer or NAS, connect its share:
+
+1. Under **Media folders**, press **Connect a share** and type its address, the way you open it in File Explorer:
+   `\\nas\movies`.
+2. TransArr writes the lines for your compose file. Copy them into the stack in Portainer or into `docker-compose.yml`.
+3. Add the two environment variables `SHARE_USER` and `SHARE_PASSWORD` there. TransArr itself never asks for them and
+   never sees them in its settings. The account must be allowed to write, because subtitles are saved next to the videos.
+4. Deploy the stack again. The share is now in the list when you press **Add a folder**.
+
+If your stack comes from GitHub, Portainer doesn't let you edit its text. Then connect the share on the server that runs
+Docker, and set `MEDIA_PATH` to that folder.
 
 ### AI services
 
@@ -568,7 +625,8 @@ The test message uses your latest real translation, so you see exactly what will
 ### About and backups
 
 The version, and whether the database, the media folder and your services are healthy. See
-[Updating, backups and moving](#15-updating-backups-and-moving) and [Backups](#backups).
+[Updating, backups and moving](#15-updating-backups-and-moving) and [Backups](#backups). It also carries the credit for
+posters: this product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## 13. File names
 
@@ -705,6 +763,14 @@ movies* failed, the log says why (usually the address or API key).
 **"Video not found" on many titles.** Radarr or Sonarr see the files under another folder than
 TransArr. Settings, Connections, Path mapping, **Detect automatically**. Also check that `MEDIA_PATH`
 is the folder that holds the files.
+
+**A movie or episode from my folder is missing.** Look at Settings, Connections, Media folders. The file may be waiting for
+a name, or it's still being copied. If you just added it, press **Look now**.
+
+**A title from my folder has the wrong name or poster.** Open it and press **Correct the title**.
+
+**My share or drive isn't in the list of folders.** Docker has to give it to TransArr first. See
+[A share on your NAS](#a-share-on-your-nas).
 
 **"No subtitle to translate".** The title has no subtitle in a language you translate from, or only a
 picture-based one (PGS, VobSub). Let Bazarr find a text subtitle, or turn on *Use subtitles inside the

@@ -3,8 +3,8 @@ import type { HelpText } from "../components/Help";
 /** What the info button beside every title in Settings says. A Card can't be made without one. */
 export const PAGE_HELP = {
   general: { what: "The languages TransArr works with, and the colours of the app.", how: "Pick the language you want subtitles in first. Everything here is saved as you change it." },
-  connections: { what: "The other apps TransArr works with. Radarr and Sonarr tell it which movies and shows you have. The rest are optional.",
-    how: ["Connect Radarr, Sonarr, or both: type the address and API key and press Test and save.", "If titles show up but their videos can't be found, use Path mapping.", "Add Bazarr, Plex, Jellyfin or Overseerr if you use them."] },
+  connections: { what: "Where your movies and shows come from, and the other apps TransArr works with. Radarr and Sonarr tell it what you have, or it reads your folders itself. The rest are optional.",
+    how: ["Connect Radarr, Sonarr, or both: type the address and API key and press Test and save.", "Don't use them? Press Add a folder under Media folders instead.", "If titles show up but their videos can't be found, use Path mapping.", "Add Bazarr, Plex, Jellyfin or Overseerr if you use them."] },
   services: { what: "The AI that does the translating. The first service in the list does the work. The next ones step in when it fails, or when a line doesn't pass the checks.",
     how: ["Press Add a service, choose a provider and paste its API key.", "Press Test to see that it answers.", "With more than one, use the arrows to choose which goes first."] },
   output: { what: "How finished subtitle files are named, saved and looked after, and which subtitles are used to translate from.", how: "The settings you have suit most players. Change something only when a player shows subtitles wrong, or you want an extra file." },
@@ -25,6 +25,10 @@ export const HELP = {
   sonarr: { what: "Fills your library with your shows and episodes, and tells TransArr where their files are.", how: ["In Sonarr, open Settings, General and copy the API key.", "Type Sonarr's address here, for example http://192.168.1.10:8989, and paste the key.", "Press Test and save. Your shows appear after the next library sync."] },
   mapping: { what: "Tells TransArr that a folder in Radarr or Sonarr, such as /data/movies, is the same folder it sees as /media/movies. Without it, videos can't be found when the names differ.",
     how: ["Connect Radarr or Sonarr first.", "Press Detect automatically. It compares real files on both sides.", "Press Use this mapping. If nothing is found, add it by hand."] },
+  folders: { what: "Folders that TransArr looks through itself, so you don't need Radarr or Sonarr. It reads titles, seasons and episodes from the names of your files. Your videos are never moved, renamed or deleted.",
+    how: ["Press Add a folder, say what it holds and open it in the list.", "Press Show what's in it. Nothing is added until you press Add this folder.", "If a name isn't clear, press Name it and type the title once.", "Choose how often TransArr looks for new files, or press Look now. A file that is still being copied waits until it's done."] },
+  tmdb: { what: "Gets posters, proper titles and episode names for the movies and shows in your media folders. Titles from Radarr and Sonarr have theirs already. Only the title and year are sent to TMDB.",
+    how: ["Make a free account at themoviedb.org.", "Open Settings, API there and copy the API key or the read access token.", "Paste it here and press Test and save."] },
   bazarr: { what: "Tells Bazarr when TransArr has saved a subtitle, so Bazarr doesn't download one for the same title.", how: "Only if you use Bazarr. In Bazarr, open Settings, General and copy the API key. Paste it here with Bazarr's address and press Test and save." },
   plex: { what: "Asks Plex to look at a title again after its subtitle is saved, so the subtitle shows up right away. It also shows what you're about to watch, for Watching next first.",
     how: ["In Plex, open any movie, choose Get Info, then View XML.", "Copy the token from the end of that address, after X-Plex-Token=.", "Paste it here with Plex's address and press Test and save."] },

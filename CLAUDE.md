@@ -24,7 +24,7 @@ uses; don't use it again. Subtitles and test clips from that time still carry it
 ## Layout
 ```
 backend/app/{main,config,db,models,schemas,settings_store,languages}.py
-backend/app/connectors/  radarr, sonarr, bazarr, mediaserver (Plex, Jellyfin), probe (ffprobe)
+backend/app/connectors/  radarr, sonarr, bazarr, mediaserver (Plex, Jellyfin), probe (ffprobe), tmdb (posters)
 backend/app/services/    library (sync + path mapping), selection (what's missing, best source),
                          automation (scheduled runs), bulk (estimate + batches), tasks (cron),
                          translator (queue + workers), router (AI services), story (context),
@@ -39,9 +39,11 @@ backend/app/services/    library (sync + path mapping), selection (what's missin
                          watchnow (beta: what is on in Plex/Jellyfin, first part first, loading it on the player), ahead (its order),
                          undo (30 days of replaced and deleted files), checkup (nightly look at the files
                          already there), updates (is there a new version, and installing it through Portainer's webhook),
-                         notes (release notes from CHANGELOG.md)
+                         notes (release notes from CHANGELOG.md),
+                         folders (media folders: a library without Radarr or Sonarr), naming (what a file name says,
+                         pure), artwork (posters and titles for them)
 backend/app/api/         routes_{system,settings,services,models,library,requests,queue,story,screens,log,
-                         glossary,webhooks,notify,backup,watch}.py
+                         glossary,webhooks,notify,backup,watch,folders}.py
 backend/tests/           pytest, no network (httpx.MockTransport)
 frontend/src/            App.tsx, lib/, components/, pages/ (Start.tsx: the quick start, also at /start), settings/
 ```
@@ -86,6 +88,12 @@ frontend/src/            App.tsx, lib/, components/, pages/ (Start.tsx: the quic
     in `::sound` is written down first (`listen.py`); the transcript is kept in `/config/transcripts`.
 12. **A failed request says what kind of failure it is** (`failure()` in `translator.py`); each kind has its named
     buttons in `components/FailActions.tsx`. A model picked for one title lives in `options_json["pick"]`.
+
+13. **Media folders** (`folders.py`): titles from a folder have a negative `radarr_id`/`sonarr_id` and `from_folder`; a
+    Radarr or Sonarr sync only looks at positive ones, and adopts a folder title when it's the same file. An unclear name
+    is listed for the person, never guessed. Videos are never moved, renamed or deleted. TransArr never mounts a share or
+    asks for its password; it writes the compose text (`frontend/src/lib/share.ts`). TMDB gets a title and a year, nothing
+    else, and its logo and notice stay on the About card.
 
 ## UI conventions
 - Plain wording, sentence case, no jargon in errors; say what to do next.

@@ -140,7 +140,7 @@ export function LibraryPage() {
       if (r.movie_id) setData((d) => d && { ...d, items: d.items.map((i) => (i.kind === "movie" && i.id === r.movie_id ? { ...i, state: "busy", counts: { busy: 1 }, progress: r.progress } : i)) });
     },
     "request.created": soon, "request.deleted": soon, reconnected: soon,
-    "library.changed": (e) => { setSync(({ [e.kind]: _, ...rest }) => rest); soon(); },
+    "library.changed": (e) => { setSync(({ [e.kind]: _, folders: _f, ...rest }) => rest); soon(); },
     "sync.progress": (e) => setSync((s) => ({ ...s, [e.kind]: [e.done, e.total] })),
     "task.state": (e) => { if (e.name.endsWith("_sync")) soon(); },
   });
@@ -163,10 +163,10 @@ export function LibraryPage() {
       <>
         <PageHead title={data.syncing ? "Reading your library" : "Your library is empty"} />
         {data.syncing
-          ? <Empty title="This takes a few minutes the first time" action={<Loading />}>{running.length ? `${count(running.reduce((a, [d]) => a + d, 0))} of ${count(running.reduce((a, [, t]) => a + t, 0))} titles checked for subtitles. Posters show up here as soon as it's done.` : "Titles come from Radarr and Sonarr. Posters show up here as soon as they are read."}</Empty>
+          ? <Empty title="This takes a few minutes the first time" action={<Loading />}>{running.length ? `${count(running.reduce((a, [d]) => a + d, 0))} of ${count(running.reduce((a, [, t]) => a + t, 0))} titles checked for subtitles. Posters show up here as soon as it's done.` : "Posters show up here as soon as they are read."}</Empty>
           : data.connected
-            ? <Empty title="No titles yet" action={<Button variant="primary" busy={busy === "sync"} onClick={doSync}>Sync now</Button>}>Radarr and Sonarr are connected. Sync to read your movies and shows from them.</Empty>
-            : <Empty title="Connect Radarr or Sonarr" action={<LinkButton href="/start" variant="primary">Open the quick start</LinkButton>}>TransArr reads your movies and shows from them, and saves new subtitles next to your videos.</Empty>}
+            ? <Empty title="No titles yet" action={<Button variant="primary" busy={busy === "sync"} onClick={doSync}>Look for titles</Button>}>{status?.folders ? <>TransArr found no movies or shows in your folders yet. Files whose names it can&apos;t read are listed in <Link href="/settings/connections" className="text-accent underline underline-offset-4">Settings, Connections</Link>.</> : "Radarr and Sonarr are connected. Look now to read your movies and shows from them."}</Empty>
+            : <Empty title="Show TransArr your movies and shows" action={<LinkButton href="/start" variant="primary">Open the quick start</LinkButton>}>Connect Radarr and Sonarr, or pick a folder. TransArr saves new subtitles next to your videos.</Empty>}
       </>
     );
   }

@@ -112,16 +112,18 @@ const PRESETS: [string, string][] = [
   ["*/15 * * * *", "Every 15 minutes"], ["15 * * * *", "Every hour"], ["0 */6 * * *", "Every 6 hours"],
   ["0 */12 * * *", "Every 12 hours"], ["0 4 * * *", "Every night at 04:00"], ["0 4 * * 0", "Every Sunday at 04:00"],
 ];
-export function ScheduleRow({ k, label }: { k: "automation_schedule" | "backup_schedule"; label: string }) {
+/** `manual` adds a choice without a schedule. */
+export function ScheduleRow({ k, label, manual }: { k: "automation_schedule" | "backup_schedule" | "folders_schedule"; label: string; manual?: string }) {
   const { s, save } = useSettings();
-  const known = PRESETS.some(([v]) => v === s[k]);
+  const options: [string, string][] = manual ? [...PRESETS, ["", manual]] : PRESETS;
+  const known = options.some(([v]) => v === s[k]);
   const [custom, setCustom] = useState(!known);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Labeled label={label}>
         {(id) => (
           <select id={id} className="field" value={custom ? "custom" : s[k]} onChange={(e) => { setCustom(e.target.value === "custom"); if (e.target.value !== "custom") void save({ [k]: e.target.value }); }}>
-            {PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             <option value="custom">Custom schedule</option>
           </select>
         )}

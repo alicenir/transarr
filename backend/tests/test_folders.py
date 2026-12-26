@@ -233,6 +233,8 @@ async def test_deleted_files_leave_and_an_empty_disk_does_not_empty_the_library(
         v.unlink()
     out = await fs.look()
     assert out.errors and out.removed == 0 and len(await rows(sessionmaker_, Movie)) == 7  # empty: like an unplugged disk
+    f = (await services.folders.listing())[0]
+    assert f["error"] == "It's empty." and f["movies"] == 7  # the numbers stay with the titles
     (d / "readme.txt").write_text("x")
     out = await fs.look()
     assert (out.held, out.removed) == (7, 0) and "wait for your OK" in out.message()
@@ -374,7 +376,7 @@ async def test_posters_and_titles_from_tmdb(fs, services, world, client, session
     assert "tmdbkey123456" not in (await client.get("/api/settings")).text
     await fs.look()
     got = {m.title: m for m in await rows(sessionmaker_, Movie)}
-    assert got["Heat"].poster_url == "https://image.tmdb.org/t/p/w500/heat.jpg" and got["Heat"].tmdb_id == 949
+    assert got["Heat"].poster_url == "https://image.tmdb.org/t/p/original/heat.jpg" and got["Heat"].tmdb_id == 949
     assert got["My Holiday"].poster_url is None
     (show,) = await rows(sessionmaker_, Show)
     assert (show.title, show.year, show.tvdb_id) == ("Dark", 2017, 334824)

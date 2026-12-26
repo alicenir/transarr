@@ -3,6 +3,7 @@ import { Button, Icon, Labeled, useAction, useUi } from "../components/ui";
 import { api, errText, useApi, type Detected, type Mapping } from "../lib/api";
 import { plural } from "../lib/format";
 import { Card, SwitchRow, useSettings } from "./store";
+import { FoldersCard, TmdbCard } from "./Folders";
 import { HELP } from "./help";
 
 const KEY = { label: "API key", hint: (name: string) => `In ${name}: Settings, General.` };
@@ -244,6 +245,8 @@ export function Connections() {
       <ArrCard app="radarr" />
       <ArrCard app="sonarr" />
       <PathMappingCard />
+      <FoldersCard />
+      <TmdbCard />
       <ArrCard app="bazarr" />
       <ArrCard app="plex" />
       <ArrCard app="jellyfin" />

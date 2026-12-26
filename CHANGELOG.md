@@ -2,6 +2,21 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 4.0.0 (2026-12-26)
+
+- **TransArr works without Radarr and Sonarr:** pick a folder, and it reads your movies and shows from the file names. You
+  see what it found before anything is added. If you use Radarr and Sonarr, nothing changes, and you can add folders
+  beside them.
+- **The quick start asks where your movies and shows are:** Radarr and Sonarr, or a folder.
+- **Unclear names aren't guessed:** they're listed, and you type what a file is once. *Correct the title* on a title's
+  page fixes a wrong one. Your files are never renamed.
+- **New files are found every 15 minutes,** or as often as you choose. *Look now* does it at once. A file that is still
+  being copied waits until it's done.
+- **Videos on a NAS share:** type the address of the share, and TransArr writes the text to paste into Portainer or your
+  compose file. The password stays there.
+- **Posters and proper titles for your folders** with a free key from TMDB, or from Plex or Jellyfin.
+- All of it is in Settings, Connections, under *Media folders* and *Posters*.
+
 ## 3.10.14 (2026-12-26)
 
 - **Names and terms is short again:** instead of one long list, every title has one row with the number of its terms.

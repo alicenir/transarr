@@ -141,7 +141,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 </nav>
 <div class="pitch" id="top">
 <h1>Subtitles in your language, for your whole library</h1>
-<p class="lead">TransArr finds the movies and episodes in Radarr and Sonarr that have no subtitle you can read, and translates them with the AI service you choose. It runs on your own server.</p>
+<p class="lead">TransArr finds the movies and episodes in Radarr, Sonarr or your own folders that have no subtitle you can read, and translates them with the AI service you choose. It runs on your own server.</p>
 <div class="row"><a class="btn main" href="#install">Install TransArr</a><a class="btn quiet" href="https://github.com/alicenir/transarr">View on GitHub</a></div>
 </div>
 <div class="film">
@@ -173,7 +173,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <div class="in">
 <h2>Three steps, then it's just your library</h2>
 <ol class="steps">
-<li><h3>Connect Radarr and Sonarr</h3><p>TransArr reads your movies and shows and finds the subtitles they have, also the ones inside the video files.</p></li>
+<li><h3>Connect Radarr and Sonarr, or pick a folder</h3><p>TransArr reads your movies and shows and finds the subtitles they have, also the ones inside the video files.</p></li>
 <li><h3>Add an AI service</h3><p>OpenAI, Anthropic, Google Gemini, DeepSeek, Mistral, xAI, or a model on your own computer with Ollama or LM Studio.</p></li>
 <li><h3>Translate one title, or all of them</h3><p>You see the cost and time first. Set a spending limit, or try one title before the rest.</p></li>
 </ol>
@@ -223,7 +223,7 @@ footer a{padding-block:8px}footer p{flex-basis:100%;font-size:15px;max-width:80c
 <ol class="do">
 <li>Save this as <code>docker-compose.yml</code>, with your own time zone and media folder.</li>
 <li>Run <code>docker compose up -d</code>.</li>
-<li>Open <code>http://your-server:8787</code> and follow the setup. You need the address and API key of Radarr or Sonarr, and a key for an AI service or a model of your own.</li>
+<li>Open <code>http://your-server:8787</code> and follow the setup. You need the address and API key of Radarr or Sonarr, or a folder with your videos, and a key for an AI service or a model of your own.</li>
 </ol>
 <p class="lead soft">Using Portainer or a NAS? The guide has the steps, and shows how to get an Update now button inside TransArr.</p>
 <div class="row"><a class="btn main" href="https://github.com/alicenir/transarr/blob/main/docs/USER-GUIDE.md#2-install">Read the install guide</a></div>

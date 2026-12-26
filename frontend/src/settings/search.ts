@@ -6,6 +6,8 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["general", "Theme", "dim dark black colours colors look oled appearance"],
   ["connections", "Radarr", "movies arr"],
   ["connections", "Sonarr", "shows series episodes arr"],
+  ["connections", "Media folders", "folder directory smb share nas samba cifs drive without radarr sonarr scan files path"],
+  ["connections", "Posters", "tmdb movie database artwork images covers titles"],
   ["connections", "Bazarr", "downloaded subtitles"],
   ["connections", "Plex", "player rescan media server"],
   ["connections", "Overseerr", "jellyseerr requests"],

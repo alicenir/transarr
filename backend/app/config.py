@@ -52,6 +52,10 @@ def get_settings() -> Settings:
     return Settings()
 
 
+#: folders people added that lie outside the media folder (kept up to date by services/folders.py)
+added_folders: set[Path] = set()
+
+
 # --------------------------------------------------------------------------- secrets
 
 _fernet_lock = threading.Lock()

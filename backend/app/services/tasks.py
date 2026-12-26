@@ -81,11 +81,15 @@ class TaskRunner:
             elif expr and t.enabled():
                 self._next[t.name] = croniter(expr, now).get_next(datetime).astimezone(timezone.utc)
 
+    def reschedule(self) -> None:
+        """A task was switched on or off by something else than a setting."""
+        self._compute_next()
+        self._wake.set()
+
     async def on_settings_change(self, changed: set[str]) -> None:
         keys = {t.schedule_key for t in self.tasks.values() if t.schedule_key} | {"automation_enabled", "checkup_enabled", "update_check"}
         if changed & keys:
-            self._compute_next()
-            self._wake.set()
+            self.reschedule()
 
     async def _remember(self) -> None:
         async with self.sessionmaker() as s:

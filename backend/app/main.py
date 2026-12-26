@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import __version__
 from .api import (
+    routes_folders,
     routes_glossary,
     routes_library,
     routes_log,
@@ -38,7 +39,9 @@ from .services.automation import Automation
 from .services import stats as stats_mod
 from .services.bulk import Bulk
 from .services.events import log_buffer
+from .services.artwork import Artwork
 from .services.files import Leftovers
+from .services.folders import FolderService
 from .services import journal as journal_mod
 from .services.journal import Problem
 from .services.library import LibraryService, plural
@@ -127,6 +130,29 @@ async def build_services(
                 await leftovers.remove()
         return summary.message()
 
+    folders = FolderService(library, Artwork(sm, store, http))
+
+    async def folders_run() -> str:
+        found = await folders.look()
+        await store.update({"folders_held": found.held_titles + [""] * (found.held - len(found.held_titles))})
+        if found.held:
+            await library.journal.fail(Problem(
+                f"{plural(found.held, 'title')} vanished from your folders at once",
+                "Nothing was removed here. If you really deleted them, confirm it in Tasks.", "task", "folders_sync",
+                ", ".join(found.held_titles), "held:folders",
+            ), "tasks")
+        else:
+            await library.journal.resolve("held:folders")
+            if store["leftovers_mode"] == "delete" and found.removed:
+                await leftovers.remove()
+        if found.errors:
+            where, why = found.errors[0]
+            raise TaskFailed(Problem(
+                f"{where} can't be read", f"{why} Check that the disk or the NAS is on, and that TransArr's container still has this folder. Its titles stay in the library.",
+                "connections", "folders", "\n".join(f"{p}: {w}" for p, w in found.errors),
+            ))
+        return found.message()
+
     async def automation_run() -> str:
         return (await automation.run()).message()
 
@@ -139,6 +165,9 @@ async def build_services(
                            enabled=store.radarr_configured, at_first_start=True))
     tasks.register(TaskDef("shows_sync", "Sync TV shows", lambda: sync("shows"), schedule_key="shows_schedule",
                            enabled=store.sonarr_configured, at_first_start=True))
+    tasks.register(TaskDef("folders_sync", "Look in your folders", folders_run, schedule_key="folders_schedule", enabled=lambda: folders.active))
+    folders.on_change, folders.start = tasks.reschedule, lambda: tasks.run_now("folders_sync")
+    await folders.load()
     tasks.register(TaskDef("automation", "Translate what is missing", automation_run, schedule_key="automation_schedule",
                            enabled=lambda: bool(store["automation_enabled"])))
     tasks.register(TaskDef("cleanup", "Clear old history", cleanup_run, fixed_schedule="30 4 * * *", quiet=True))
@@ -175,7 +204,7 @@ async def build_services(
     watch.message, watch.held = notifier.watch_ready, notifier.watch_held
     translator.on_saved, translator.on_dropped = watch.saved, after_write
     return Services(sm, store, registry, library, translator, automation, tasks, bulk, leftovers, http, notifier, budget, upgrades, arrivals, comparer, Undo(sm, store),
-                    checkup, updater, Retimer(sm, store, translator, library.notify_written), Advisor(sm, store, bulk), BlindTests(sm, comparer), watch)
+                    checkup, updater, Retimer(sm, store, translator, library.notify_written), Advisor(sm, store, bulk), BlindTests(sm, comparer), watch, folders)
 
 
 @asynccontextmanager
@@ -216,7 +245,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="TransArr", version=__version__, lifespan=lifespan)
-    for r in (routes_system, routes_settings, routes_services, routes_models, routes_watch, routes_library, routes_requests, routes_glossary,
+    for r in (routes_system, routes_settings, routes_services, routes_models, routes_watch, routes_library, routes_folders, routes_requests, routes_glossary,
               routes_queue, routes_story, routes_log, routes_screens, routes_webhooks, routes_notify, routes_backup):
         app.include_router(r.router)
 

@@ -195,6 +195,21 @@ def looks_wrong(existing: int, gone: int, floor: int) -> bool:
     return gone > floor and gone > existing * HOLD_SHARE
 
 
+def same_path(path: str) -> str:
+    """One spelling per file, to see that two of them are the same."""
+    return os.path.normcase(os.path.normpath(path))
+
+
+async def drop_empty(session: AsyncSession) -> int:
+    """Shows and seasons from a folder that have no episode left. Returns how many shows went."""
+    full = select(Episode.season_id)
+    mine = select(Show.id).where(Show.sonarr_id < 0)
+    await session.flush()
+    await session.execute(delete(Season).where(Season.show_id.in_(mine), Season.id.not_in(full)))
+    gone = await session.execute(delete(Show).where(Show.sonarr_id < 0, Show.id.not_in(select(Episode.show_id))))
+    return gone.rowcount or 0
+
+
 def plural(count: int, word: str) -> str:
     return f"{count:,} {word}{'' if count == 1 else 's'}"
 
@@ -290,6 +305,17 @@ class LibraryService:
 
         return await asyncio.gather(*(one(o) for o in owners))
 
+    async def scan_into(self, session: AsyncSession, owners: list[Movie | Episode], kind: str | None) -> list[Movie | Episode]:
+        """Scan these titles and save what is there. Returns the ones whose video is another copy now. The caller commits."""
+        results = await self._scan_many(session, owners, kind=kind)
+        upgraded = [o for o, res in zip(owners, results) if replaced(o, res)]
+        for o, res in zip(owners, results):
+            apply_scan(o, res, session)
+            await files.check_owner(session, o)
+            for hook in self.on_scanned:
+                await hook(session, o)
+        return upgraded
+
     # ------------------------------------------------------------------ movies
     async def sync_movies(self, only_radarr_id: int | None = None, confirm_removed: bool = False) -> SyncSummary:
         summary = SyncSummary("movies")
@@ -307,9 +333,9 @@ class LibraryService:
                 await client.aclose()
             async with self.sessionmaker() as session:
                 maps = await self.mappings(session)
-                q = select(Movie)
-                if only_radarr_id:
-                    q = q.where(Movie.radarr_id == only_radarr_id)
+                q = select(Movie).where(Movie.radarr_id == only_radarr_id if only_radarr_id else Movie.radarr_id > 0)
+                in_folders = select(Movie).where(Movie.radarr_id < 0, Movie.file_path.is_not(None))
+                by_path = {same_path(m.file_path): m for m in (await session.execute(in_folders)).scalars()}
                 existing = {m.radarr_id: m for m in (await session.execute(q)).scalars()}
                 seen: set[int] = set()
                 touched: list[Movie] = []
@@ -317,14 +343,16 @@ class LibraryService:
                     if not rm.file_path:
                         continue  # not downloaded yet
                     seen.add(rm.radarr_id)
+                    new_local = maps.map(rm.file_path)
                     m = existing.get(rm.radarr_id)
+                    if m is None and (m := by_path.pop(same_path(new_local), None)):
+                        m.radarr_id, m.folder_id, m.folder_key = rm.radarr_id, None, None  # found in a folder before: Radarr's from now on
                     if m is None:
                         m = Movie(radarr_id=rm.radarr_id, include=bool(self.store["radarr_default_include"]), subtitles=[])
                         session.add(m)
                         summary.added += 1
                     m.title, m.sort_title, m.year = rm.title, rm.sort_title or rm.title.lower(), rm.year
                     m.tmdb_id, m.imdb_id, m.monitored, m.poster_url = rm.tmdb_id, rm.imdb_id, rm.monitored, rm.poster_url
-                    new_local = maps.map(rm.file_path)
                     if m.file_path != new_local:
                         m.scan_sig = None  # different file: re-probe
                     m.remote_path, m.file_path = rm.file_path, new_local
@@ -340,13 +368,7 @@ class LibraryService:
                         await session.delete(m)
                         summary.removed += 1
                 await session.commit()  # reading the disk can take minutes: never hold the database meanwhile
-                results = await self._scan_many(session, touched, kind=None if only_radarr_id else "movies")
-                upgraded = [m.id for m, res in zip(touched, results) if replaced(m, res)]
-                for m, res in zip(touched, results):
-                    apply_scan(m, res, session)
-                    await files.check_owner(session, m)
-                    for hook in self.on_scanned:
-                        await hook(session, m)
+                upgraded = [m.id for m in await self.scan_into(session, touched, None if only_radarr_id else "movies")]
                 summary.missing_files = sum(1 for m in touched if m.file_missing)
                 summary.total = len(touched) if only_radarr_id else len(seen)
                 await session.commit()
@@ -380,10 +402,10 @@ class LibraryService:
 
             async with self.sessionmaker() as session:
                 maps = await self.mappings(session)
-                q = select(Show)
-                if only_sonarr_id:
-                    q = q.where(Show.sonarr_id == only_sonarr_id)
+                q = select(Show).where(Show.sonarr_id == only_sonarr_id if only_sonarr_id else Show.sonarr_id > 0)
                 shows = {s.sonarr_id: s for s in (await session.execute(q)).scalars()}
+                in_folders = select(Episode).where(Episode.sonarr_id < 0, Episode.file_path.is_not(None))
+                by_path = {same_path(e.file_path): e for e in (await session.execute(in_folders)).scalars()}
                 default_include = bool(self.store["sonarr_default_include"])
                 here = {e.sonarr_id for rep in episode_lists for e in rep if e.file_path}
                 known = list(
@@ -404,6 +426,12 @@ class LibraryService:
                         continue
                     seen_series.add(rs.sonarr_id)
                     show = shows.get(rs.sonarr_id)
+                    if show is None and (e := next((x for r in with_files if (x := by_path.get(same_path(maps.map(r.file_path))))), None)):
+                        show = await session.get(Show, e.show_id)  # found in a folder before: Sonarr's from now on
+                        if show and show.from_folder:
+                            show.sonarr_id, show.folder_key = rs.sonarr_id, None
+                        else:
+                            show = None
                     if show is None:
                         show = Show(sonarr_id=rs.sonarr_id, include=default_include)
                         session.add(show)
@@ -430,7 +458,10 @@ class LibraryService:
                             await session.flush()
                             seasons[re_.season_number] = season
                         season.monitored = rs.seasons.get(re_.season_number, True)
+                        new_local = maps.map(re_.file_path)
                         ep = episodes.get(re_.sonarr_id)
+                        if ep is None and (ep := by_path.pop(same_path(new_local), None)):
+                            ep.sonarr_id, ep.show_id, ep.folder_id = re_.sonarr_id, show.id, None
                         if ep is None:
                             ep = Episode(sonarr_id=re_.sonarr_id, show_id=show.id, season_id=season.id, include=True, subtitles=[])
                             session.add(ep)
@@ -439,7 +470,6 @@ class LibraryService:
                         seen_eps.add(re_.sonarr_id)
                         ep.season_id, ep.season_number, ep.episode_number = season.id, re_.season_number, re_.episode_number
                         ep.title, ep.air_date, ep.monitored = re_.title, re_.air_date, re_.monitored
-                        new_local = maps.map(re_.file_path)
                         if ep.file_path != new_local:
                             ep.scan_sig = None
                         ep.remote_path, ep.file_path = re_.file_path, new_local
@@ -448,7 +478,7 @@ class LibraryService:
                     if hold:
                         continue
                     for sid, ep in episodes.items():
-                        if sid not in seen_eps:
+                        if sid not in seen_eps and ep.sonarr_id not in seen_eps:
                             await files.forget_owner(session, episodes=[ep])
                             await session.delete(ep)
                     for num, season in seasons.items():
@@ -460,14 +490,9 @@ class LibraryService:
                         await files.forget_owner(session, episodes=list(eps_gone))
                         await session.delete(show)
                         summary.removed += 1
+                await drop_empty(session)
                 await session.commit()  # reading the disk can take minutes: never hold the database meanwhile
-                results = await self._scan_many(session, touched_eps, kind=None if only_sonarr_id else "shows")
-                upgraded = [ep.id for ep, res in zip(touched_eps, results) if replaced(ep, res)]
-                for ep, res in zip(touched_eps, results):
-                    apply_scan(ep, res, session)
-                    await files.check_owner(session, ep)
-                    for hook in self.on_scanned:
-                        await hook(session, ep)
+                upgraded = [e.id for e in await self.scan_into(session, touched_eps, None if only_sonarr_id else "shows")]
                 summary.missing_files = sum(1 for e in touched_eps if e.file_missing)
                 summary.total = len(seen_series)
                 await session.commit()
@@ -535,9 +560,9 @@ class LibraryService:
         bazarr = self.bazarr()
         if bazarr is not None:
             try:
-                if movie:
+                if movie and not movie.from_folder:  # Bazarr only knows what Radarr and Sonarr know
                     await bazarr.scan_movie(movie.radarr_id)
-                elif show:
+                elif show and not show.from_folder:
                     await bazarr.scan_series(show.sonarr_id)
             except ArrError as e:
                 log.warning("Bazarr rescan failed: %s", e)

@@ -61,7 +61,34 @@ class PathMapping(Base):
     local_prefix: Mapped[str] = mapped_column(String(500))
 
 
+class MediaFolder(Base):
+    """A folder TransArr looks through itself, for people without Radarr or Sonarr (folders.py)."""
+
+    __tablename__ = "media_folders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    path: Mapped[str] = mapped_column(String(1000), unique=True)  # inside this container
+    kind: Mapped[str] = mapped_column(String(10))  # movies|shows|mixed
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    looked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    state_json: Mapped[str | None] = mapped_column(Text)  # what the last look found: counts, names it couldn't read
+
+
+class NameFix(Base):
+    """What a person said about a name that was read wrong or not at all."""
+
+    __tablename__ = "name_fixes"
+    key: Mapped[str] = mapped_column(String(1100), primary_key=True)  # file|<path>, dir|<path> or name|<title as read>|<year>
+    kind: Mapped[str | None] = mapped_column(String(10))  # movie|episode
+    title: Mapped[str | None] = mapped_column(String(500))
+    year: Mapped[int | None] = mapped_column(Integer)
+    season: Mapped[int | None] = mapped_column(Integer)
+    episode: Mapped[int | None] = mapped_column(Integer)
+    tmdb_id: Mapped[int | None] = mapped_column(Integer)
+    ignored: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 # ============================================================================ library
+# A title from a folder has no number in Radarr or Sonarr. It gets a negative one, so it can never be taken for theirs.
 class Movie(Base):
     __tablename__ = "movies"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -84,6 +111,15 @@ class Movie(Base):
     scan_sig: Mapped[str | None] = mapped_column(String(200))  # video size:mtime when last probed
     scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # only for titles from a folder
+    folder_id: Mapped[int | None] = mapped_column(Integer)
+    folder_key: Mapped[str | None] = mapped_column(String(600))  # title and year as read from the name
+    title_fixed: Mapped[bool] = mapped_column(Boolean, default=False)  # a person typed the title: keep it
+    looked_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last search for a poster
+
+    @property
+    def from_folder(self) -> bool:
+        return self.radarr_id < 0
 
     subtitles: Mapped[list[Subtitle]] = relationship(
         back_populates="movie", cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
@@ -105,6 +141,15 @@ class Show(Base):
     delay_hours: Mapped[int | None] = mapped_column(Integer)
     added_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # only for titles from a folder
+    tmdb_id: Mapped[int | None] = mapped_column(Integer)
+    folder_key: Mapped[str | None] = mapped_column(String(600))
+    title_fixed: Mapped[bool] = mapped_column(Boolean, default=False)
+    looked_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def from_folder(self) -> bool:
+        return self.sonarr_id < 0
 
     seasons: Mapped[list[Season]] = relationship(
         back_populates="show", cascade="all, delete-orphan", passive_deletes=True, order_by="Season.number"
@@ -144,6 +189,7 @@ class Episode(Base):
     scan_sig: Mapped[str | None] = mapped_column(String(200))
     scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    folder_id: Mapped[int | None] = mapped_column(Integer)  # only for episodes from a folder
 
     subtitles: Mapped[list[Subtitle]] = relationship(
         back_populates="episode", cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"

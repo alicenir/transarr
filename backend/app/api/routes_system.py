@@ -100,6 +100,7 @@ async def status(session: AsyncSession = Depends(get_db), services: Services = D
         "radarr": services.store.radarr_configured(),
         "sonarr": services.store.sonarr_configured(),
         "bazarr": services.store.bazarr_configured(),
+        "folders": services.folders.active,
         "services": n_services,
         "active": await active_count(session),
         "paused": services.translator.paused,

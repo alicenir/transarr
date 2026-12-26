@@ -54,6 +54,7 @@ def movie_view(m: Movie, store: SettingsStore, active: dict[str, TranslationRequ
     d = {
         "id": m.id,
         "radarr_id": m.radarr_id,
+        "from_folder": m.from_folder,
         "title": m.title,
         "year": m.year,
         "poster_url": m.poster_url,
@@ -97,6 +98,7 @@ def show_view(s: Show, rollup: dict) -> dict:
     return {
         "id": s.id,
         "sonarr_id": s.sonarr_id,
+        "from_folder": s.from_folder,
         "title": s.title,
         "year": s.year,
         "poster_url": s.poster_url,

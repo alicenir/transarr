@@ -15,7 +15,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..config import get_settings
-from ..models import Episode, Movie, PathMapping, Show, TranslationRequest, WrittenFile
+from ..models import Episode, MediaFolder, Movie, PathMapping, Show, TranslationRequest, WrittenFile
 from . import parser as P
 from .events import bus
 from .journal import Journal
@@ -35,7 +35,7 @@ def file_sha(path: str | Path) -> str | None:
 
 
 def _has_video(sub: Path) -> bool:
-    """Its video is still there: the title only left Radarr or Sonarr, the subtitle is not a leftover."""
+    """Its video is still there: the title only left the library, the subtitle is not a leftover."""
     try:
         return any(
             f.suffix.lower() in P.VIDEO_EXTS and sub.name.lower().startswith(f.stem.lower() + ".") for f in sub.parent.iterdir()
@@ -133,7 +133,8 @@ class Leftovers:
 
     async def _roots(self, session: AsyncSession) -> list[Path]:
         mapped = (await session.execute(select(PathMapping.local_prefix))).scalars()
-        return [get_settings().media_dir.resolve(), *(Path(m).resolve() for m in mapped)]
+        added = (await session.execute(select(MediaFolder.path))).scalars()
+        return [get_settings().media_dir.resolve(), *(Path(m).resolve() for m in [*mapped, *added])]
 
     async def listing(self) -> list[dict]:
         """Leftover files grouped by movie or season. Rows whose file is already gone are dropped."""

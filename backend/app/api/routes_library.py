@@ -322,8 +322,8 @@ async def wall(session: AsyncSession = Depends(get_db), services: Services = Dep
     items.sort(key=lambda i: i["title"].lower().removeprefix("the ").removeprefix("a "))
     return {
         "items": items, "need": need, "total": sum(i["kind"] == "movie" for i in items) + episodes,
-        "connected": services.store.radarr_configured() or services.store.sonarr_configured(),
-        "syncing": any(services.tasks.is_running(n) for n in ("movies_sync", "shows_sync")),
+        "connected": services.store.radarr_configured() or services.store.sonarr_configured() or services.folders.active,
+        "syncing": any(services.tasks.is_running(n) for n in ("movies_sync", "shows_sync", "folders_sync")),
     }
 
 
@@ -705,19 +705,25 @@ async def library_gaps(session: AsyncSession, services: Services) -> dict:
 # ============================================================================ sync
 @router.post("/library/sync")
 async def sync_library(services: Services = Depends(get_services)):
-    names = [n for n, ok in (("movies_sync", services.store.radarr_configured()), ("shows_sync", services.store.sonarr_configured())) if ok]
+    names = [n for n, ok in (("movies_sync", services.store.radarr_configured()), ("shows_sync", services.store.sonarr_configured()),
+                              ("folders_sync", services.folders.active)) if ok]
     started = [n for n in names if services.tasks.run_now(n)]
     return {"started": bool(started), "running": any(services.tasks.is_running(n) for n in names)}
 
 
 class ConfirmRemoved(BaseModel):
-    kind: Literal["movies", "shows"]
+    kind: Literal["movies", "shows", "folders"]
 
 
 @router.post("/library/confirm-removed")
 async def confirm_removed(body: ConfirmRemoved, services: Services = Depends(get_services)):
     """The user says the titles that vanished at once are really deleted."""
     lib = services.library
+    if body.kind == "folders":
+        found = await services.folders.look(confirm_removed=True)
+        await services.store.update({"folders_held": []})
+        await lib.journal.resolve("held:folders")
+        return {"removed": found.removed, "message": found.message()}
     summary = await (lib.sync_movies(confirm_removed=True) if body.kind == "movies" else lib.sync_shows(confirm_removed=True))
     if summary.errors:
         raise HTTPException(502, "; ".join(summary.errors))

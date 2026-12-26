@@ -24,6 +24,7 @@ from ..config import redact, register_secret
 from ..connectors import probe as probe_mod
 from ..models import Batch, Episode, Movie, Show, StatDaily, TranslationLine, TranslationRequest
 from ..settings_store import SettingsStore
+from . import artwork
 from .ahead import clock
 from .credit import model_name
 from .journal import Journal, Problem
@@ -169,6 +170,8 @@ class Notifier:
     async def poster(self, url: str | None) -> bytes | None:
         if not url:
             return None
+        if kept := artwork.local_file(url):
+            return await asyncio.to_thread(kept.read_bytes) if kept.is_file() else None
         try:
             r = await self.http.get(url, timeout=15, follow_redirects=True)
             if r.status_code == 200 and r.headers.get("content-type", "image/").startswith("image/") and len(r.content) < POSTER_MAX:

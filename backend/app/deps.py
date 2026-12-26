@@ -9,7 +9,7 @@ import httpx
 from fastapi import Depends, HTTPException, Request, WebSocket
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from .config import get_settings
+from .config import added_folders, get_settings
 from .services import auth
 from .services.checkup import Checkup
 from .services.retime import Retimer
@@ -21,6 +21,7 @@ from .services.automation import Automation
 from .services.budget import BudgetWatch
 from .services.bulk import Bulk
 from .services.files import Leftovers
+from .services.folders import FolderService
 from .services.library import LibraryService
 from .services.notify import Notifier
 from .services.router import AdapterRegistry
@@ -57,6 +58,7 @@ class Services:
     advisor: Advisor | None = None
     blind: BlindTests | None = None
     watch: WatchNow | None = None
+    folders: FolderService | None = None
 
 
 def get_services(request: Request) -> Services:
@@ -104,11 +106,11 @@ Authed = Depends(require_auth)
 # ---------------------------------------------------------------------------- paths
 def allowed_roots() -> list[Path]:
     s = get_settings()
-    return [s.media_dir.resolve(), (s.config_dir / "uploads").resolve()]
+    return [s.media_dir.resolve(), (s.config_dir / "uploads").resolve(), *(p.resolve() for p in added_folders)]
 
 
 def ensure_path_allowed(path: str) -> Path:
-    """Only files under the media folder (or /config/uploads) may be read or written via the API."""
+    """Only files under the media folder, a folder a person added, or /config/uploads may be read or written via the API."""
     from .connectors.probe import split_embedded_ref
 
     video, _ = split_embedded_ref(path)

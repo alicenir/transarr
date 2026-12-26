@@ -52,6 +52,10 @@ SPECS: dict[str, Spec] = {
     "radarr_default_include": Spec(True, "bool"),
     "sonarr_default_include": Spec(True, "bool"),
     "skip_unmonitored": Spec(True, "bool"),
+    # --- folders TransArr looks through itself (folders.py); there are none until a person adds one
+    "folders_schedule": Spec("*/15 * * * *", "cron"),
+    "folders_held": Spec([], "names"),
+    "tmdb_api_key": Spec("", "secret"),  # posters and proper titles for them
     # --- languages
     "source_languages": Spec(["en"], "langs"),
     "target_languages": Spec(["he"], "langs"),
@@ -334,6 +338,12 @@ class SettingsStore:
 
     def sonarr_configured(self) -> bool:
         return bool(self.get("sonarr_url") and self.get("sonarr_api_key"))
+
+    def plex_configured(self) -> bool:
+        return bool(self.get("plex_url") and self.get("plex_api_key"))
+
+    def jellyfin_configured(self) -> bool:
+        return bool(self.get("jellyfin_url") and self.get("jellyfin_api_key"))
 
     def bazarr_configured(self) -> bool:
         return bool(self.get("bazarr_url") and self.get("bazarr_api_key"))

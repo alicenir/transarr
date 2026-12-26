@@ -31,7 +31,7 @@ from ..settings_store import SettingsStore
 from .ahead import clock
 from .automation import Automation, episode_title, movie_title
 from .selection import missing_targets
-from .translator import ACTIVE, Translator
+from .translator import ACTIVE, FINISHED, Translator
 
 log = logging.getLogger(__name__)
 
@@ -336,10 +336,14 @@ class WatchNow:
                     raise CannotWatch(ENDING, quiet=True)
                 day = datetime.now(timezone.utc) - timedelta(days=1)
                 column = TranslationRequest.movie_id if isinstance(owner, Movie) else TranslationRequest.episode_id
-                gave_up = (await session.execute(select(func.count()).select_from(TranslationRequest).where(
-                    column == owner.id, TranslationRequest.status.in_(("failed", "cancelled")), TranslationRequest.completed_at >= day))).scalar()
-                if gave_up:  # starting over with every press on play would only cost money
-                    raise CannotWatch("Its translation failed or was stopped in the last 24 hours. Press the button on its page to try again.")
+                last = (await session.execute(select(TranslationRequest.status).where(
+                    column == owner.id, TranslationRequest.status.in_(FINISHED), TranslationRequest.completed_at >= day,
+                ).order_by(TranslationRequest.completed_at.desc(), TranslationRequest.id.desc()).limit(1))).scalar()
+                # starting over with every press on play would only cost money; one that worked since then clears it
+                if last == "failed":
+                    raise CannotWatch("Its last translation failed, less than 24 hours ago. The Log says why. Open its page and start it under Watch now to try again.")
+                if last == "cancelled":
+                    raise CannotWatch("Its last translation was stopped, less than 24 hours ago. Open its page and start it under Watch now.")
                 count = (await session.execute(select(func.count()).select_from(TranslationRequest).where(
                     TranslationRequest.trigger == "watch", TranslationRequest.created_at >= day))).scalar() or 0
                 if count >= int(s["watch_per_day"]):

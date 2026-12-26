@@ -1,7 +1,7 @@
 """Watch now without opening TransArr: Plex stops with a message, and the next episode is ready before play is pressed."""
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -224,7 +224,7 @@ async def test_the_reason_is_shown_and_in_the_log_once(services, world, client):
                                  trigger="manual", status="failed", completed_at=datetime.now(timezone.utc)))
         await s.commit()
     assert [await services.watch.look() for _ in range(4)] == [0, 0, 0, 0]
-    assert "last 24 hours" in await _why(client)
+    assert "last translation failed" in await _why(client)
     async with services.sessionmaker() as s:
         rows = [e for e in (await s.execute(select(LogEntry))).scalars() if "did not start" in e.title]
     assert len(rows) == 1 and "Alpha" in rows[0].title
@@ -359,3 +359,19 @@ async def test_the_phone_hears_that_the_limit_stopped_it(services, world, client
     await services.notifier.drain()
     said = [b for _, _, b in world.sent if "did not start" in b]
     assert len(said) == (1 if wanted else 0) and all("Alpha" in b and "limit of 1 a day" in b for b in said)
+
+
+@pytest.mark.parametrize("before,after,starts", [("cancelled", "completed", 1), ("failed", "completed", 1), ("completed", "cancelled", 0)])
+async def test_only_the_last_try_counts(services, world, client, before, after, starts):
+    """Stopped once, translated after that and the file deleted: nothing is in the way of a new one."""
+    video, m = await _film(services, world, watch_mode="auto")
+    await _plex(services, world, video)
+    now = datetime.now(timezone.utc)
+    async with services.sessionmaker() as s:
+        for status, ago in ((before, 5), (after, 2)):
+            s.add(TranslationRequest(media_type="movie", movie_id=m.id, title="x", source_path="x", target_lang="he", output_path="x",
+                                     trigger="manual", status=status, completed_at=now - timedelta(hours=ago)))
+        await s.commit()
+    assert [await services.watch.look() for _ in range(2)] == [0, starts]
+    if not starts:
+        assert "was stopped" in await _why(client)

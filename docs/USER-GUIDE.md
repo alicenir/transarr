@@ -917,7 +917,8 @@ People only press play in Plex or Jellyfin. Set this up once, in *Settings, Auto
    Subtitle Tracks**, choose the subtitle language, and set **Auto-Select Subtitle Mode** to **Always Enabled**. For a
    title where someone chose another subtitle or None by hand, Plex keeps that choice.
 
-A title that failed, or that you stopped, isn't started again by itself for 24 hours.
+A title whose last translation failed, or that you stopped, isn't started again by itself for 24 hours. Open its page
+and start it under **Watch now** to try anyway.
 
 #### With Infuse
 

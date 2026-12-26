@@ -2,6 +2,12 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.13 (2026-12-26)
+
+- **Watch now no longer skips a title because of an old attempt (beta):** a translation that failed or was stopped kept
+  the title from starting by itself for 24 hours, even when a later one had worked. Now only the last one counts.
+- *Look now* says whether that last translation failed or was stopped, and what to press.
+
 ## 3.10.12 (2026-12-26)
 
 - **New versions are found sooner:** TransArr now looks when you open it, sign in or come back to it, and at least

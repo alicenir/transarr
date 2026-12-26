@@ -24,6 +24,7 @@ class Found:
     original: str = ""
     imdb_id: str | None = None
     tvdb_id: int | None = None
+    backdrop_url: str | None = None
 
     def view(self) -> dict:
         return {"tmdb_id": self.tmdb_id, "title": self.title, "year": self.year, "poster_url": self.poster_url}
@@ -36,6 +37,7 @@ def _found(kind: str, d: dict) -> Found:
         kind, int(d["id"]), d.get("title") or d.get("name") or "", int(day[:4]) if day[:4].isdigit() else None,
         POSTER + d["poster_path"] if d.get("poster_path") else None, d.get("original_title") or d.get("original_name") or "",
         ids.get("imdb_id") or d.get("imdb_id") or None, ids.get("tvdb_id") or None,
+        POSTER + d["backdrop_path"] if d.get("backdrop_path") else None,
     )
 
 

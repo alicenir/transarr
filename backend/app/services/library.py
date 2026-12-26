@@ -353,6 +353,7 @@ class LibraryService:
                         summary.added += 1
                     m.title, m.sort_title, m.year = rm.title, rm.sort_title or rm.title.lower(), rm.year
                     m.tmdb_id, m.imdb_id, m.monitored, m.poster_url = rm.tmdb_id, rm.imdb_id, rm.monitored, rm.poster_url
+                    m.backdrop_url, m.logo_url = rm.backdrop_url, rm.logo_url
                     if m.file_path != new_local:
                         m.scan_sig = None  # different file: re-probe
                     m.remote_path, m.file_path = rm.file_path, new_local
@@ -438,6 +439,7 @@ class LibraryService:
                         summary.added += 1
                     show.title, show.sort_title, show.year = rs.title, rs.sort_title or rs.title.lower(), rs.year
                     show.tvdb_id, show.monitored, show.poster_url = rs.tvdb_id, rs.monitored, rs.poster_url
+                    show.backdrop_url, show.logo_url = rs.backdrop_url, rs.logo_url
                     show.remote_path, show.added_at, show.synced_at = rs.path, rs.added_at, utcnow()
                     await session.flush()
 

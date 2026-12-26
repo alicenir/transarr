@@ -7,6 +7,9 @@ What changed in TransArr, newest first. The app shows these notes too: Settings,
 - **Emby has its own connection** in Settings, Connections, and in the quick start. New subtitles show up in Emby right
   away, and it works with *Watching next first*, *Watch now* and posters for your media folders.
 - If you connected Emby under *Jellyfin* before, connect it on the new card and disconnect it there.
+- **The sign-in page shows your library:** a large picture of a movie or show behind the form, another one each time. The
+  pictures come with the next library sync. Anyone who can open the page sees them, also without signing in; switch them
+  off in Settings, Sign-in and access.
 - **A tidier corner in the side menu:** your name with a sign-out button. *Live updates on* is gone; you only see a
   message when the connection is lost.
 

@@ -53,6 +53,32 @@ async def test_auth_flow(client):
     assert (await client.get("/api/auth/state")).json()["auth_enabled"] is True
 
 
+async def test_sign_in_picture(client, world, services):
+    def pictures(n):
+        return [{"coverType": k, "remoteUrl": f"https://img.test/{k}-{n}.jpg", "url": f"/MediaCover/{n}/{k}.jpg"} for k in ("poster", "fanart", "clearlogo")]
+
+    world.add_movie(1, "Heat", "/movies/Heat (1995)/Heat.mkv", 1995)
+    world.add_movie(2, "Plain", "/movies/Plain (2001)/Plain.mkv", 2001)  # only a poster: never used
+    world.add_series(7, "Dark", "/tv/Dark", [(1, 1, "/tv/Dark/Season 01/Dark - S01E01.mkv")])
+    world.movies[0]["images"], world.series[0]["images"] = pictures(1), pictures(7)
+    await services.library.sync_movies()
+    await services.library.sync_shows()
+    assert (await client.get("/api/auth/picture")).json() is None  # no login, so no such page
+    await client.post("/api/auth/users", json={"username": "admin", "password": "correct horse"})
+    await client.patch("/api/settings", json={"auth_enabled": True})
+    client.cookies.clear()
+    first = (await client.get("/api/auth/picture")).json()  # before signing in
+    for _ in range(6):
+        p = (await client.get(f"/api/auth/picture?last={first['key']}")).json()
+        assert p["key"] != first["key"] and p["title"] in ("Heat", "Dark")  # another one each time
+        first = p
+    n = {"Heat": 1, "Dark": 7}[p["title"]]
+    assert (p["wide"], p["tall"], p["logo"]) == tuple(f"https://img.test/{k}-{n}.jpg" for k in ("fanart", "poster", "clearlogo"))
+    assert set(p) == {"key", "title", "year", "wide", "tall", "logo"}
+    await services.store.update({"login_pictures": False})
+    assert (await client.get("/api/auth/picture")).json() is None
+
+
 async def test_services_crud_and_test(client):
     lst = (await client.get("/api/services")).json()
     assert lst[0]["has_api_key"] and "llm-key" not in str(lst)

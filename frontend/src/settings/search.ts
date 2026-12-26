@@ -59,6 +59,7 @@ export const SEARCH: [section: string, label: string, words?: string][] = [
   ["quality", "Lines per request", "batch size"],
   ["quality", "Retries", "fallback"],
   ["security", "Ask for a username and password", "login auth password"],
+  ["security", "Pictures on the sign-in page", "login poster background fanart movie show"],
   ["security", "API key", "token webhook"],
   ["system", "Check for updates", "new version upgrade github"],
   ["system", "Release notes", "what's new changelog changes version history"],

@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ..config import get_settings, redact
 from ..connectors.base import ArrClient, ArrError
 from ..connectors.mediaserver import JellyfinClient, PlexClient, connected
-from ..connectors.tmdb import Found, TmdbClient, best
+from ..connectors.tmdb import POSTER, Found, TmdbClient, best
 from ..models import Episode, Movie, Show
 from ..settings_store import SettingsStore
 from .naming import norm
@@ -128,7 +128,8 @@ class Artwork:
         old = utcnow() - AGAIN
         async with self.sessionmaker() as session:
             def waiting(model):  # noqa: ANN001, ANN202
-                return or_(model.looked_up_at.is_(None), (model.poster_url.is_(None)) & (model.looked_up_at < old))
+                bare = or_(model.poster_url.is_(None), model.poster_url.startswith(POSTER) & model.backdrop_url.is_(None))
+                return or_(model.looked_up_at.is_(None), bare & (model.looked_up_at < old))
 
             movies = list((await session.execute(select(Movie).where(Movie.radarr_id < 0, waiting(Movie)))).scalars())
             shows = list((await session.execute(select(Show).where(Show.sonarr_id < 0, waiting(Show)))).scalars())
@@ -157,7 +158,7 @@ class Artwork:
             for o, (asked, f) in zip(owners, answers):
                 if f:
                     self._take(o, f.title, f.year, f.tmdb_id, f.imdb_id, f.tvdb_id)
-                    o.poster_url = f.poster_url or o.poster_url
+                    o.poster_url, o.backdrop_url = f.poster_url or o.poster_url, f.backdrop_url or o.backdrop_url
                 if (not f or not f.poster_url) and (item := self._match(items, o)):
                     if not f:
                         self._take(o, item.title, item.year, _number(item.ids.get("tmdb")), item.ids.get("imdb"), _number(item.ids.get("tvdb")))

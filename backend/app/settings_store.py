@@ -103,6 +103,7 @@ SPECS: dict[str, Spec] = {
     "custom_instructions": Spec("", "str"),
     # --- security
     "auth_enabled": Spec(False, "bool"),
+    "login_pictures": Spec(True, "bool"),  # anyone who opens the sign-in page sees a title of the library
     "api_key": Spec("", "secret"),
     # --- notifications
     "notify_telegram_token": Spec("", "secret"),

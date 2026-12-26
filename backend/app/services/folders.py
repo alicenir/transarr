@@ -425,7 +425,7 @@ class FolderService:
                                                     season=old.season if old else None, episode=old.episode if old else None))
             if not joins:
                 o.title, o.sort_title, o.year, o.folder_key = title, sort_title(title), year, key
-                o.title_fixed, o.poster_url, o.looked_up_at, o.tmdb_id = True, None, None, tmdb_id
+                o.title_fixed, o.poster_url, o.backdrop_url, o.looked_up_at, o.tmdb_id = True, None, None, None, tmdb_id
                 if isinstance(o, Movie):
                     o.imdb_id = None
                 else:
@@ -711,7 +711,7 @@ class FolderService:
             return
         o.title_fixed = said
         o.title, o.sort_title, o.year, o.folder_key = n.title, sort_title(n.title), n.year, n.key
-        o.poster_url = o.looked_up_at = None
+        o.poster_url = o.backdrop_url = o.looked_up_at = None
         tmdb = dict(n.ids).get("tmdb", "")
         o.tmdb_id = int(tmdb) if tmdb.isdigit() else None
 

@@ -622,6 +622,10 @@ The test message uses your latest real translation, so you see exactly what will
 ### Sign-in and access
 
 - **Login:** ask for a username and password. Recommended if anyone else can reach the address.
+- **Pictures on the sign-in page:** a large picture of a movie or show from your library behind the sign-in form, another
+  one each time. The pictures come from Radarr, Sonarr or TMDB; titles whose poster is from Plex, Jellyfin or Emby have
+  none here. Anyone who can open the page sees them, also without signing in, so switch this off if strangers can reach the
+  address and shouldn't see what you have.
 - **API key:** for other apps that talk to TransArr (see [Other apps: API key, webhooks, health](#16-other-apps-api-key-webhooks-health)).
 
 ### About and backups
@@ -854,6 +858,11 @@ to fix them all, and **It's fine** for a file you want left alone. The words are
 and names and terms, keeping the last four. **Back up now** makes one at any time, **Download** saves it,
 and **Restore** puts one back (it asks first). Keys stay encrypted with this install's secret key, so keep
 `.secret_key` with the backups.
+
+### Pictures on the sign-in page
+
+*Settings, Sign-in and access, Login.* On by default once a login is set. Shows a movie or show from your library behind
+the sign-in form, to anyone who can open that page.
 
 ### A two-language file
 

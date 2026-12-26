@@ -83,7 +83,7 @@ export interface Settings {
   movie_delay_hours: number; show_delay_hours: number;
   batch_size: number; context_before: number; context_after: number; primary_retries: number; fallback_retries: number;
   proofread_enabled: boolean; leak_threshold: number; custom_instructions: string;
-  auth_enabled: boolean; api_key: Secret; onboarding_done: boolean;
+  auth_enabled: boolean; login_pictures: boolean; api_key: Secret; onboarding_done: boolean;
   notify_telegram_token: Secret; notify_telegram_chat: string; notify_discord_webhook: Secret; notify_done: boolean;
   notify_batch_titles: boolean; notify_failed: boolean; notify_problems: boolean; notify_batches: boolean;
   notify_sample_line: boolean; public_url: string;
@@ -225,6 +225,8 @@ export interface BackupList { backups: BackupInfo[]; can_restart: boolean }
 export interface RestoreResult { keys_ok: boolean; translations: number; restarting: boolean }
 export interface Arrival { id: number; title: string; lang: string; ours: string; theirs: string; overwritten: boolean; found_at: string }
 export interface BudgetView { limit: number; spent: number; pct: number; warn_pct: number; stops: "automatic" | "everything"; near: boolean; over: boolean; month: string }
+/** What the sign-in page shows behind the form. */
+export interface SignInPicture { key: string; title: string; year: number | null; wide: string; tall: string | null; logo: string | null }
 export interface AuthState { auth_enabled: boolean; has_users: boolean; user: string | null; onboarding_done: boolean }
 
 // ---------------------------------------------------------------- fetch

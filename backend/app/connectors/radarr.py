@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from .base import ArrClient, parse_arr_date, poster_of
+from .base import ArrClient, parse_arr_date, poster_of, web_picture
 
 
 @dataclass
@@ -20,6 +20,8 @@ class RadarrMovie:
     added_at: datetime | None
     file_path: str | None  # as Radarr reports it (not mapped)
     file_added_at: datetime | None
+    backdrop_url: str | None = None
+    logo_url: str | None = None
 
 
 class RadarrClient(ArrClient):
@@ -36,6 +38,8 @@ class RadarrClient(ArrClient):
             imdb_id=m.get("imdbId") or None,
             monitored=bool(m.get("monitored", True)),
             poster_url=poster_of(m.get("images")),
+            backdrop_url=web_picture(m.get("images"), "fanart"),
+            logo_url=web_picture(m.get("images"), "clearlogo"),
             added_at=parse_arr_date(m.get("added")),
             file_path=path,
             file_added_at=parse_arr_date(mf.get("dateAdded")),

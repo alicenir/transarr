@@ -34,6 +34,11 @@ def poster_of(images: list | None) -> str | None:
     return None
 
 
+def web_picture(images: list | None, kind: str) -> str | None:
+    """A picture that a browser can load from the internet: "fanart" is the wide one, "clearlogo" the title's lettering."""
+    return next((u for i in images or [] if i.get("coverType") == kind and (u := i.get("remoteUrl") or "").startswith("http")), None)
+
+
 class PathMapper:
     """Map paths as the *arr sees them to paths inside this container.
 

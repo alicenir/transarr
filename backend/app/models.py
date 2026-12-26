@@ -99,6 +99,8 @@ class Movie(Base):
     tmdb_id: Mapped[int | None] = mapped_column(Integer)
     imdb_id: Mapped[str | None] = mapped_column(String(20))
     poster_url: Mapped[str | None] = mapped_column(String(1000))
+    backdrop_url: Mapped[str | None] = mapped_column(String(1000))  # wide picture, for the sign-in page
+    logo_url: Mapped[str | None] = mapped_column(String(1000))
     monitored: Mapped[bool] = mapped_column(Boolean, default=True)
     remote_path: Mapped[str | None] = mapped_column(String(1000))  # as Radarr reports it
     file_path: Mapped[str | None] = mapped_column(String(1000))  # local, after path mapping
@@ -135,6 +137,8 @@ class Show(Base):
     year: Mapped[int | None] = mapped_column(Integer)
     tvdb_id: Mapped[int | None] = mapped_column(Integer)
     poster_url: Mapped[str | None] = mapped_column(String(1000))
+    backdrop_url: Mapped[str | None] = mapped_column(String(1000))  # wide picture, for the sign-in page
+    logo_url: Mapped[str | None] = mapped_column(String(1000))
     monitored: Mapped[bool] = mapped_column(Boolean, default=True)
     remote_path: Mapped[str | None] = mapped_column(String(1000))
     include: Mapped[bool] = mapped_column(Boolean, default=True)

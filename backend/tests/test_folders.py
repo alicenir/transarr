@@ -354,7 +354,7 @@ def tmdb(calls):
         if req.url.params.get("api_key") != "tmdbkey123456":
             return httpx.Response(401, json={"status_message": "Invalid API key"})
         if p == "/3/search/movie":
-            hit = {"id": 949, "title": "Heat", "original_title": "Heat", "release_date": "1995-12-15", "poster_path": "/heat.jpg"}
+            hit = {"id": 949, "title": "Heat", "original_title": "Heat", "release_date": "1995-12-15", "poster_path": "/heat.jpg", "backdrop_path": "/wide.jpg"}
             return httpx.Response(200, json={"results": [hit] if req.url.params["query"].lower() == "heat" else []})
         if p == "/3/search/tv":
             return httpx.Response(200, json={"results": [{"id": 70523, "name": "Dark", "original_name": "Dark", "first_air_date": "2017-12-01", "poster_path": "/dark.jpg"}]})
@@ -380,6 +380,7 @@ async def test_posters_and_titles_from_tmdb(fs, services, world, client, session
     await fs.look()
     got = {m.title: m for m in await rows(sessionmaker_, Movie)}
     assert got["Heat"].poster_url == "https://image.tmdb.org/t/p/original/heat.jpg" and got["Heat"].tmdb_id == 949
+    assert got["Heat"].backdrop_url == "https://image.tmdb.org/t/p/original/wide.jpg"
     assert got["My Holiday"].poster_url is None
     (show,) = await rows(sessionmaker_, Show)
     assert (show.title, show.year, show.tvdb_id) == ("Dark", 2017, 334824)

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import __version__, languages
@@ -46,6 +46,25 @@ async def auth_state(request: Request, session: AsyncSession = Depends(get_db), 
         "user": user.username if user else None,
         "onboarding_done": services.store["onboarding_done"],
     }
+
+
+@router.get("/auth/picture")
+async def sign_in_picture(last: str = "", session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    """A title for behind the sign-in form, another one than last time. Public, so nothing more than what the page shows."""
+    if not (services.store["auth_enabled"] and services.store["login_pictures"]):
+        return None
+    wide = [
+        select(literal(kind), m.id, m.title, m.year, m.backdrop_url, m.poster_url, m.logo_url).where(m.backdrop_url.is_not(None))
+        for kind, m in (("movie", Movie), ("show", Show))
+    ]
+    rows = (await session.execute(select(union_all(*wide).subquery()).order_by(func.random()).limit(2))).all()
+    row = next((r for r in rows if f"{r[0]}-{r[1]}" != last), rows[0] if rows else None)
+    if row is None:
+        return None
+    kind, number, title, year, wide_url, poster, logo = row
+    # a poster from Plex, Jellyfin or Emby is kept here and needs a sign-in, so it can't be shown yet
+    return {"key": f"{kind}-{number}", "title": title, "year": year, "wide": wide_url, "logo": logo,
+            "tall": poster if (poster or "").startswith("http") else None}
 
 
 @router.post("/auth/login")

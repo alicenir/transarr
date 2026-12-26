@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .base import ArrClient, parse_arr_date, poster_of
+from .base import ArrClient, parse_arr_date, poster_of, web_picture
 
 
 @dataclass
@@ -31,6 +31,8 @@ class SonarrSeries:
     added_at: datetime | None
     path: str | None
     seasons: dict[int, bool] = field(default_factory=dict)  # season number -> monitored
+    backdrop_url: str | None = None
+    logo_url: str | None = None
 
 
 class SonarrClient(ArrClient):
@@ -44,6 +46,8 @@ class SonarrClient(ArrClient):
             tvdb_id=s.get("tvdbId") or None,
             monitored=bool(s.get("monitored", True)),
             poster_url=poster_of(s.get("images")),
+            backdrop_url=web_picture(s.get("images"), "fanart"),
+            logo_url=web_picture(s.get("images"), "clearlogo"),
             added_at=parse_arr_date(s.get("added")),
             path=s.get("path"),
             seasons={int(x["seasonNumber"]): bool(x.get("monitored", True)) for x in s.get("seasons") or []},

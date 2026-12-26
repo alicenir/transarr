@@ -10,7 +10,7 @@ import { TmdbLogo } from "./Folders";
 import { Card, NumberRow, ScheduleRow, SwitchRow, useSettings } from "./store";
 import { HELP } from "./help";
 
-export function CredentialsForm({ submit, action, isNew }: { submit: (username: string, password: string) => Promise<void>; action: string; isNew?: boolean }) {
+export function CredentialsForm({ submit, action, isNew, wide }: { submit: (username: string, password: string) => Promise<void>; action: string; isNew?: boolean; wide?: boolean }) {
   const [u, setU] = useState("");
   const [p, setP] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function CredentialsForm({ submit, action, isNew }: { submit: (username: 
       <Labeled label="Password" hint={isNew ? "At least 8 characters." : undefined} error={error}>
         {(id) => <input id={id} type="password" className="field" autoComplete={isNew ? "new-password" : "current-password"} value={p} onChange={(e) => setP(e.target.value)} />}
       </Labeled>
-      <div><Button type="submit" variant="primary" busy={busy} disabled={!u.trim() || (isNew ? p.length < 8 : !p)}>{action}</Button></div>
+      <div className={wide ? "grid" : ""}><Button type="submit" variant="primary" busy={busy} disabled={!u.trim() || (isNew ? p.length < 8 : !p)}>{action}</Button></div>
     </form>
   );
 }
@@ -59,6 +59,7 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
             <Toggle label="Ask for a username and password" checked={s.auth_enabled} onChange={setLogin} />
           </div>
         )}
+        {s.auth_enabled && <SwitchRow k="login_pictures" label="Pictures on the sign-in page" hint="A different movie or show from your library each time. Anyone who can open the page sees it, also without signing in." />}
       </Card>
       <Card title="API key" help={HELP.api_key} sub="For other apps that talk to TransArr. Send it as the X-Api-Key header.">
         {key ? <CopyRow label="API key" value={key} /> : <div><Button busy={busy === "show"} onClick={() => run("show", async () => setKey((await api.get<{ api_key: string }>("/settings/api-key")).api_key))}>Show key</Button></div>}

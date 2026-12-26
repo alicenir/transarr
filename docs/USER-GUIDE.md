@@ -626,7 +626,23 @@ The test message uses your latest real translation, so you see exactly what will
   one each time. The pictures come from Radarr, Sonarr or TMDB; titles whose poster is from Plex, Jellyfin or Emby have
   none here. Anyone who can open the page sees them, also without signing in, so switch this off if strangers can reach the
   address and shouldn't see what you have.
+- **Two-step sign-in (2FA):** after your password, TransArr also asks for six digits from an app on your phone, so a stolen
+  password alone isn't enough. See [below](#two-step-sign-in).
 - **API key:** for other apps that talk to TransArr (see [Other apps: API key, webhooks, health](#16-other-apps-api-key-webhooks-health)).
+
+#### Two-step sign-in
+
+Off by default. You need an authenticator app, such as Google Authenticator, Microsoft Authenticator, 2FAS or a password
+manager that makes codes.
+
+1. Press **Set it up** and type your password.
+2. Scan the code with the app, or type the key under it, and type the six digits the app shows. You're signed out on your
+   other devices.
+3. Keep the eight **recovery codes** somewhere safe, but not only on your phone. Each one signs you in once instead of a
+   code. **New recovery codes** replaces them.
+
+After five wrong codes, TransArr waits 15 minutes before it accepts another. Apps that use the API key and the webhooks from
+Radarr and Sonarr aren't asked for a code, so keep that key private.
 
 ### About and backups
 
@@ -777,6 +793,13 @@ a name, or it's still being copied. If you just added it, press **Look now**.
 
 **My share or drive isn't in the list of folders.** Docker has to give it to TransArr first. See
 [A share on your NAS](#a-share-on-your-nas).
+
+**I lost my phone and can't sign in.** Press **Lost your phone? Use a recovery code** on the sign-in page. Without
+recovery codes, open the console of the TransArr container (in Portainer: the container, **Console**, **Connect**) and
+run `python -m app.unlock`. That switches the second step off; your password stays the same.
+
+**The codes from my authenticator app are refused.** The clock of the server or the phone is probably wrong. A code only
+counts for about a minute. Set both to get their time by themselves.
 
 **"No subtitle to translate".** The title has no subtitle in a language you translate from, or only a
 picture-based one (PGS, VobSub). Let Bazarr find a text subtitle, or turn on *Use subtitles inside the

@@ -23,14 +23,14 @@ uses; don't use it again. Subtitles and test clips from that time still carry it
 
 ## Layout
 ```
-backend/app/{main,config,db,models,schemas,settings_store,languages}.py
+backend/app/{main,config,db,models,schemas,settings_store,languages}.py, unlock.py (switches the second step off, run in the container)
 backend/app/connectors/  radarr, sonarr, bazarr, mediaserver (Plex, Jellyfin, Emby), probe (ffprobe), tmdb (posters)
 backend/app/services/    library (sync + path mapping), selection (what's missing, best source),
                          automation (scheduled runs), bulk (estimate + batches), tasks (cron),
                          translator (queue + workers), router (AI services), story (context),
                          validator, parser, rtl_formatter, screens (player test), frames (stills), sync (timing against the sound), align (exact times from the track inside the video), retime (the Correct the timing button),
                          files (what we wrote, leftovers), journal (the log people read),
-                         lang_detect, glossary, auth, events (WebSocket bus), notify (Telegram, Discord),
+                         lang_detect, glossary, auth, twofactor (codes for the second step, pure), qr (its QR code, pure), events (WebSocket bus), notify (Telegram, Discord),
                          stats (the Stats page; StatDaily and StatTally outlive cleared history),
                          budget (monthly limit), backup, upgrade (video replaced), arrivals (a person's
                          subtitle turns up), learn (terms from edits), compare (services side by side),

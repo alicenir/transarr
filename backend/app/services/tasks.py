@@ -23,6 +23,7 @@ from .events import bus
 from .journal import Journal, Problem
 
 log = logging.getLogger(__name__)
+SYNC_LEVEL = 1  # raise it when a library sync reads something new: the first start then syncs at once
 
 
 def utcnow() -> datetime:
@@ -108,7 +109,10 @@ class TaskRunner:
         """After an install or an update, run what has never run here instead of waiting hours for its turn."""
         async with self.sessionmaker() as s:
             seen = set((await s.execute(select(TaskState.name).where(TaskState.last_run_at.is_not(None)))).scalars())
-        names = [t.name for t in self.tasks.values() if t.at_first_start and t.name not in seen and t.enabled()]
+        again = self.store["sync_level"] < SYNC_LEVEL
+        names = [t.name for t in self.tasks.values() if t.at_first_start and (again or t.name not in seen) and t.enabled()]
+        if again:
+            await self.store.update({"sync_level": SYNC_LEVEL})
         for name in names:
             self.run_now(name, trigger="schedule")
         return names

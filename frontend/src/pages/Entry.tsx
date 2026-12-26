@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, type SignInPicture } from "../lib/api";
+import { api, errText, type SignInPicture } from "../lib/api";
+import { Button } from "../components/ui";
 import { CredentialsForm } from "../settings/System";
+import { CodeField } from "../settings/TwoFactor";
 
 /** The name beside the logo, or below a bigger one where there is room. */
 export function Logo({ stacked = false }: { stacked?: boolean }) {
@@ -51,7 +53,31 @@ function Backdrop() {
   );
 }
 
+interface Who { username: string; password: string }
+
+/** The second step: six digits from the app, or a recovery code. */
+function CodeStep({ who, onDone, onBack }: { who: Who; onDone: () => void; onBack: () => void }) {
+  const [code, setCode] = useState("");
+  const [recovery, setRecovery] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form className="grid gap-4" onSubmit={async (e) => {
+      e.preventDefault();
+      setBusy(true);
+      setError(null);
+      try { await api.post("/auth/login", { ...who, code }); onDone(); } catch (x) { setError(errText(x)); setCode(""); } finally { setBusy(false); }
+    }}>
+      <CodeField key={String(recovery)} recovery={recovery} value={code} onChange={setCode} error={error} />
+      <Button type="submit" variant="primary" busy={busy} disabled={code.trim().length < 6}>Sign in</Button>
+      <Button type="button" variant="ghost" onClick={() => { setRecovery(!recovery); setCode(""); setError(null); }}>{recovery ? "Use a code from the app" : "Lost your phone? Use a recovery code"}</Button>
+      <Button type="button" variant="ghost" onClick={onBack}>Back</Button>
+    </form>
+  );
+}
+
 export function Login({ onDone }: { onDone: () => void }) {
+  const [who, setWho] = useState<Who | null>(null);
   useEffect(() => { document.title = "Sign in · TransArr"; }, []);
   return (
     <>
@@ -59,8 +85,14 @@ export function Login({ onDone }: { onDone: () => void }) {
       <main className="relative grid min-h-dvh place-items-center p-5 max-md:portrait:items-end">
         <div className="edge grid w-full max-w-sm gap-6 rounded-card bg-ink/80 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
           <Logo stacked />
-          <h1 className="text-center text-2xl!">Sign in</h1>
-          <CredentialsForm wide action="Sign in" submit={async (username, password) => { await api.post("/auth/login", { username, password }); onDone(); }} />
+          <h1 className="text-center text-2xl!">{who ? "One more step" : "Sign in"}</h1>
+          {who ? <CodeStep who={who} onDone={onDone} onBack={() => setWho(null)} /> : (
+            <CredentialsForm wide action="Sign in" submit={async (username, password) => {
+              const r = await api.post<{ ok: boolean; two_factor?: boolean }>("/auth/login", { username, password });
+              if (r.two_factor) setWho({ username, password });
+              else onDone();
+            }} />
+          )}
         </div>
       </main>
     </>

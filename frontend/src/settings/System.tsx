@@ -9,6 +9,7 @@ import { CopyRow } from "./Connections";
 import { TmdbLogo } from "./Folders";
 import { Card, NumberRow, ScheduleRow, SwitchRow, useSettings } from "./store";
 import { HELP } from "./help";
+import { TwoFactorCard } from "./TwoFactor";
 
 export function CredentialsForm({ submit, action, isNew, wide }: { submit: (username: string, password: string) => Promise<void>; action: string; isNew?: boolean; wide?: boolean }) {
   const [u, setU] = useState("");
@@ -61,6 +62,7 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
         )}
         {s.auth_enabled && <SwitchRow k="login_pictures" label="Pictures on the sign-in page" hint="A different movie or show from your library each time. Anyone who can open the page sees it, also without signing in." />}
       </Card>
+      <TwoFactorCard auth={auth} onChanged={reload} />
       <Card title="API key" help={HELP.api_key} sub="For other apps that talk to TransArr. Send it as the X-Api-Key header.">
         {key ? <CopyRow label="API key" value={key} /> : <div><Button busy={busy === "show"} onClick={() => run("show", async () => setKey((await api.get<{ api_key: string }>("/settings/api-key")).api_key))}>Show key</Button></div>}
         <div>

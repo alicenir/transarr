@@ -2,6 +2,14 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 4.0.3 (2026-12-26)
+
+- **Two-step sign-in (2FA):** after your password, TransArr can also ask for six digits from an authenticator app on your
+  phone. Set it up in Settings, Sign-in and access. You get eight recovery codes for when you lose your phone. The API
+  key and the webhooks keep working as before.
+- **Pictures on the sign-in page come by themselves:** after an update that needs it, the library is synced right away,
+  so you don't have to do it in Tasks.
+
 ## 4.0.2 (2026-12-26)
 
 - **Emby has its own connection** in Settings, Connections, and in the quick start. New subtitles show up in Emby right

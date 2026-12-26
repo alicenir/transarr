@@ -4,17 +4,34 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
+import logging
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..config import decrypt_secret, encrypt_secret
 from ..models import AuthSession, User
+from . import twofactor
+
+log = logging.getLogger(__name__)
 
 SESSION_COOKIE = "transarr_session"
 SESSION_DAYS = 30
 _N, _R, _P = 2**14, 8, 1
+CODE_TRIES, CODE_WAIT = 5, 15 * 60  # six digits can be guessed when nobody counts
+_tries: dict[int, list[float]] = {}
+
+
+class NeedCode(Exception):
+    """The password is right; the second step is missing."""
+
+
+class WrongCode(Exception):
+    """Said plainly, for the page."""
 
 
 def utcnow() -> datetime:
@@ -62,16 +79,82 @@ async def create_user(session: AsyncSession, username: str, password: str) -> Us
     return u
 
 
-async def login(session: AsyncSession, username: str, password: str) -> str | None:
+async def login(session: AsyncSession, username: str, password: str, code: str | None = None) -> str | None:
     u = (await session.execute(select(User).where(User.username == username.strip()))).scalar_one_or_none()
     if u is None or not verify_password(password, u.password_hash):
         hash_password("timing-equaliser")  # keep timing similar for unknown users
         return None
+    if u.totp_on:
+        if not (code or "").strip():
+            raise NeedCode
+        await use_code(session, u, code or "")
     token = secrets.token_urlsafe(32)
     session.add(AuthSession(token_hash=_token_hash(token), user_id=u.id, expires_at=utcnow() + timedelta(days=SESSION_DAYS)))
     u.last_login_at = utcnow()
     await session.commit()
     return token
+
+
+async def use_code(session: AsyncSession, u: User, code: str) -> None:
+    """Six digits from the app or a recovery code. Each counts once; too many wrong ones and it has to wait."""
+    now = time.time()
+    tries = _tries[u.id] = [t for t in _tries.get(u.id, []) if now - t < CODE_WAIT]
+    if len(tries) >= CODE_TRIES:
+        raise WrongCode("Too many wrong codes. Wait 15 minutes, then try again.")
+    tries.append(now)  # counted before looking, so many at once don't slip through
+    typed = twofactor.tidy(code)
+    good = False
+    if len(typed) == 6 and typed.isdigit():
+        secret = decrypt_secret(u.totp_enc)
+        step = twofactor.matching_step(secret, typed, now, u.totp_last) if secret else None
+        if step is not None:
+            used = update(User).where(User.id == u.id, User.totp_last < step).values(totp_last=step)
+            good = (await session.execute(used)).rowcount == 1
+    elif (h := twofactor.recovery_hash(typed)) in (left := json.loads(u.recovery_json or "[]")):
+        spent = update(User).where(User.id == u.id, User.recovery_json == u.recovery_json).values(recovery_json=json.dumps([x for x in left if x != h]))
+        good = (await session.execute(spent)).rowcount == 1
+    await session.commit()
+    await session.refresh(u)
+    if not good:
+        log.warning("Sign-in: a wrong code for the second step")
+        raise WrongCode("This code isn't right. Codes change every 30 seconds, and each one works once.")
+    _tries.pop(u.id, None)
+
+
+def recovery_left(u: User) -> int:
+    return len(json.loads(u.recovery_json or "[]"))
+
+
+async def two_factor_begin(session: AsyncSession, u: User) -> str:
+    """A new secret, which counts only after a code from the app has shown that it arrived there."""
+    secret = twofactor.new_secret()
+    u.totp_enc = encrypt_secret(secret)
+    await session.commit()
+    return secret
+
+
+async def two_factor_on(session: AsyncSession, u: User, code: str, keep_token: str | None) -> list[str]:
+    """Checks the first code, switches it on, signs out everywhere else and returns the recovery codes."""
+    if not u.totp_enc:
+        raise WrongCode("Start again: the code to scan is gone.")
+    u.recovery_json, u.totp_last = None, 0
+    await session.commit()
+    await use_code(session, u, code)
+    u.totp_on = True
+    await session.execute(delete(AuthSession).where(AuthSession.user_id == u.id, AuthSession.token_hash != _token_hash(keep_token or "")))
+    return await new_recovery(session, u)
+
+
+async def new_recovery(session: AsyncSession, u: User) -> list[str]:
+    codes = twofactor.new_recovery_codes()
+    u.recovery_json = json.dumps([twofactor.recovery_hash(c) for c in codes])
+    await session.commit()
+    return codes
+
+
+async def two_factor_off(session: AsyncSession, u: User) -> None:
+    u.totp_on, u.totp_enc, u.totp_last, u.recovery_json = False, None, 0, None
+    await session.commit()
 
 
 async def user_for_token(session: AsyncSession, token: str | None) -> User | None:

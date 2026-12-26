@@ -192,6 +192,7 @@ SPECS: dict[str, Spec] = {
     "ui_theme": Spec("dim", "choice", ("dim", "dark", "black")),
     # --- internal
     "onboarding_done": Spec(False, "bool"),
+    "sync_level": Spec(0, "int", min=0, max=1000),  # what the last library sync knew to read; see tasks.SYNC_LEVEL
 }
 
 # only this shape is ever called, so the setting can't be used to reach other addresses

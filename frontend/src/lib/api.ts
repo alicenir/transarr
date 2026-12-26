@@ -227,7 +227,7 @@ export interface Arrival { id: number; title: string; lang: string; ours: string
 export interface BudgetView { limit: number; spent: number; pct: number; warn_pct: number; stops: "automatic" | "everything"; near: boolean; over: boolean; month: string }
 /** What the sign-in page shows behind the form. */
 export interface SignInPicture { key: string; title: string; year: number | null; wide: string; tall: string | null; logo: string | null }
-export interface AuthState { auth_enabled: boolean; has_users: boolean; user: string | null; onboarding_done: boolean }
+export interface AuthState { auth_enabled: boolean; has_users: boolean; user: string | null; two_factor: boolean; recovery_left: number; onboarding_done: boolean }
 
 // ---------------------------------------------------------------- fetch
 export class ApiError extends Error {

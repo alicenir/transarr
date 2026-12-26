@@ -14,8 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import __version__, languages
 from ..config import get_settings
 from ..deps import Authed, Services, get_db, get_services, ws_authorised
-from ..models import Episode, Movie, Service, Show, StatDaily, TranslationRequest
-from ..services import auth, notes, updates
+from ..models import Episode, Movie, Service, Show, StatDaily, TranslationRequest, User
+from ..services import auth, notes, qr, twofactor, updates
 from ..services import stats as stats_mod
 from ..services.events import bus
 from ..services.journal import Journal
@@ -34,6 +34,7 @@ async def health():
 class Credentials(BaseModel):
     username: str
     password: str
+    code: str | None = None  # the second step, when it's on
 
 
 @router.get("/auth/state")
@@ -44,6 +45,8 @@ async def auth_state(request: Request, session: AsyncSession = Depends(get_db), 
         "auth_enabled": services.store["auth_enabled"],
         "has_users": users > 0,
         "user": user.username if user else None,
+        "two_factor": bool(user and user.totp_on),
+        "recovery_left": auth.recovery_left(user) if user else 0,
         "onboarding_done": services.store["onboarding_done"],
     }
 
@@ -69,7 +72,13 @@ async def sign_in_picture(last: str = "", session: AsyncSession = Depends(get_db
 
 @router.post("/auth/login")
 async def login(body: Credentials, response: Response, session: AsyncSession = Depends(get_db)):
-    token = await auth.login(session, body.username, body.password)
+    try:
+        token = await auth.login(session, body.username, body.password, body.code)
+    except auth.NeedCode:
+        return {"ok": False, "two_factor": True}
+    except auth.WrongCode as e:
+        await asyncio.sleep(0.5)
+        raise HTTPException(401, str(e)) from e
     if token is None:
         await asyncio.sleep(0.5)
         raise HTTPException(401, "wrong username or password")
@@ -100,6 +109,67 @@ async def create_user(
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     return {"ok": True, "username": u.username}
+
+
+class SecondStep(BaseModel):
+    password: str = ""
+    code: str = ""
+
+
+async def _me(request: Request, session: AsyncSession, password: str | None = None) -> User:
+    """The person who is signed in; an API key is nobody. With a password: it must be theirs."""
+    user = await auth.user_for_token(session, request.cookies.get(auth.SESSION_COOKIE))
+    if user is None:
+        raise HTTPException(403, "Sign in first.")
+    if password is not None and not auth.verify_password(password, user.password_hash):
+        await asyncio.sleep(0.5)
+        raise HTTPException(422, "This password isn't right.")
+    return user
+
+
+async def _code(session: AsyncSession, user: User, code: str) -> None:
+    try:
+        await auth.use_code(session, user, code)
+    except auth.WrongCode as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@router.post("/auth/two-factor/start", dependencies=[Authed])
+async def two_factor_start(body: SecondStep, request: Request, session: AsyncSession = Depends(get_db)):
+    user = await _me(request, session, body.password)
+    if user.totp_on:
+        raise HTTPException(409, "Two-step sign-in is on already.")
+    secret = await auth.two_factor_begin(session, user)
+    return {"secret": secret, "qr": qr.drawing(twofactor.app_address(secret, user.username))}
+
+
+@router.post("/auth/two-factor/on", dependencies=[Authed])
+async def two_factor_on(body: SecondStep, request: Request, session: AsyncSession = Depends(get_db)):
+    user = await _me(request, session)
+    if user.totp_on:
+        raise HTTPException(409, "Two-step sign-in is on already.")
+    try:
+        return {"recovery": await auth.two_factor_on(session, user, body.code, request.cookies.get(auth.SESSION_COOKIE))}
+    except auth.WrongCode as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@router.post("/auth/two-factor/recovery", dependencies=[Authed])
+async def two_factor_recovery(body: SecondStep, request: Request, session: AsyncSession = Depends(get_db)):
+    user = await _me(request, session, body.password)
+    if not user.totp_on:
+        raise HTTPException(409, "Two-step sign-in is off.")
+    await _code(session, user, body.code)
+    return {"recovery": await auth.new_recovery(session, user)}
+
+
+@router.post("/auth/two-factor/off", dependencies=[Authed])
+async def two_factor_off(body: SecondStep, request: Request, session: AsyncSession = Depends(get_db)):
+    user = await _me(request, session, body.password)
+    if user.totp_on:
+        await _code(session, user, body.code)
+    await auth.two_factor_off(session, user)
+    return {"ok": True}
 
 
 # ============================================================================ status / stats

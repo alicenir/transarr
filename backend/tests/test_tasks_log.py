@@ -245,6 +245,11 @@ async def test_library_syncs_once_right_after_an_update(services, world):
     while any(services.tasks.is_running(n) for n in ("movies_sync", "shows_sync")):
         await asyncio.sleep(0.01)
     assert await services.tasks.run_first() == []  # from now on the schedule decides
+    await services.store.update({"sync_level": 0})  # an update that reads something new, such as the wide pictures
+    assert sorted(await services.tasks.run_first()) == ["movies_sync", "shows_sync"]
+    while any(services.tasks.is_running(n) for n in ("movies_sync", "shows_sync")):
+        await asyncio.sleep(0.01)
+    assert await services.tasks.run_first() == []
 
 
 @pytest.mark.parametrize("kind", ["movies", "shows"])

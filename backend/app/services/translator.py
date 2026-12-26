@@ -734,6 +734,8 @@ class Translator:
                 configs = chosen_first(await load_service_configs(session), req.options_json)
                 if not configs:
                     raise NoServiceError("No AI service is set up yet. Add one in Settings.")
+                if "watch" in json.loads(req.options_json or "{}"):
+                    configs = [c.in_a_hurry(int(self.store["watch_at_once"])) for c in configs]
                 usage = Usage(on_cost=money.add if money else None)
                 base_cost = req.cost_usd or 0.0
                 try:
@@ -1248,9 +1250,12 @@ class Translator:
                                        usage, base_cost, keys, model, ctx_before, ctx_after)
             todo = [ln for ln in todo if ln.status == "pending"]  # what the job did not bring back goes the usual way
             batches = story.split_batches(todo, int(s["batch_size"]), by_scene=ctx.level != "quick")
+        at_once = max(1, get_settings().batch_parallelism)
         if opts.get("watch"):
             batches = ahead.in_order(batches, opts["watch"]["from"])
-        sem = asyncio.Semaphore(max(1, get_settings().batch_parallelism))
+            if router.primary and router.primary.cfg.hurry:
+                at_once = max(at_once, router.primary.cfg.max_concurrency)
+        sem = asyncio.Semaphore(at_once)
         write_lock = asyncio.Lock()
 
         async def one(batch: list[TranslationLine]) -> None:

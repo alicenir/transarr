@@ -879,6 +879,9 @@ The settings:
   plays in Plex or Jellyfin. By itself skips titles that you left out of automatic translation, doesn't start in the
   last five minutes of a video, and counts toward the monthly budget.
 - **Minutes to translate first:** fewer is quicker, more gives you a longer start.
+- **Requests to the AI service at once:** 8. More is quicker and costs about the same. If the first part still takes long
+  and the Log says your service is busy, lower it. Other translations keep the number under *AI services*, and so does
+  your own server, such as Ollama.
 - **Started by itself, at most a day:** 5 unless you change it. It counts the last 24 hours, with the next episodes that
   were prepared. When a title is playing but the limit is reached, Telegram or Discord tells you.
 - **Jellyfin loads the subtitle by itself:** off. Jellyfin starts the video again at the same second with the subtitle on:
@@ -896,8 +899,8 @@ video, TransArr has to read the whole video first, which can take a few minutes.
 
 People only press play in Plex or Jellyfin. Set this up once, in *Settings, Automation, Watch now*:
 
-1. Set **Use it** to **By itself when something plays**. TransArr sees within about 40 seconds what is on, and
-   starts.
+1. Set **Use it** to **By itself when something plays**. TransArr sees within about 15 seconds what is on, and
+   starts. Plex shows nothing until the first part is ready.
 2. Switch on **Translate the next episode while one is playing**. From the second episode on, the subtitle is usually
    there before anyone presses play. Choose 1 to 3 episodes ahead. Each one costs the usual price, also when nobody
    watches it, and counts toward the limit a day and the monthly budget.
@@ -929,7 +932,7 @@ If Infuse isn't under **Look now** while it plays, it doesn't get its videos thr
 folder was also added to Infuse as a network share.
 
 **Nothing happens?** While the video plays, press **Look now** in the Watch now settings. Under its name it says whether
-the translation started, and if not, why: it already has a subtitle, the limit a day is reached, and so on. Reasons you
+the translation started, and if not, why: it already has a subtitle, the limit a day is reached, the queue is paused, and so on. Reasons you
 can do something about are in the **Log** too. Before each start TransArr looks in the title's folder, so a subtitle you
 just deleted there counts as missing.
 

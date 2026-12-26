@@ -2,6 +2,14 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.11 (2026-12-26)
+
+- **Watch now is quicker (beta):** while you wait, TransArr asks the AI service for 8 parts at once instead of the usual 2, so
+  the first minutes are ready sooner and the rest follows sooner too. It costs about the same. The number is a new
+  setting under Settings, Automation, Watch now. Your own server, such as Ollama, keeps its own number.
+- **It notices sooner:** a video that plays in Plex or Jellyfin is seen within about 15 seconds instead of 40.
+- *Look now* says so when nothing starts because the queue is paused.
+
 ## 3.10.10 (2026-12-25)
 
 - **Movies and TV have their own buttons** in the library: *All*, *Movies*, *TV*. They replace the menu, and your choice

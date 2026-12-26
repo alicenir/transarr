@@ -23,6 +23,7 @@ export function WatchCard() {
         <>
           <div className="grid gap-5 sm:grid-cols-2">
             <NumberRow k="watch_minutes" label="Minutes to translate first" hint="Fewer is quicker, more gives you a longer start." min={3} max={60} />
+            <NumberRow k="watch_at_once" label="Requests to the AI service at once" hint="More is quicker and costs about the same. Lower it if your service says there are too many requests. Your own server, such as Ollama, keeps its own number." min={2} max={20} />
             {(s.watch_mode === "auto" || s.watch_next) && <NumberRow k="watch_per_day" label="Started by itself, at most a day" min={1} max={50} />}
           </div>
           {(plex || jelly) && <SwitchRow k="watch_next" label="Translate the next episode while one is playing" hint="So it's there when you press play. Each one costs the usual price, also when nobody watches it. Counts toward the limit a day and the monthly budget." />}

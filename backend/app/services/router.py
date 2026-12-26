@@ -19,7 +19,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx
@@ -280,6 +280,13 @@ class ProviderConfig:
     rpm_limit: int = 60
     cost_per_1m_in: float = 0.0
     cost_per_1m_out: float = 0.0
+    hurry: bool = False  # someone is waiting to watch: more requests at once than usual, beside the ordinary ones
+
+    def in_a_hurry(self, at_once: int) -> ProviderConfig:
+        """An own server (Ollama) keeps its number: more at once would make every answer slower."""
+        if self.vendor == "openai_compat" or at_once <= self.max_concurrency:
+            return self
+        return replace(self, max_concurrency=at_once, hurry=True)
 
     def signature(self) -> tuple:
         return (self.vendor, self.model_name, self.api_key, self.base_url, self.max_concurrency, self.rpm_limit)
@@ -1033,16 +1040,19 @@ class AdapterRegistry:
 
     def __init__(self, client: httpx.AsyncClient | None = None, **adapter_kw):
         self._client = client
-        self._adapters: dict[tuple[int, str], tuple[tuple, BaseProviderAdapter]] = {}  # a title may ask for another model
+        self._adapters: dict[tuple[int, str, bool], tuple[tuple, BaseProviderAdapter]] = {}  # a title may ask for another model
         self._adapter_kw = adapter_kw
 
     def get(self, cfg: ProviderConfig) -> BaseProviderAdapter:
-        key = (cfg.id, cfg.model_name)
+        key = (cfg.id, cfg.model_name, cfg.hurry)
         cached = self._adapters.get(key)
         if cached and cached[0] == cfg.signature():
             cached[1].cfg = cfg  # cost fields / name may change freely
             return cached[1]
         adapter = make_adapter(cfg, client=self._client, **self._adapter_kw)
+        twin = self._adapters.get((cfg.id, cfg.model_name, not cfg.hurry))
+        if twin and twin[1].cfg.rpm_limit == cfg.rpm_limit:
+            adapter.limiter = twin[1].limiter  # the requests a minute count together
         self._adapters[key] = (cfg.signature(), adapter)
         return adapter
 

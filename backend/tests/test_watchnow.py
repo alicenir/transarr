@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from app.connectors import mediaserver as ms
-from app.models import KeptFile, Movie, TranslationLine, TranslationRequest, WrittenFile
+from app.models import KeptFile, Movie, Service, TranslationLine, TranslationRequest, WrittenFile
 from app.services import ahead
 from app.services.watchnow import CannotWatch, owner_of, subtitle_in
 
@@ -385,3 +385,65 @@ async def test_a_message_when_the_first_part_is_ready(services, world, client):
     await services.notifier.drain()
     bodies = [b for _, _, b in world.sent]
     assert any("is ready for the first" in b for b in bodies) and any("subtitle is ready" in b for b in bodies)
+
+
+async def _most_at_once(services, world, client, vendor, monkeypatch, **settings):
+    _, m = await _film(services, world, watch_at_once=6, **settings)
+    async with services.sessionmaker() as s:
+        (await s.execute(select(Service))).scalar_one().provider = vendor
+        await s.commit()
+    now, most, post = 0, 0, httpx.AsyncClient.post
+
+    async def slow(self, url, **kw):
+        nonlocal now, most
+        now += 1
+        most = max(most, now)
+        await asyncio.sleep(0.05)
+        now -= 1
+        return await post(self, url, **kw)
+    monkeypatch.setattr(httpx.AsyncClient, "post", slow)
+    rid = (await services.watch.start(m.id))["id"]
+    assert (await _done(services, rid)).status == "completed"
+    waiting, most = most, 0
+    await services.translator.reset_for_retry(rid)  # translate again, the ordinary way
+    services.translator.run_first(rid)
+    assert (await _done(services, rid)).status == "completed"
+    return waiting, most
+
+
+@pytest.mark.parametrize("vendor,waiting", [("openai", 6), ("openai_compat", 2)])
+async def test_more_requests_at_once_while_someone_waits(services, world, client, monkeypatch, vendor, waiting):
+    """An own server keeps its number, and an ordinary translation is as calm as before."""
+    assert await _most_at_once(services, world, client, vendor, monkeypatch) == (waiting, 2)
+
+
+async def test_requests_a_minute_count_together():
+    from app.services.router import AdapterRegistry, ProviderConfig
+    cfg, reg = ProviderConfig(1, "x", "openai", "m", rpm_limit=50), AdapterRegistry()
+    calm, quick = reg.get(cfg), reg.get(cfg.in_a_hurry(8))
+    assert calm is not quick and calm.limiter is quick.limiter and quick.cfg.max_concurrency == 8
+    assert reg.get(cfg) is calm and reg.get(cfg.in_a_hurry(8)) is quick
+    assert cfg.in_a_hurry(2) is cfg  # never fewer than usual
+    await reg.aclose()
+
+
+async def test_a_quick_look_leaves_out_what_it_knows(services, world):
+    video, _ = await _film(services, world)
+    await _jelly(services, world, video, at=99 * MIN)  # nearly over
+    await services.store.update({"watch_mode": "auto"})
+    asked, real = [], services.watch._begin
+
+    async def begin(owner, on):
+        asked.append(owner.id)
+        return await real(owner, on)
+    services.watch._begin = begin
+    assert [await services.watch.look(only_new=True) for _ in range(4)] == [0] * 4 and len(asked) == 1
+    await services.watch.look()
+    assert len(asked) == 2
+
+
+async def test_a_paused_queue_is_named(services, world, client):
+    video, _ = await _film(services, world)
+    await _jelly(services, world, video)
+    await services.store.update({"watch_mode": "auto", "queue_paused": True})
+    assert "queue is paused" in (await client.get("/api/watch/playing")).json()[0]["why"]

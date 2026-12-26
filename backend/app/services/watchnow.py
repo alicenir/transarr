@@ -9,6 +9,7 @@ a person presses play. ``watch_next`` avoids all of that: while an episode is on
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import logging
 import time
@@ -34,7 +35,8 @@ from .translator import ACTIVE, Translator
 
 log = logging.getLogger(__name__)
 
-LOOK_EVERY = 20.0  # seconds between two looks at what is on
+LOOK_EVERY = 8.0  # seconds between two looks at what is on. The second one starts it, so a mis-click is over by then
+ALL_AGAIN = 3  # every third look also asks again about what was looked at before
 NEARLY_OVER = 5 * 60_000  # nothing is started for the last five minutes
 ENDING = "It's in its last five minutes."
 SOON = "TransArr is about to look at it. Press Look again in a minute."
@@ -116,6 +118,7 @@ class WatchNow:
         self._held: dict[tuple[str, int], float] = {}  # said to the phone, once a day for each title
         self.pause = 3.0  # between two looks at whether the server or the player did what it was asked
         self._seen: dict[tuple[str, str, str], float] = {}  # (server, device, file): on in an earlier look. A mis-click is gone by the next one
+        self._judged: set[tuple[str, str, str]] = set()  # looked at already: not opened again at every quick look
         self._deaf: set[tuple[str, str]] = set()  # (device, app): goes on playing when Plex tells it to stop
         self._holding: set[asyncio.Task] = set()
         self._begun: set[tuple[str, str, str, str, int]] = set()  # started for this viewing: once is enough
@@ -177,6 +180,8 @@ class WatchNow:
             return "Its translation is on its way."
         if self.store["watch_mode"] != "auto":
             return None
+        if self.translator.paused:
+            return "The queue is paused. Press Continue in Queue first."
         why = self._why.get((p.server, p.session, p.file), SOON)
         return SOON if why == ENDING and not nearly_over(p.position_ms, p.duration_ms) else why  # it was moved back since
 
@@ -244,11 +249,12 @@ class WatchNow:
         )).scalars()
         return next((r for r in rows if ".forced." not in r.output_path), None)
 
-    async def look(self) -> int:
-        """One look at what is on. Returns how many translations were started."""
+    async def look(self, only_new: bool = False) -> int:
+        """One look at what is on. Returns how many translations were started. ``only_new``: leave out what was judged before."""
         now = await self.playing()
         here = {(p.server, p.session, p.file) for p in now}
         self._begun = {b for b in self._begun if b[:3] in here}
+        self._judged &= here
         self._why = {k: w for k, w in self._why.items() if k in here}
         keys = {(p.server, p.session, p.file): p for p in now if not p.paused}
         at = time.monotonic()
@@ -257,6 +263,9 @@ class WatchNow:
         self._seen.update({(p.server, p.device, p.file): at for p in keys.values()})
         started = 0
         for key, p in steady.items():
+            if only_new and key in self._judged:
+                continue
+            self._judged.add(key)
             async with self.sessionmaker() as session:
                 owner = owner_of(p.file, await self._owners(session))
                 after = await self._after(session, owner) if self.store["watch_next"] and isinstance(owner, Episode) else []
@@ -366,14 +375,14 @@ class WatchNow:
         self._loop = self._loop or asyncio.create_task(self._watch())
 
     async def _watch(self) -> None:
-        while True:
+        for n in itertools.count(1):
             await asyncio.sleep(LOOK_EVERY)
             mode = self.store["watch_mode"]
             if mode == "off" or not (mode == "auto" or self.store["watch_next"]) or self.translator.paused:
                 self._seen.clear()
                 continue
             try:
-                await self.look()
+                await self.look(only_new=n % ALL_AGAIN != 0)
             except Exception:  # noqa: BLE001 - one bad look must not end the watching
                 log.exception("watch now: looking at what is on failed")
 

@@ -2,6 +2,12 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.14 (2026-12-26)
+
+- **Names and terms is short again:** instead of one long list, every title has one row with the number of its terms.
+  Press it to see, add or delete them in a window.
+- You can search for a word, its translation or a title.
+
 ## 3.10.13 (2026-12-26)
 
 - **Watch now no longer skips a title because of an old attempt (beta):** a translation that failed or was stopped kept

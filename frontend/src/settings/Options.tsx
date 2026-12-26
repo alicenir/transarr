@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
-import { Button, Choices, CommitInput, Icon, Labeled, LinkButton, Problem, useAction } from "../components/ui";
-import { api, useApi, type Movie, type Page, type Show, type Term, type Theme } from "../lib/api";
+import { useState } from "react";
+import { Button, Choices, CommitInput, Icon, Labeled, LinkButton, useAction } from "../components/ui";
+import { api, useApi, type Theme } from "../lib/api";
 import { useLangs } from "../lib/langs";
 import { Link } from "../lib/router";
 import { LEVELS } from "../lib/scope";
 import { Card, NumberRow, ScheduleRow, SelectRow, SwitchRow, useSettings } from "./store";
 import { HELP } from "./help";
+import { GlossaryCard } from "./GlossaryCard";
 import { WatchCard } from "./WatchCard";
 
 // ---------------------------------------------------------------- languages
@@ -200,7 +201,7 @@ export function Quality() {
         <SwitchRow k="proofread_enabled" label="Proofread after translating" hint="A second pass that improves the wording. Roughly doubles the cost." />
       </Card>
       <Learned onAdded={() => setAdded((n) => n + 1)} />
-      <Glossary nonce={added} />
+      <GlossaryCard nonce={added} />
       <Card title="Fine tuning" help={HELP.tuning} sub="The defaults suit most services.">
         <div className="grid gap-5 sm:grid-cols-2">
           <NumberRow k="batch_size" label="Lines per request" hint="Smaller is more accurate, larger is cheaper." min={10} max={50} />
@@ -249,64 +250,6 @@ function Learned({ onAdded }: { onAdded: () => void }) {
         </ul>
       )}
       {s.learn_enabled && data?.length === 0 && <p className="text-mute">Nothing yet. Corrections you make while checking a title are counted here.</p>}
-    </Card>
-  );
-}
-
-function Glossary({ nonce }: { nonce: number }) {
-  const { data, error, reload } = useApi<Term[]>("/glossary");
-  useEffect(() => { if (nonce) void reload(); }, [nonce, reload]);
-  const { data: shows } = useApi<Page<Show>>("/shows?size=200");
-  const { data: movies } = useApi<Page<Movie>>("/movies?size=200");
-  const { s } = useSettings();
-  const { list, name } = useLangs();
-  const empty = { source_term: "", target_term: "", target_lang: "", scope: "" };
-  const [d, setD] = useState(empty);
-  const { busy, run } = useAction();
-  const rtl = (c: string | null) => !!list.find((l) => l.code === (c || s.target_languages[0]))?.rtl;
-  const add = () => run("add", async () => {
-    const [kind, id] = d.scope.split(":");
-    await api.post("/glossary", {
-      source_term: d.source_term, target_term: d.target_term, target_lang: d.target_lang || null, case_sensitive: false,
-      show_id: kind === "show" ? Number(id) : null, movie_id: kind === "movie" ? Number(id) : null,
-    });
-    setD({ ...empty, scope: d.scope, target_lang: d.target_lang });
-    await reload();
-  });
-  return (
-    <Card title="Names and terms" help={HELP.glossary} sub="Always translated the way you write them here.">
-      {error && <Problem message={error} retry={reload} />}
-      {!!data?.length && (
-        <ul className="-mx-2">
-          {data.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-x-4 rounded-ctl py-1 pl-3 hover:bg-s2">
-              <span className="min-w-0 flex-1 break-words">{t.source_term}</span>
-              <span className="min-w-0 flex-1 break-words" dir={rtl(t.target_lang) ? "rtl" : "ltr"}>{t.target_term}</span>
-              <span className="w-full text-sm text-mute sm:w-48">{t.scope_title ?? "Everywhere"}{t.target_lang && `, ${name(t.target_lang)} only`}</span>
-              <Button variant="ghost" icon="trash" aria-label={`Delete ${t.source_term}`} onClick={() => run("del", async () => { await api.del(`/glossary/${t.id}`); await reload(); })} />
-            </li>
-          ))}
-        </ul>
-      )}
-      <form className="grid items-end gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-        <Labeled label="Original">{(id) => <input id={id} className="field" value={d.source_term} onChange={(e) => setD({ ...d, source_term: e.target.value })} />}</Labeled>
-        <Labeled label="Translation">{(id) => <input id={id} className="field" dir="auto" value={d.target_term} onChange={(e) => setD({ ...d, target_term: e.target.value })} />}</Labeled>
-        <Labeled label="Where it applies">
-          {(id) => (
-            <select id={id} className="field" value={d.scope} onChange={(e) => setD({ ...d, scope: e.target.value })}>
-              <option value="">Everywhere</option>
-              {!!shows?.items.length && <optgroup label="Shows">{shows.items.map((x) => <option key={x.id} value={`show:${x.id}`}>{x.title}</option>)}</optgroup>}
-              {!!movies?.items.length && <optgroup label="Movies">{movies.items.map((x) => <option key={x.id} value={`movie:${x.id}`}>{x.title}</option>)}</optgroup>}
-            </select>
-          )}
-        </Labeled>
-        {s.target_languages.length > 1 && (
-          <Labeled label="Language">
-            {(id) => <select id={id} className="field" value={d.target_lang} onChange={(e) => setD({ ...d, target_lang: e.target.value })}><option value="">All target languages</option>{s.target_languages.map((c) => <option key={c} value={c}>{name(c)}</option>)}</select>}
-          </Labeled>
-        )}
-        <div><Button type="submit" busy={busy === "add"} disabled={!d.source_term.trim() || !d.target_term.trim()}>Add term</Button></div>
-      </form>
     </Card>
   );
 }

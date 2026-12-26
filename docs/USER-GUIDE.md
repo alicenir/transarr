@@ -555,8 +555,10 @@ The test message uses your latest real translation, so you see exactly what will
 - **Fine tuning:** lines per request (smaller is more accurate, larger is cheaper), retries for a
   failed line, lines given as context before and after, tries with a fallback service, and how many
   foreign letters a line may contain before it is translated again. The defaults suit most services.
-- **Names and terms:** an original and its translation, for all titles, only shows, only movies, or one
-  language.
+- **Names and terms:** words that are always translated the way you write them, everywhere or in one title.
+  TransArr also adds the names it finds when it reads a title's story. Each title has one row with the number
+  of its terms: press it to see, add or delete them. **Everywhere** comes first, then the title that got a
+  term last. The search finds a title, an original word or its translation.
 
 ### Sign-in and access
 

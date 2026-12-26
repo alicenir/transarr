@@ -2,6 +2,12 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 4.0.1 (2026-12-26)
+
+- **A new version is easier to notice:** in Settings, About and backups, a blinking green *New* stands beside the version
+  you can install.
+- The TMDB logo is now also on the *Posters* card in Settings, Connections.
+
 ## 4.0.0 (2026-12-26)
 
 - **TransArr works without Radarr and Sonarr:** pick a folder, and it reads your movies and shows from the file names. You

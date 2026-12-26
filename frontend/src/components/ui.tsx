@@ -33,6 +33,9 @@ export function Icon({ name, size = 20, className = "" }: { name: IconName; size
     </svg>
   );
 }
+/** Beside the number of a version that can be installed. */
+export const NewBadge = () => <span className="blink ml-1.5 inline-block rounded-chip bg-ok px-2.5 text-base font-semibold text-deep">New</span>;
+
 export const Spinner = ({ size = 18 }: { size?: number }) => (
   <span role="status" aria-label="Loading" className="spin inline-block shrink-0 rounded-full border-2 border-current border-t-transparent opacity-70" style={{ width: size, height: size }} />
 );

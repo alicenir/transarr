@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "../lib/router";
 import { ReleaseNotesWindow } from "../components/ReleaseNotes";
-import { Button, Icon, Labeled, LinkButton, Loading, Spinner, Toggle, useAction, useUi } from "../components/ui";
+import { Button, Icon, Labeled, LinkButton, Loading, NewBadge, Spinner, Toggle, useAction, useUi } from "../components/ui";
 import { api, errText, useApi, type AuthState, type BackupInfo, type BackupList, type RestoreResult, type Status } from "../lib/api";
 import { moment } from "../lib/format";
 import { useLive } from "../lib/live";
 import { CopyRow } from "./Connections";
+import { TmdbLogo } from "./Folders";
 import { Card, NumberRow, ScheduleRow, SwitchRow, useSettings } from "./store";
 import { HELP } from "./help";
 
@@ -119,7 +120,7 @@ export function System() {
         </div>
       ) : update && (
         <div className="rounded-ctl bg-info-bg p-[18px]">
-          <strong className="text-lg font-semibold">Version {update} is out</strong>
+          <strong className="text-lg font-semibold">Version {update} is out <NewBadge /></strong>
           {!hook ? <p className="mt-1 text-info">In Portainer, open the stack, press Pull and redeploy and switch on Re-pull image. With Docker Compose, run docker compose pull and docker compose up -d. Your settings and history stay.</p>
             : looked?.ready ? <div className="mt-3"><Button variant="primary" busy={busy === "update"} onClick={() => void start()}>Update now</Button></div>
               : <p className="mt-1 text-info">{looked?.ready === false ? "GitHub is still building it. Check for updates again in a few minutes." : "Checking whether it can be downloaded yet. If the button doesn't appear, press Check for updates."}</p>}
@@ -136,7 +137,7 @@ export function System() {
       </ul>
       <SwitchRow k="update_check" label="Tell me when a new version is out" hint="Looks at the project's page on GitHub when you open TransArr, and at least every 24 hours. Nothing about you or your library is sent." />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-mute">
-        <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center"><img src="https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg" alt="TMDB" loading="lazy" className="h-4 w-auto" /></a>
+        <TmdbLogo />
         <p className="min-w-0 flex-1 basis-64">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
       </div>
       {notes && <ReleaseNotesWindow onClose={() => setNotes(false)} />}

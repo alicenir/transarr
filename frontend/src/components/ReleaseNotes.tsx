@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { api, useApi, type ReleaseNotes } from "../lib/api";
-import { Button, Loading, Modal, Problem } from "./ui";
+import { Button, Loading, Modal, NewBadge, Problem } from "./ui";
 
 const day = (iso: string) => new Date(`${iso}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
@@ -19,7 +19,7 @@ function Version({ v, isNew }: { v: ReleaseNotes; isNew?: boolean }) {
   return (
     <section className="grid gap-4 rounded-ctl bg-s2 p-[18px]">
       <header className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="text-xl font-semibold">{v.version} {isNew ? <span className="blink ml-1.5 inline-block rounded-chip bg-ok px-2.5 text-base font-semibold text-deep">New</span> : <span className="ml-1 text-base font-medium text-info">Your version</span>}</h3>
+        <h3 className="text-xl font-semibold">{v.version} {isNew ? <NewBadge /> : <span className="ml-1 text-base font-medium text-info">Your version</span>}</h3>
         {v.date && <span className="text-mute">{day(v.date)}</span>}
       </header>
       <Points items={v.items} />

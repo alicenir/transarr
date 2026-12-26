@@ -657,7 +657,7 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 ## 15. Updating, backups and moving
 
 - **A new version is out:** TransArr looks when you open it or sign in, and at least every 24 hours. It says so at the bottom of the menu and in
-  Settings, About and backups. **Check for updates** on that page looks right away. It reads one public
+  Settings, About and backups, with a blinking green **New** beside the number. **Check for updates** on that page looks right away. It reads one public
   file on GitHub and sends nothing about you. The switch for looking by itself is on the same page. In the first
   minutes after a release it may still say that you have the newest version, or that GitHub is still building the new
   one. Try again a few minutes later.

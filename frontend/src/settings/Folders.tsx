@@ -256,6 +256,11 @@ export function FoldersCard({ first }: { first?: boolean }) {
 }
 
 // ---------------------------------------------------------------- posters
+/** TMDB asks for its own logo, unchanged, wherever its pictures are used. */
+export const TmdbLogo = () => (
+  <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center"><img src="https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg" alt="TMDB" loading="lazy" className="h-4 w-auto" /></a>
+);
+
 export function TmdbCard() {
   const { s, save, reload } = useSettings();
   const [key, setKey] = useState("");
@@ -272,7 +277,7 @@ export function TmdbCard() {
     } catch (e) { setBad(errText(e)); }
   });
   return (
-    <Card title="Posters" help={HELP.tmdb} sub="Optional. Posters and proper titles for your media folders, from The Movie Database (TMDB). Without a key they come from Plex or Jellyfin, if you connected one."
+    <Card title="Posters" badge={<span className="ml-2"><TmdbLogo /></span>} help={HELP.tmdb} sub="Optional. Posters and proper titles for your media folders, from The Movie Database (TMDB). Without a key they come from Plex or Jellyfin, if you connected one."
       action={on && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />Connected</span>}>
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         <Labeled label="TMDB API key" error={bad} hint={<>Free, with an account at TMDB. <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer" className="text-accent underline underline-offset-4">Open the page with your key</a></>}>

@@ -84,7 +84,8 @@ export interface Settings {
   batch_size: number; context_before: number; context_after: number; primary_retries: number; fallback_retries: number;
   proofread_enabled: boolean; leak_threshold: number; custom_instructions: string;
   auth_enabled: boolean; login_pictures: boolean; api_key: Secret; onboarding_done: boolean;
-  reset_by_message: boolean; notify_telegram_token: Secret; notify_telegram_chat: string; notify_discord_webhook: Secret; notify_done: boolean;
+  reset_by_message: boolean; register_open: boolean; mail_host: string; mail_port: number; mail_security: "tls" | "starttls" | "none";
+  mail_username: string; mail_password: Secret; mail_from: string; notify_telegram_token: Secret; notify_telegram_chat: string; notify_discord_webhook: Secret; notify_done: boolean;
   notify_batch_titles: boolean; notify_failed: boolean; notify_problems: boolean; notify_batches: boolean;
   notify_sample_line: boolean; public_url: string;
   ui_theme: Theme;
@@ -227,8 +228,8 @@ export interface Arrival { id: number; title: string; lang: string; ours: string
 export interface BudgetView { limit: number; spent: number; pct: number; warn_pct: number; stops: "automatic" | "everything"; near: boolean; over: boolean; month: string }
 /** What the sign-in page shows behind the form. */
 export interface SignInPicture { key: string; title: string; year: number | null; wide: string; tall: string | null; logo: string | null }
-export interface Person { id: number; username: string; you: boolean; two_factor: boolean; last_login_at: string | null }
-export interface AuthState { auth_enabled: boolean; has_users: boolean; user: string | null; two_factor: boolean; recovery_left: number; onboarding_done: boolean }
+export interface Person { id: number; username: string; you: boolean; email: string | null; waiting: boolean; two_factor: boolean; last_login_at: string | null }
+export interface AuthState { auth_enabled: boolean; has_users: boolean; user: string | null; can_register: boolean; two_factor: boolean; recovery_left: number; onboarding_done: boolean }
 
 // ---------------------------------------------------------------- fetch
 export class ApiError extends Error {

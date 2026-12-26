@@ -15,12 +15,13 @@ from .. import __version__, languages
 from ..config import get_settings
 from ..deps import Authed, Services, get_db, get_services, ws_authorised
 from ..models import Episode, Movie, Service, Show, StatDaily, TranslationRequest, User
-from ..services import auth, forgot, notes, qr, twofactor, updates
+from ..services import auth, forgot, mail, notes, qr, twofactor, updates
 from ..services import stats as stats_mod
 from ..services.events import bus
 from ..services.journal import Journal
+from ..services.notify import Message
 from ..services.translator import ACTIVE, active_count
-from ..settings_store import PORTAINER_HOOK
+from ..settings_store import PORTAINER_HOOK, _validate
 from .views import iso
 
 router = APIRouter(prefix="/api", tags=["system"])
@@ -36,6 +37,7 @@ class Credentials(BaseModel):
     username: str
     password: str
     code: str | None = None  # the second step, when it's on
+    email: str = ""  # only for a new user
 
 
 @router.get("/auth/state")
@@ -46,6 +48,7 @@ async def auth_state(request: Request, session: AsyncSession = Depends(get_db), 
         "auth_enabled": services.store["auth_enabled"],
         "has_users": users > 0,
         "user": user.username if user else None,
+        "can_register": bool(users and services.store["auth_enabled"] and services.store["register_open"]),
         "two_factor": bool(user and user.totp_on),
         "recovery_left": auth.recovery_left(user) if user else 0,
         "onboarding_done": services.store["onboarding_done"],
@@ -77,10 +80,14 @@ async def login(body: Credentials, response: Response, session: AsyncSession = D
         token = await auth.login(session, body.username, body.password, body.code)
     except auth.NeedCode:
         return {"ok": False, "two_factor": True}
+    except auth.Waiting as e:
+        raise HTTPException(403, "You're registered. Someone who already uses TransArr still has to let you in.") from e
     except auth.WrongCode as e:
         await asyncio.sleep(0.5)
         raise HTTPException(401, str(e)) from e
     if token is None:
+        if await forgot.right(session, body.username, body.password):
+            return {"ok": False, "new_password": True}  # a temporary one: they choose their own first
         await asyncio.sleep(0.5)
         raise HTTPException(401, "wrong username or password")
     response.set_cookie(
@@ -91,7 +98,7 @@ async def login(body: Credentials, response: Response, session: AsyncSession = D
 
 class Forgotten(BaseModel):
     username: str
-    code: str = ""
+    temporary: str = ""
     new_password: str = ""
 
 
@@ -99,21 +106,56 @@ class Forgotten(BaseModel):
 async def forgot_password(body: Forgotten, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
     """Public. The answer is the same whether or not there is such a user."""
     s = services.store
-    by_message = bool(s["reset_by_message"] and services.notifier and services.notifier.channels())
     if s["auth_enabled"]:
-        await forgot.ask(session, body.username, services.notifier, by_message, s["public_url"] or None)
+        await forgot.ask(session, body.username, s, services.translator.journal, services.notifier)
     await asyncio.sleep(0.5)
-    return {"file": forgot.FILE, "by_message": by_message}
+    return {"file": forgot.FILE, "by_mail": mail.ready(s),
+            "by_message": bool(s["reset_by_message"] and services.notifier and services.notifier.channels())}
 
 
 @router.post("/auth/forgot/finish")
 async def forgot_finish(body: Forgotten, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
     try:
-        user = await forgot.finish(session, body.username, body.code, body.new_password)
+        user = await forgot.finish(session, body.username, body.temporary, body.new_password)
     except ValueError as e:
         await asyncio.sleep(0.5)
         raise HTTPException(422, str(e)) from e
-    await services.translator.journal.note(f"{user.username} has a new password", "It was set on the sign-in page, with a code from the server.")
+    await services.translator.journal.note(f"{user.username} has a new password", "It was set on the sign-in page, with a temporary password.")
+    return {"ok": True}
+
+
+MAX_WAITING = 20
+
+
+@router.post("/auth/register")
+async def register(body: Credentials, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    """Public, when it's switched on. The account does nothing until a user lets the person in."""
+    s = services.store
+    people = list((await session.execute(select(User))).scalars())
+    if not (people and s["auth_enabled"] and s["register_open"]):
+        raise HTTPException(403, "Registering is switched off here.")
+    await asyncio.sleep(0.5)
+    if sum(u.waiting for u in people) >= MAX_WAITING:
+        raise HTTPException(409, "Too many people are waiting already. Ask someone who uses TransArr.")
+    if not body.email.strip():
+        raise HTTPException(422, "Fill in your email address.")
+    try:
+        new = await auth.create_user(session, body.username, body.password, body.email, waiting=True)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    name, link = new.username, f"{s['public_url']}/settings/security" if s["public_url"] else None
+    what = f"{name} ({new.email}) registered and waits until one of you lets them in."
+    await services.translator.journal.note(f"{name} wants to use TransArr", "Let them in, or not, in Settings, Sign-in and access, Users.", "sign-in")
+    if services.notifier:
+        async def message() -> Message:
+            return Message("👋", "Somebody registered", what, footer="Settings, Sign-in and access, Users", link=link)
+
+        services.notifier.later(message)
+    if mail.ready(s):
+        for u in people:
+            if u.email and not u.waiting:
+                forgot.post(s, services.translator.journal, u.email, f"{name} wants to use TransArr",
+                            f"Hello {u.username},\n\n{what}\nDo that in Settings, Sign-in and access, Users.\n" + (f"\n{link}\n" if link else ""))
     return {"ok": True}
 
 
@@ -135,7 +177,7 @@ async def create_user(
         await require_auth(request)
         await _me(request, session)
     try:
-        u = await auth.create_user(session, body.username, body.password)
+        u = await auth.create_user(session, body.username, body.password, body.email)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     return {"ok": True, "username": u.username}
@@ -145,12 +187,13 @@ async def create_user(
 async def list_users(request: Request, session: AsyncSession = Depends(get_db)):
     me = await _me(request, session)
     people = (await session.execute(select(User).order_by(User.id))).scalars()
-    return [{"id": u.id, "username": u.username, "you": u.id == me.id, "two_factor": u.totp_on, "last_login_at": iso(u.last_login_at)} for u in people]
+    return [{"id": u.id, "username": u.username, "you": u.id == me.id, "email": u.email, "waiting": u.waiting, "two_factor": u.totp_on, "last_login_at": iso(u.last_login_at)} for u in people]
 
 
-class NewPassword(BaseModel):
+class UserEdit(BaseModel):
     password: str  # of the person who asks
-    new_password: str
+    email: str | None = None  # empty = none
+    new_password: str | None = None
 
 
 async def _person(session: AsyncSession, user_id: int) -> User:
@@ -160,15 +203,63 @@ async def _person(session: AsyncSession, user_id: int) -> User:
     return user
 
 
-@router.post("/auth/users/{user_id}/password", dependencies=[Authed])
-async def change_password(user_id: int, body: NewPassword, request: Request, session: AsyncSession = Depends(get_db)):
+@router.patch("/auth/users/{user_id}", dependencies=[Authed])
+async def edit_user(user_id: int, body: UserEdit, request: Request, session: AsyncSession = Depends(get_db)):
     me = await _me(request, session, body.password)
     user = await _person(session, user_id)
     try:
-        await auth.set_password(session, user, body.new_password, request.cookies.get(auth.SESSION_COOKIE) if user.id == me.id else None)
+        if body.new_password and len(body.new_password) < 8:  # before the address is saved
+            raise ValueError("The new password needs at least 8 characters.")
+        if body.email is not None and body.email.strip() != (user.email or ""):
+            await auth.set_email(session, user, body.email)
+            forgot.drop(user.id)  # a temporary password went to the old address
+        if body.new_password:
+            await auth.set_password(session, user, body.new_password, request.cookies.get(auth.SESSION_COOKIE) if user.id == me.id else None)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    forgot.drop(user.id)
+    if body.new_password:
+        forgot.drop(user.id)
+    return {"ok": True}
+
+
+@router.post("/auth/users/{user_id}/let-in", dependencies=[Authed])
+async def let_in(user_id: int, request: Request, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    await _me(request, session)
+    user = await _person(session, user_id)
+    if user.waiting:
+        user.waiting = False
+        await session.commit()
+        if user.email and mail.ready(services.store):
+            link = services.store["public_url"]
+            forgot.post(services.store, services.translator.journal, user.email, "You can use TransArr now",
+                        f"Hello {user.username},\n\nYou can sign in to TransArr now, with the username and password you chose.\n" + (f"\n{link}\n" if link else ""))
+    return {"ok": True}
+
+
+class MailTest(BaseModel):
+    """What was typed in the form. No password = use the saved one."""
+    host: str
+    port: int
+    security: str
+    username: str = ""
+    password: str | None = None
+    sender: str = ""
+    to: str
+
+
+@router.post("/auth/mail/test", dependencies=[Authed])
+async def test_mail(body: MailTest, services: Services = Depends(get_services)):
+    typed = {"mail_host": body.host, "mail_port": body.port, "mail_security": body.security, "mail_username": body.username, "mail_from": body.sender}
+    if body.password:
+        typed["mail_password"] = body.password
+    try:
+        typed = {k: _validate(k, v) for k, v in typed.items()}
+        await mail.send(services.store, mail.clean(body.to), "TransArr can send you email",
+                        "This is a test. Temporary passwords for people who forgot theirs will come from this address.\n", typed)
+    except ValueError as e:  # also a setting that can't be right
+        raise HTTPException(422, str(e)) from e
+    except mail.MailError as e:
+        raise HTTPException(409, str(e)) from e
     return {"ok": True}
 
 

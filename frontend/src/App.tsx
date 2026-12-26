@@ -250,7 +250,7 @@ function Gate() {
   }, [reload]);
   if (error && !auth) return <main className="mx-auto max-w-lg p-5 pt-20"><Problem message={error} retry={reload} /></main>;
   if (!auth) return <Loading />;
-  if (auth.auth_enabled && !auth.user) return <Login onDone={reload} />;
+  if (auth.auth_enabled && !auth.user) return <Login canRegister={auth.can_register} onDone={reload} />;
   return (
     <LangProvider>
       <LiveProvider>

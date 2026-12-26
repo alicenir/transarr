@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import decrypt_secret, encrypt_secret
 from ..models import AuthSession, User
-from . import twofactor
+from . import mail, twofactor
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +28,10 @@ _tries: dict[int, list[float]] = {}
 
 class NeedCode(Exception):
     """The password is right; the second step is missing."""
+
+
+class Waiting(Exception):
+    """Registered, but nobody let them in yet."""
 
 
 class WrongCode(Exception):
@@ -67,22 +71,41 @@ async def user_count(session: AsyncSession) -> int:
     return int((await session.execute(select(func.count()).select_from(User))).scalar() or 0)
 
 
-async def create_user(session: AsyncSession, username: str, password: str) -> User:
+async def _free(session: AsyncSession, name: str, but: int | None = None) -> bool:
+    """Nobody else signs in with this, as a username or as an email address."""
+    rows = await session.execute(select(User.id, User.username, User.email))
+    return name.casefold() not in {x.casefold() for uid, *both in rows if uid != but for x in both if x}
+
+
+async def set_email(session: AsyncSession, u: User, email: str) -> None:
+    email = mail.clean(email) if email.strip() else ""
+    if email and not await _free(session, email, u.id):
+        raise ValueError("Another user has this email address.")
+    u.email = email or None
+    await session.commit()
+
+
+async def create_user(session: AsyncSession, username: str, password: str, email: str = "", waiting: bool = False) -> User:
     username = username.strip()
-    if not username or len(username) > 100 or len(password) < 8:
+    if not username or len(username) > 100 or not username.isprintable() or len(password) < 8:
         raise ValueError("username required and password must be at least 8 characters")
-    if username.casefold() in {n.casefold() for n in (await session.execute(select(User.username))).scalars()}:
+    email = mail.clean(email) if email.strip() else ""
+    if not await _free(session, username):
         raise ValueError("username already exists")
-    u = User(username=username, password_hash=hash_password(password))
+    if email and not await _free(session, email):
+        raise ValueError("Another user has this email address.")
+    u = User(username=username, password_hash=hash_password(password), email=email or None, waiting=waiting)
     session.add(u)
     await session.commit()
     return u
 
 
 async def find_user(session: AsyncSession, username: str) -> User | None:
-    """Capitals don't matter, a phone likes to add one; when two names differ only in that, the exact one counts."""
+    """By username or email address. Capitals don't matter, a phone likes to add one; when two names differ only in that,
+    the exact one counts."""
     name = username.strip()
-    alike = [u for u in (await session.execute(select(User))).scalars() if u.username.casefold() == name.casefold()]
+    people = list((await session.execute(select(User))).scalars())
+    alike = [u for u in people if u.username.casefold() == name.casefold()] or [u for u in people if u.email and u.email.casefold() == name.casefold()]
     return next((u for u in alike if u.username == name), alike[0] if len(alike) == 1 else None)
 
 
@@ -107,6 +130,8 @@ async def login(session: AsyncSession, username: str, password: str, code: str |
     if u is None or not verify_password(password, u.password_hash):
         hash_password("timing-equaliser")  # keep timing similar for unknown users
         return None
+    if u.waiting:
+        raise Waiting
     if u.totp_on:
         if not (code or "").strip():
             raise NeedCode

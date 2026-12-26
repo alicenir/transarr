@@ -526,6 +526,8 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(100), unique=True)
     password_hash: Mapped[str] = mapped_column(String(300))
+    email: Mapped[str | None] = mapped_column(String(254))
+    waiting: Mapped[bool] = mapped_column(Boolean, default=False)  # registered by themselves; a user has to let them in
     totp_enc: Mapped[str | None] = mapped_column(String(300))  # the authenticator app's secret, encrypted; counts once totp_on
     totp_on: Mapped[bool] = mapped_column(Boolean, default=False)
     totp_last: Mapped[int] = mapped_column(Integer, default=0)  # the last code that was used, so it can't be used again

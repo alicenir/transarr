@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, errText, type SignInPicture } from "../lib/api";
 import { Button, Labeled } from "../components/ui";
 import { CredentialsForm } from "../settings/System";
@@ -76,49 +76,72 @@ function CodeStep({ who, onDone, onBack }: { who: Who; onDone: () => void; onBac
   );
 }
 
-/** A code that only somebody with access to the server can read, then a new password. */
-function Forgot({ signIn, onBack }: { signIn: (who: Who) => Promise<void>; onBack: () => void }) {
+type Sent = { file: string; by_mail: boolean; by_message: boolean };
+
+/** Asks for a temporary password; it is typed on the normal form. */
+function Forgot({ onSent, onBack }: { onSent: (name: string, sent: Sent) => void; onBack: () => void }) {
   const [name, setName] = useState("");
-  const [sent, setSent] = useState<{ file: string; by_message: boolean } | null>(null);
-  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form className="grid gap-4" onSubmit={async (e) => {
+      e.preventDefault();
+      setBusy(true);
+      setError(null);
+      try { onSent(name.trim(), await api.post<Sent>("/auth/forgot", { username: name.trim() })); } catch (x) { setError(errText(x)); } finally { setBusy(false); }
+    }}>
+      <p>TransArr makes a temporary password. You sign in with it and then choose a new one.</p>
+      <Labeled label="Username or email address" error={error}>{(id) => <input id={id} className="field" autoComplete="username" autoCapitalize="none" value={name} onChange={(e) => setName(e.target.value)} />}</Labeled>
+      <Button type="submit" variant="primary" busy={busy} disabled={!name.trim()}>Get a temporary password</Button>
+      <Button type="button" variant="ghost" onClick={onBack}>Back</Button>
+    </form>
+  );
+}
+
+const SentNote = ({ name, sent }: { name: string; sent: Sent }) => {
+  const places = [sent.by_mail && "in the mail of that user", sent.by_message && "in your Telegram or Discord"].filter(Boolean).join(" and ");
+  return (
+    <div role="status" className="grid gap-2 rounded-ctl bg-s2 p-4 wrap-anywhere">
+      <p>If there is a user {name}, a temporary password is {places ? `on its way. Look ${places}, also in the spam folder.` : "ready."} Type it below as the password. It works for an hour.</p>
+      <p className="text-sm text-mute">{places ? "Nothing arrived? It's also" : "It's"} in the file {sent.file} in TransArr's config folder, for whoever runs the server.</p>
+    </div>
+  );
+};
+
+/** Signed in with a temporary password: first a password of their own. */
+function ChooseNew({ who, signIn, onBack }: { who: Who; signIn: (who: Who) => Promise<void>; onBack: () => void }) {
   const [next, setNext] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const username = name.trim();
   return (
     <form className="grid gap-4" onSubmit={async (e) => {
       e.preventDefault();
       setBusy(true);
       setError(null);
       try {
-        if (!sent) setSent(await api.post("/auth/forgot", { username }));
-        else {
-          await api.post("/auth/forgot/finish", { username, code, new_password: next });
-          await signIn({ username, password: next });
-        }
+        await api.post("/auth/forgot/finish", { username: who.username, temporary: who.password, new_password: next });
+        await signIn({ username: who.username, password: next });
       } catch (x) { setError(errText(x)); } finally { setBusy(false); }
     }}>
-      {!sent ? <>
-        <p>TransArr makes a code that only someone with access to your server can read. With it you choose a new password.</p>
-        <Labeled label="Username" error={error}>{(id) => <input id={id} className="field" autoComplete="username" autoCapitalize="none" value={name} onChange={(e) => setName(e.target.value)} />}</Labeled>
-        <Button type="submit" variant="primary" busy={busy} disabled={!username}>Get a code</Button>
-      </> : <>
-        <p>If there is a user called {username}, the code is now in the file <strong className="font-medium">{sent.file}</strong> in TransArr's config folder{sent.by_message && ", and on its way to your Telegram or Discord"}. It works for 15 minutes.</p>
-        <Labeled label="Code" error={error}>{(id) => <input id={id} className="field num" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} />}</Labeled>
-        <Labeled label="New password" hint="At least 8 characters.">{(id) => <input id={id} type="password" className="field" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />}</Labeled>
-        <Button type="submit" variant="primary" busy={busy} disabled={code.trim().length < 10 || next.length < 8}>Save and sign in</Button>
-      </>}
+      <p>That was your temporary password. Choose a new one of your own.</p>
+      <input type="hidden" autoComplete="username" value={who.username} readOnly />
+      <Labeled label="New password" hint="At least 8 characters." error={error}>{(id) => <input id={id} type="password" className="field" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />}</Labeled>
+      <Button type="submit" variant="primary" busy={busy} disabled={next.length < 8}>Save and sign in</Button>
       <Button type="button" variant="ghost" onClick={onBack}>Back</Button>
     </form>
   );
 }
 
-export function Login({ onDone }: { onDone: () => void }) {
-  const [who, setWho] = useState<Who | null>(null);
-  const [forgot, setForgot] = useState(false);
-  const signIn = async (w: Who) => {
-    const r = await api.post<{ ok: boolean; two_factor?: boolean }>("/auth/login", w);
-    if (r.two_factor) { setWho(w); setForgot(false); } else onDone();
+type View = { at: "sign-in"; note?: ReactNode } | { at: "forgot" | "register" | "registered" } | { at: "code" | "new"; who: Who };
+const TITLES: Record<View["at"], string> = { "sign-in": "Sign in", forgot: "Forgot your password?", register: "Create an account", registered: "Almost there", code: "One more step", new: "New password" };
+
+export function Login({ canRegister, onDone }: { canRegister: boolean; onDone: () => void }) {
+  const [view, setView] = useState<View>({ at: "sign-in" });
+  const back = () => setView({ at: "sign-in" });
+  const signIn = async (who: Who) => {
+    const r = await api.post<{ ok: boolean; two_factor?: boolean; new_password?: boolean }>("/auth/login", who);
+    if (r.ok) onDone();
+    else setView({ at: r.new_password ? "new" : "code", who });
   };
   useEffect(() => { document.title = "Sign in · TransArr"; }, []);
   return (
@@ -127,13 +150,31 @@ export function Login({ onDone }: { onDone: () => void }) {
       <main className="relative grid min-h-dvh place-items-center p-5 max-md:portrait:items-end">
         <div className="edge grid w-full max-w-sm gap-6 rounded-card bg-ink/80 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
           <Logo stacked />
-          <h1 className="text-center text-2xl!">{who ? "One more step" : forgot ? "New password" : "Sign in"}</h1>
-          {who ? <CodeStep who={who} onDone={onDone} onBack={() => setWho(null)} /> : forgot ? <Forgot signIn={signIn} onBack={() => setForgot(false)} /> : (
+          <h1 className="text-center text-2xl!">{TITLES[view.at]}</h1>
+          {view.at === "code" && <CodeStep who={view.who} onDone={onDone} onBack={back} />}
+          {view.at === "new" && <ChooseNew who={view.who} signIn={signIn} onBack={back} />}
+          {view.at === "forgot" && <Forgot onBack={back} onSent={(name, sent) => setView({ at: "sign-in", note: <SentNote name={name} sent={sent} /> })} />}
+          {view.at === "sign-in" && <>
+            {view.note}
             <div className="grid gap-2">
               <CredentialsForm wide action="Sign in" submit={(username, password) => signIn({ username, password })} />
-              <Button variant="ghost" onClick={() => setForgot(true)}>Forgot your password?</Button>
+              <Button variant="ghost" onClick={() => setView({ at: "forgot" })}>Forgot your password?</Button>
+              {canRegister && <Button variant="ghost" onClick={() => setView({ at: "register" })}>Create an account</Button>}
+            </div>
+          </>}
+          {view.at === "register" && (
+            <div className="grid gap-2">
+              <CredentialsForm wide isNew email="needed" action="Create account" submit={async (username, password, email) => {
+                await api.post("/auth/register", { username, password, email });
+                setView({ at: "registered" });
+              }} />
+              <Button variant="ghost" onClick={back}>Back</Button>
             </div>
           )}
+          {view.at === "registered" && <>
+            <p role="status">Your account is made. Someone who already uses TransArr has to let you in first. After that you can sign in.</p>
+            <Button onClick={back}>Back to sign in</Button>
+          </>}
         </div>
       </main>
     </>

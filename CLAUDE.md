@@ -30,7 +30,7 @@ backend/app/services/    library (sync + path mapping), selection (what's missin
                          translator (queue + workers), router (AI services), story (context),
                          validator, parser, rtl_formatter, screens (player test), frames (stills), sync (timing against the sound), align (exact times from the track inside the video), retime (the Correct the timing button),
                          files (what we wrote, leftovers), journal (the log people read),
-                         lang_detect, glossary, auth, twofactor (codes for the second step, pure), qr (its QR code, pure), forgot (a code for a new password), events (WebSocket bus), notify (Telegram, Discord),
+                         lang_detect, glossary, auth, twofactor (codes for the second step, pure), qr (its QR code, pure), forgot (temporary passwords), mail (SMTP), events (WebSocket bus), notify (Telegram, Discord),
                          stats (the Stats page; StatDaily and StatTally outlive cleared history),
                          budget (monthly limit), backup, upgrade (video replaced), arrivals (a person's
                          subtitle turns up), learn (terms from edits), compare (services side by side),

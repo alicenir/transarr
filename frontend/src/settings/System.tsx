@@ -10,11 +10,13 @@ import { TmdbLogo } from "./Folders";
 import { Card, NumberRow, ScheduleRow, SwitchRow, useSettings } from "./store";
 import { HELP } from "./help";
 import { TwoFactorCard } from "./TwoFactor";
+import { MailCard } from "./Mail";
 import { UsersCard } from "./Users";
 
-export function CredentialsForm({ submit, action, isNew, wide }: { submit: (username: string, password: string) => Promise<void>; action: string; isNew?: boolean; wide?: boolean }) {
+export function CredentialsForm({ submit, action, isNew, wide, email }: { submit: (username: string, password: string, email: string) => Promise<void>; action: string; isNew?: boolean; wide?: boolean; email?: "optional" | "needed" }) {
   const [u, setU] = useState("");
   const [p, setP] = useState("");
+  const [m, setM] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -22,13 +24,14 @@ export function CredentialsForm({ submit, action, isNew, wide }: { submit: (user
       e.preventDefault();
       setBusy(true);
       setError(null);
-      try { await submit(u.trim(), p); } catch (x) { const t = errText(x); setError(t.charAt(0).toUpperCase() + t.slice(1)); } finally { setBusy(false); }
+      try { await submit(u.trim(), p, m.trim()); } catch (x) { const t = errText(x); setError(t.charAt(0).toUpperCase() + t.slice(1)); } finally { setBusy(false); }
     }}>
-      <Labeled label="Username">{(id) => <input id={id} className="field" autoComplete="username" autoCapitalize="none" value={u} onChange={(e) => setU(e.target.value)} />}</Labeled>
+      <Labeled label={isNew ? "Username" : "Username or email address"}>{(id) => <input id={id} className="field" autoComplete="username" autoCapitalize="none" value={u} onChange={(e) => setU(e.target.value)} />}</Labeled>
+      {email && <Labeled label={email === "optional" ? "Email address (optional)" : "Email address"} hint="For a temporary password when this one is forgotten.">{(id) => <input id={id} type="email" className="field" autoComplete="email" value={m} onChange={(e) => setM(e.target.value)} />}</Labeled>}
       <Labeled label="Password" hint={isNew ? "At least 8 characters." : undefined} error={error}>
         {(id) => <input id={id} type="password" className="field" autoComplete={isNew ? "new-password" : "current-password"} value={p} onChange={(e) => setP(e.target.value)} />}
       </Labeled>
-      <div className={wide ? "grid" : ""}><Button type="submit" variant="primary" busy={busy} disabled={!u.trim() || (isNew ? p.length < 8 : !p)}>{action}</Button></div>
+      <div className={wide ? "grid" : ""}><Button type="submit" variant="primary" busy={busy} disabled={!u.trim() || (email === "needed" && !m.trim()) || (isNew ? p.length < 8 : !p)}>{action}</Button></div>
     </form>
   );
 }
@@ -48,8 +51,8 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
     <>
       <Card title="Login" help={HELP.login} sub="Recommended if anyone else can reach this address.">
         {!auth.has_users ? (
-          <CredentialsForm isNew action="Create login" submit={async (username, password) => {
-            await api.post("/auth/users", { username, password });
+          <CredentialsForm isNew email="optional" action="Create login" submit={async (username, password, email) => {
+            await api.post("/auth/users", { username, password, email });
             await api.post("/auth/login", { username, password });
             await save({ auth_enabled: true });
             await reload();
@@ -62,9 +65,10 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
           </div>
         )}
         {s.auth_enabled && <SwitchRow k="login_pictures" label="Pictures on the sign-in page" hint="A different movie or show from your library each time. Anyone who can open the page sees it, also without signing in." />}
-        {s.auth_enabled && <SwitchRow k="reset_by_message" label="Send password codes by message" hint="When someone forgot their password, the code also goes to the Telegram or Discord from Notifications. Anyone who reads those messages can then set a new password, so only use a private chat." />}
+        {s.auth_enabled && <SwitchRow k="reset_by_message" label="Temporary passwords by message" hint="When someone forgot their password, the temporary one also goes to the Telegram or Discord from Notifications. Anyone who reads those messages can sign in with it, so only use a private chat." />}
       </Card>
       <UsersCard auth={auth} />
+      <MailCard />
       <TwoFactorCard auth={auth} onChanged={reload} />
       <Card title="API key" help={HELP.api_key} sub="For other apps that talk to TransArr. Send it as the X-Api-Key header.">
         {key ? <CopyRow label="API key" value={key} /> : <div><Button busy={busy === "show"} onClick={() => run("show", async () => setKey((await api.get<{ api_key: string }>("/settings/api-key")).api_key))}>Show key</Button></div>}

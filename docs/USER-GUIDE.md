@@ -626,7 +626,8 @@ The test message uses your latest real translation, so you see exactly what will
   one each time. The pictures come from Radarr, Sonarr or TMDB; titles whose poster is from Plex, Jellyfin or Emby have
   none here. Anyone who can open the page sees them, also without signing in, so switch this off if strangers can reach the
   address and shouldn't see what you have.
-- **Users:** give others their own username and password. See [below](#users).
+- **Users:** give others their own username and password, or let them register. See [below](#users).
+- **Email:** the mail account that temporary passwords are sent from. See [below](#email).
 - **Two-step sign-in (2FA):** after your password, TransArr also asks for six digits from an app on your phone, so a stolen
   password alone isn't enough. See [below](#two-step-sign-in).
 - **API key:** for other apps that talk to TransArr (see [Other apps: API key, webhooks, health](#16-other-apps-api-key-webhooks-health)).
@@ -637,10 +638,25 @@ Switch the login on first. Then **Add a user** makes an account for someone else
 and give them both. Everyone can do everything you can, also change settings and start translations you pay for, so only
 add people you trust.
 
-- **Change password** is for yourself and for someone who forgot theirs. It asks for your own password first. That person is
-  signed out on their other devices.
+- **Edit** changes the email address or the password, yours or that of someone else. It asks for your own password first.
+  After a new password, that person is signed out on their other devices.
+- **Let people register** puts **Create an account** on the sign-in page. Off by default. Someone who registers fills in a
+  username, an email address and a password, then shows up in this list and can't do anything until you press **Let in**.
+  You hear about it by email, Telegram or Discord, if those are set up.
 - The bin removes a user and signs them out everywhere. Their translations stay. You can't remove yourself, so there is
   always someone who can sign in.
+
+You can sign in with your username or your email address.
+
+#### Email
+
+TransArr has no mail service of its own, so it sends through yours. Fill in what your mail provider calls SMTP: the server,
+a username and a password. **Turn on and send a test** saves it only when the test went out.
+
+With Gmail, the server is `smtp.gmail.com` with *TLS (port 465)*, the username is your Gmail address, and the password is an
+**app password**, not your normal one. You make one in your Google account, under Security, once 2-Step Verification is on.
+
+Only temporary passwords and news about new accounts are mailed. The password of the mail account is kept encrypted.
 
 #### Two-step sign-in
 
@@ -810,10 +826,16 @@ a name, or it's still being copied. If you just added it, press **Look now**.
 recovery codes, open the console of the TransArr container (in Portainer: the container, **Console**, **Connect**) and
 run `python -m app.unlock` with your username after it. That switches the second step off for you; your password stays the same.
 
-**I forgot my password.** Press **Forgot your password?** on the sign-in page and type your username. TransArr writes a
-code to the file `password-reset.txt` in its config folder, the one that also holds `transarr.db`. Type the code and a
-new password. The code works once, for 15 minutes. If you use two-step sign-in, you're still asked for that code too.
-Another user can also give you a new password in Settings, Sign-in and access.
+**I forgot my password.** Press **Forgot your password?** on the sign-in page and type your username or email address.
+TransArr sends a temporary password to your email address. Sign in with it and choose a new password. It works for an hour,
+and your old password keeps working until you choose a new one.
+
+If email isn't set up, you find the temporary password in the file `password-reset.txt` in TransArr's config folder, the one
+that also holds `transarr.db`. Another user can also give you a new password in Settings, Sign-in and access. If you use
+two-step sign-in, you're still asked for that code.
+
+**The temporary password doesn't arrive.** Look in the spam folder. Then look in **Log**: if the mail server refused it, it
+says why. Asking again within 5 minutes doesn't send another. The page never says whether a user exists or has an address.
 
 **The codes from my authenticator app are refused.** The clock of the server or the phone is probably wrong. A code only
 counts for about a minute. Set both to get their time by themselves.
@@ -899,12 +921,11 @@ and names and terms, keeping the last four. **Back up now** makes one at any tim
 and **Restore** puts one back (it asks first). Keys stay encrypted with this install's secret key, so keep
 `.secret_key` with the backups.
 
-### Password codes by message
+### Temporary passwords by message
 
-When someone presses **Forgot your password?** on the sign-in page, the code is always written to a file on your server. With
-**Send password codes by message** in Settings, Sign-in and access, it also goes to the Telegram or Discord you set up under
-Notifications. Anyone who can read those messages can then set a new password, so only switch it on for a private chat.
-Off by default, and best switched on before you need it.
+With **Temporary passwords by message** in Settings, Sign-in and access, the temporary password of someone who pressed
+**Forgot your password?** also goes to the Telegram or Discord you set up under Notifications. Anyone who can read those
+messages can sign in with it, so only switch it on for a private chat. Off by default.
 
 ### Pictures on the sign-in page
 

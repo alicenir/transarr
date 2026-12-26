@@ -197,8 +197,8 @@ function Steps({ auth, onDone }: { auth: AuthState; onDone: () => Promise<void> 
           {title("Protect it with a login", "Anyone who can open this address can change settings and start translations you pay for. A login prevents that.")}
           {auth.has_users ? <section className="card flex items-center gap-3"><Icon name="lock" className="text-ok" /><p>There is a login already. You can manage it in Settings, Sign-in and access.</p></section> : (
             <Card title="Create a login" help={HELP.login} sub="You can skip this on a home network you trust, and add it later.">
-              <CredentialsForm isNew action="Create login" submit={async (username, password) => {
-                await api.post("/auth/users", { username, password });
+              <CredentialsForm isNew email="optional" action="Create login" submit={async (username, password, email) => {
+                await api.post("/auth/users", { username, password, email });
                 await api.post("/auth/login", { username, password });
                 await save({ auth_enabled: true });
                 await onDone();

@@ -2,6 +2,16 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 4.0.5 (2026-12-26)
+
+- **Temporary passwords by email:** *Forgot your password?* now sends a temporary password to your email address. You sign in
+  with it and choose a new one. Your old password keeps working until then.
+- **To use it,** set up **Email** in Settings, Sign-in and access, with your own mail account, and give yourself an address
+  with **Edit** under Users. The file in the config folder still works too.
+- **People can register:** the sign-in page can offer *Create an account*. Whoever registers has to wait until one of you
+  lets them in. This is off until you switch it on under Users.
+- **Sign in with your username or your email address.**
+
 ## 4.0.4 (2026-12-26)
 
 - **Forgot your password?** The sign-in page now has a button for that. TransArr writes a code to the file

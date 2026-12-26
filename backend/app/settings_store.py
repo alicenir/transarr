@@ -103,7 +103,14 @@ SPECS: dict[str, Spec] = {
     "custom_instructions": Spec("", "str"),
     # --- security
     "auth_enabled": Spec(False, "bool"),
-    "reset_by_message": Spec(False, "bool"),  # a code for a forgotten password also goes to Telegram and Discord
+    "reset_by_message": Spec(False, "bool"),  # a temporary password also goes to Telegram and Discord
+    "register_open": Spec(False, "bool"),  # the sign-in page offers an account; a user still has to let the person in
+    "mail_host": Spec("", "str"),
+    "mail_port": Spec(465, "int", min=1, max=65535),
+    "mail_security": Spec("tls", "choice", ("tls", "starttls", "none")),
+    "mail_username": Spec("", "str"),
+    "mail_password": Spec("", "secret"),
+    "mail_from": Spec("", "str"),  # empty = the username
     "login_pictures": Spec(True, "bool"),  # anyone who opens the sign-in page sees a title of the library
     "api_key": Spec("", "secret"),
     # --- notifications
@@ -235,6 +242,10 @@ def _validate(key: str, value: Any) -> Any:
             raise SettingError("This isn't the webhook of a Portainer stack. Copy it from the stack's page, under GitOps updates, Webhook.")
         if key == "notify_telegram_chat" and value and not re.fullmatch(r"-?\d+|@\w{4,}", value):
             raise SettingError("A chat is a number such as 123456789, or @channelname.")
+        if key == "mail_host" and value and not re.fullmatch(r"[\w.:\[\]-]+", value):
+            raise SettingError("This isn't the address of a mail server. It looks like smtp.example.com.")
+        if key == "mail_from" and value and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+            raise SettingError("The address TransArr sends from isn't an email address.")
         if key == "subtitle_tag" and value and not value.replace("-", "").replace("_", "").isalnum():
             raise SettingError("subtitle_tag: letters, digits, - and _ only")
         return value

@@ -8,7 +8,7 @@ Any target language works. Hebrew and other right-to-left languages get special 
 
 **[See the website](https://alicenir.github.io/transarr/)** · [User guide](docs/USER-GUIDE.md) · [Release notes](CHANGELOG.md)
 
-![Version 4](https://img.shields.io/badge/version-4.0.3-8ab4ff)
+![Version 4](https://img.shields.io/badge/version-4.0.4-8ab4ff)
 
 ## What it does
 

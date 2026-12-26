@@ -20,6 +20,7 @@ def test_codes_match_the_standard():
     assert twofactor.matching_step(secret, "287082", 59 + 30) == 1  # half a minute late is fine
     assert twofactor.matching_step(secret, "287082", 59 + 90) is None
     assert twofactor.matching_step(secret, "287082", 59, last=1) is None  # used before
+    assert twofactor.matching_step(secret, "\u0662\u0668\u0667\u0660\u0668\u0662", 59) is None  # digits of another alphabet: wrong, not a crash
 
 
 def test_qr_code():

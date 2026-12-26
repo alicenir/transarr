@@ -36,6 +36,7 @@ from .models import TranslationRequest
 from .services.checkup import Checkup
 from .services.retime import Retimer
 from .services.automation import Automation
+from .services import forgot
 from .services import stats as stats_mod
 from .services.bulk import Bulk
 from .services.events import log_buffer
@@ -217,6 +218,7 @@ async def lifespan(app: FastAPI):
     if backup.apply_staged(s):
         log.info("Started from the restored backup")
     await init_db()
+    forgot.tidy()  # codes from before a restart don't work anymore
     svc = await build_services()
     async with svc.sessionmaker() as session:
         await stats_mod.backfill(session)

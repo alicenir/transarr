@@ -27,7 +27,7 @@ def matching_step(secret: str, code: str, now: float, last: int = 0) -> int | No
     """The moment this code belongs to; None when it's wrong or was used before. A clock may be half a minute off."""
     here = int(now) // STEP
     for step in (here, here - 1, here + 1):
-        if step > last and hmac.compare_digest(code_at(secret, step), code):
+        if step > last and hmac.compare_digest(code_at(secret, step).encode(), code.encode()):
             return step
     return None
 
@@ -40,8 +40,13 @@ def app_address(secret: str, username: str) -> str:
     return f"otpauth://totp/TransArr:{quote(name)}?secret={secret}&issuer=TransArr"
 
 
+def new_code() -> str:
+    """Ten letters and digits: too many to guess."""
+    return "-".join("".join(secrets.choice(_LETTERS) for _ in range(5)) for _ in range(2))
+
+
 def new_recovery_codes() -> list[str]:
-    return ["-".join("".join(secrets.choice(_LETTERS) for _ in range(5)) for _ in range(2)) for _ in range(RECOVERY)]
+    return [new_code() for _ in range(RECOVERY)]
 
 
 def tidy(code: str) -> str:

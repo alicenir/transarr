@@ -79,6 +79,13 @@ async def create_user(session: AsyncSession, username: str, password: str) -> Us
     return u
 
 
+async def find_user(session: AsyncSession, username: str) -> User | None:
+    """Capitals don't matter, a phone likes to add one; when two names differ only in that, the exact one counts."""
+    name = username.strip()
+    alike = [u for u in (await session.execute(select(User))).scalars() if u.username.casefold() == name.casefold()]
+    return next((u for u in alike if u.username == name), alike[0] if len(alike) == 1 else None)
+
+
 async def set_password(session: AsyncSession, u: User, password: str, keep_token: str | None = None) -> None:
     """Whoever knew the old password is signed out; only the device that changed it stays."""
     if len(password) < 8:
@@ -96,7 +103,7 @@ async def remove_user(session: AsyncSession, u: User) -> None:
 
 
 async def login(session: AsyncSession, username: str, password: str, code: str | None = None) -> str | None:
-    u = (await session.execute(select(User).where(User.username == username.strip()))).scalar_one_or_none()
+    u = await find_user(session, username)
     if u is None or not verify_password(password, u.password_hash):
         hash_password("timing-equaliser")  # keep timing similar for unknown users
         return None

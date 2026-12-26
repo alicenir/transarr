@@ -62,6 +62,7 @@ export function Security({ onAuthChange }: { onAuthChange: () => void }) {
           </div>
         )}
         {s.auth_enabled && <SwitchRow k="login_pictures" label="Pictures on the sign-in page" hint="A different movie or show from your library each time. Anyone who can open the page sees it, also without signing in." />}
+        {s.auth_enabled && <SwitchRow k="reset_by_message" label="Send password codes by message" hint="When someone forgot their password, the code also goes to the Telegram or Discord from Notifications. Anyone who reads those messages can then set a new password, so only use a private chat." />}
       </Card>
       <UsersCard auth={auth} />
       <TwoFactorCard auth={auth} onChanged={reload} />

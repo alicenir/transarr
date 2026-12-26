@@ -5,6 +5,8 @@ import httpx
 import pytest
 
 from app import unlock
+from app.models import User
+from app.services import auth
 
 PW = "correct horse"
 
@@ -33,6 +35,16 @@ async def test_users(admin, services):
     assert me["you"] and me["last_login_at"] and not dana["you"] and dana["last_login_at"] is None
     assert "password" not in str(dana)
 
+    async with browser(admin) as c:
+        assert (await sign_in(c, " Dana", "first-password")).status_code == 200  # the way a phone types it
+        async with services.sessionmaker() as s:  # from before names that look alike were refused
+            s.add(User(username="DANA", password_hash=auth.hash_password(PW)))
+            await s.commit()
+        assert (await sign_in(c, "DANA")).status_code == 200 and (await sign_in(c, "dana", "first-password")).status_code == 200
+        assert (await sign_in(c, "Dana", "first-password")).status_code == 401  # which of the two?
+        async with services.sessionmaker() as s:
+            await s.delete(await auth.find_user(s, "DANA"))
+            await s.commit()
     async with browser(admin) as tablet, browser(admin) as phone:
         for c in (tablet, phone):
             assert (await sign_in(c, "dana", "first-password")).status_code == 200

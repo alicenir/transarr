@@ -2,6 +2,14 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 4.0.4 (2026-12-26)
+
+- **Forgot your password?** The sign-in page now has a button for that. TransArr writes a code to the file
+  `password-reset.txt` in its config folder, and with it you choose a new password. The code works once, for 15 minutes.
+- **The code can come to Telegram or Discord too.** That's off until you switch on *Send password codes by message* in
+  Settings, Sign-in and access. Only use it with a private chat.
+- **Capitals in your username don't matter anymore** when you sign in.
+
 ## 4.0.3 (2026-12-26)
 
 - **More users:** give everyone in your home their own username and password in Settings, Sign-in and access. Everyone can do

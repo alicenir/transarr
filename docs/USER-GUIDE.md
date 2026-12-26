@@ -810,7 +810,10 @@ a name, or it's still being copied. If you just added it, press **Look now**.
 recovery codes, open the console of the TransArr container (in Portainer: the container, **Console**, **Connect**) and
 run `python -m app.unlock` with your username after it. That switches the second step off for you; your password stays the same.
 
-**I forgot my password.** Another user can give you a new one in Settings, Sign-in and access.
+**I forgot my password.** Press **Forgot your password?** on the sign-in page and type your username. TransArr writes a
+code to the file `password-reset.txt` in its config folder, the one that also holds `transarr.db`. Type the code and a
+new password. The code works once, for 15 minutes. If you use two-step sign-in, you're still asked for that code too.
+Another user can also give you a new password in Settings, Sign-in and access.
 
 **The codes from my authenticator app are refused.** The clock of the server or the phone is probably wrong. A code only
 counts for about a minute. Set both to get their time by themselves.
@@ -895,6 +898,13 @@ to fix them all, and **It's fine** for a file you want left alone. The words are
 and names and terms, keeping the last four. **Back up now** makes one at any time, **Download** saves it,
 and **Restore** puts one back (it asks first). Keys stay encrypted with this install's secret key, so keep
 `.secret_key` with the backups.
+
+### Password codes by message
+
+When someone presses **Forgot your password?** on the sign-in page, the code is always written to a file on your server. With
+**Send password codes by message** in Settings, Sign-in and access, it also goes to the Telegram or Discord you set up under
+Notifications. Anyone who can read those messages can then set a new password, so only switch it on for a private chat.
+Off by default, and best switched on before you need it.
 
 ### Pictures on the sign-in page
 

@@ -15,7 +15,7 @@ from .. import __version__, languages
 from ..config import get_settings
 from ..deps import Authed, Services, get_db, get_services, ws_authorised
 from ..models import Episode, Movie, Service, Show, StatDaily, TranslationRequest, User
-from ..services import auth, notes, qr, twofactor, updates
+from ..services import auth, forgot, notes, qr, twofactor, updates
 from ..services import stats as stats_mod
 from ..services.events import bus
 from ..services.journal import Journal
@@ -89,6 +89,34 @@ async def login(body: Credentials, response: Response, session: AsyncSession = D
     return {"ok": True}
 
 
+class Forgotten(BaseModel):
+    username: str
+    code: str = ""
+    new_password: str = ""
+
+
+@router.post("/auth/forgot")
+async def forgot_password(body: Forgotten, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    """Public. The answer is the same whether or not there is such a user."""
+    s = services.store
+    by_message = bool(s["reset_by_message"] and services.notifier and services.notifier.channels())
+    if s["auth_enabled"]:
+        await forgot.ask(session, body.username, services.notifier, by_message, s["public_url"] or None)
+    await asyncio.sleep(0.5)
+    return {"file": forgot.FILE, "by_message": by_message}
+
+
+@router.post("/auth/forgot/finish")
+async def forgot_finish(body: Forgotten, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)):
+    try:
+        user = await forgot.finish(session, body.username, body.code, body.new_password)
+    except ValueError as e:
+        await asyncio.sleep(0.5)
+        raise HTTPException(422, str(e)) from e
+    await services.translator.journal.note(f"{user.username} has a new password", "It was set on the sign-in page, with a code from the server.")
+    return {"ok": True}
+
+
 @router.post("/auth/logout")
 async def logout(request: Request, response: Response, session: AsyncSession = Depends(get_db)):
     await auth.logout(session, request.cookies.get(auth.SESSION_COOKIE))
@@ -140,6 +168,7 @@ async def change_password(user_id: int, body: NewPassword, request: Request, ses
         await auth.set_password(session, user, body.new_password, request.cookies.get(auth.SESSION_COOKIE) if user.id == me.id else None)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    forgot.drop(user.id)
     return {"ok": True}
 
 
@@ -149,6 +178,7 @@ async def remove_user(user_id: int, request: Request, session: AsyncSession = De
     if user_id == me.id:  # so there is always somebody left who can sign in
         raise HTTPException(409, "You can't remove yourself. Another user can do that.")
     await auth.remove_user(session, await _person(session, user_id))
+    forgot.drop(user_id)
     return {"ok": True}
 
 

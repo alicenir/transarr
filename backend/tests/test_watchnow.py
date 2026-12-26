@@ -265,7 +265,7 @@ class Jelly:
         if path.endswith("/Playing"):
             self.started.append(q)
             if self.obeys:
-                self.subtitle = int(q["subtitleStreamIndex"])
+                self.subtitle = int(q["SubtitleStreamIndex"])
         return httpx.Response(204)
 
 
@@ -274,6 +274,28 @@ async def _jelly(services, world, video, **kw):
     await services.store.update({"jellyfin_url": "http://jelly.test", "jellyfin_api_key": "k-123456789", "watch_reload": True})
     services.watch.pause = 0.01
     return jf
+
+
+class Emby(Jelly):
+    """The same television, asked the way Emby's documentation says."""
+
+    def answer(self, req: httpx.Request) -> httpx.Response:
+        path, q = req.url.path, dict(req.url.params)
+        assert path.startswith("/emby/") and req.headers["X-Emby-Token"] == "k-123456789"
+        path = path.removeprefix("/emby")
+        if path == "/Library/VirtualFolders/Query":
+            return httpx.Response(200, json={"Items": []})
+        if path.endswith("/Message"):
+            assert not req.content and q["Header"] and q["TimeoutMs"]
+            self.said.append(q["Text"])
+            return httpx.Response(204)
+        if path.endswith("/Playing"):
+            assert set(q) == {"PlayCommand", "ItemIds", "StartPositionTicks"}
+            self.started.append({**q, **json.loads(req.content)})
+            if self.obeys:
+                self.subtitle = self.started[-1]["SubtitleStreamIndex"]
+            return httpx.Response(204)
+        return super().answer(httpx.Request(req.method, f"http://x{path}", params=q))
 
 
 async def _wait(check, tries=2000):
@@ -291,8 +313,8 @@ async def test_the_television_loads_it_by_itself_and_the_rest_before_it_runs_out
     await _done(services, rid)
     await _wait(lambda: jf.started)
     q = jf.started[0]
-    assert q["playCommand"] == "PlayNow" and q["itemIds"] == "i1" and q["startPositionTicks"] == str(3 * MIN * 10_000)
-    assert q["subtitleStreamIndex"] == "3" and q["audioStreamIndex"] == "2" and q["mediaSourceId"] == "m1"
+    assert q["PlayCommand"] == "PlayNow" and q["ItemIds"] == "i1" and q["StartPositionTicks"] == str(3 * MIN * 10_000)
+    assert q["SubtitleStreamIndex"] == "3" and q["AudioStreamIndex"] == "2" and q["MediaSourceId"] == "m1"
     assert not jf.said
     await asyncio.sleep(0.4)
     assert len(jf.started) == 1  # the film isn't interrupted again while the loaded part lasts
@@ -309,6 +331,23 @@ async def test_a_television_that_ignores_it_gets_a_message(services, world, clie
     assert "Stop and resume" in jf.said[0]
     jf.on = False
     await _wait(lambda: not services.watch._following)  # stopped: nobody to follow
+
+
+async def test_emby_loads_it_too_and_gets_the_message(services, world, client):
+    video, m = await _film(services, world)
+    emby = Emby(world, services, video, at=3 * MIN)
+    await services.store.update({"emby_url": "http://jelly.test", "emby_api_key": "k-123456789", "watch_reload": True})
+    services.watch.pause = 0.01
+    assert [p["server"] for p in (await client.get("/api/watch/playing")).json()] == ["Emby"]
+    await _done(services, (await client.post("/api/watch", json={"movie_id": m.id})).json()["id"])
+    await _wait(lambda: emby.started)
+    assert emby.started[0] == {"PlayCommand": "PlayNow", "ItemIds": "i1", "StartPositionTicks": str(3 * MIN * 10_000),
+                               "SubtitleStreamIndex": 3, "AudioStreamIndex": 2, "MediaSourceId": "m1"}
+    assert not emby.said
+    emby.obeys, emby.subtitle, emby.at = False, None, 99 * MIN
+    await _wait(lambda: emby.said)
+    assert "Hebrew is ready. Stop and resume" in emby.said[0]
+    await _wait(lambda: not services.watch._following)
 
 
 async def test_trying_it_changes_no_file(services, world, client):

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import redact
 from ..connectors.base import ArrError
 from ..connectors.bazarr import BazarrClient
-from ..connectors.mediaserver import JellyfinClient, OverseerrClient, PlexClient
+from ..connectors.mediaserver import SERVERS, OverseerrClient
 from ..connectors.radarr import RadarrClient
 from ..connectors.sonarr import SonarrClient
 from ..deps import Authed, Services, get_db, get_services
@@ -60,7 +60,7 @@ async def reveal_api_key(services: Services = Depends(get_services)):
 
 # ============================================================================ connection tests
 class ConnTest(BaseModel):
-    kind: Literal["radarr", "sonarr", "bazarr", "plex", "jellyfin", "overseerr"]
+    kind: Literal["radarr", "sonarr", "bazarr", "plex", "jellyfin", "emby", "overseerr"]
     url: str | None = None  # default: saved value
     api_key: str | None = None  # default: saved value
 
@@ -71,11 +71,11 @@ async def test_connection(body: ConnTest, services: Services = Depends(get_servi
     key = body.api_key or services.store[f"{body.kind}_api_key"]
     if not url or not key:
         raise HTTPException(422, "URL and API key are required")
-    cls = {"radarr": RadarrClient, "sonarr": SonarrClient, "bazarr": BazarrClient, "plex": PlexClient, "jellyfin": JellyfinClient, "overseerr": OverseerrClient}[body.kind]
+    cls = {"radarr": RadarrClient, "sonarr": SonarrClient, "bazarr": BazarrClient, "overseerr": OverseerrClient, **SERVERS}[body.kind]
     client = cls(url, key, client=services.http)
     try:
         status = await client.system_status()
-        if body.kind in ("plex", "jellyfin"):
+        if body.kind in SERVERS:
             libs = await client.libraries()  # type: ignore[attr-defined]
             shown = [lib.name for lib in libs if lib.kind in ("movies", "shows", "")]
             return {"ok": True, "version": status.get("version"), "app": status.get("appName"), "libraries": shown}

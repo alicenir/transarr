@@ -10,15 +10,17 @@ interface OnNow { server: string; session: string; device: string; app?: string;
 
 export function WatchCard() {
   const { s } = useSettings();
-  const plex = !!(s.plex_url && s.plex_api_key.set), jelly = !!(s.jellyfin_url && s.jellyfin_api_key.set);
+  const plex = !!(s.plex_url && s.plex_api_key.set), jellyfin = !!(s.jellyfin_url && s.jellyfin_api_key.set), emby = !!(s.emby_url && s.emby_api_key.set);
+  const jelly = jellyfin || emby; // the same abilities
+  const reloads = [jellyfin && "Jellyfin", emby && "Emby"].filter(Boolean);
   return (
     <Card title="Watch now" badge={<Beta />} help={HELP.watch_now} sub="For a title you want to see right away: the first minutes are translated before the rest, and the rest follows while you watch. This is new and not tried on every player yet.">
       <SelectRow k="watch_mode" label="Use it" options={[
         ["off", "Never"],
         ["ask", "When I press the button on a title"],
         ["auto", "By itself when something plays"],
-      ]} hint={s.watch_mode !== "auto" ? undefined : plex || jelly ? "When something without a subtitle plays in Plex or Jellyfin, its translation starts. Each one uses your paid service, whoever is watching. Titles you left out of automatic translation are skipped, and the monthly budget counts." : undefined} />
-      {s.watch_mode === "auto" && !plex && !jelly && <p className="text-warn">Connect Plex or Jellyfin in Settings, <Link href="/settings/connections" className="underline">Connections</Link>, so TransArr can see what is playing.</p>}
+      ]} hint={s.watch_mode !== "auto" ? undefined : plex || jelly ? "When something without a subtitle plays in Plex, Jellyfin or Emby, its translation starts. Each one uses your paid service, whoever is watching. Titles you left out of automatic translation are skipped, and the monthly budget counts." : undefined} />
+      {s.watch_mode === "auto" && !plex && !jelly && <p className="text-warn">Connect Plex, Jellyfin or Emby in Settings, <Link href="/settings/connections" className="underline">Connections</Link>, so TransArr can see what is playing.</p>}
       {s.watch_mode !== "off" && (
         <>
           <div className="grid gap-5 sm:grid-cols-2">
@@ -29,7 +31,7 @@ export function WatchCard() {
           {(plex || jelly) && <SwitchRow k="watch_next" label="Translate the next episode while one is playing" hint="So it's there when you press play. Each one costs the usual price, also when nobody watches it. Counts toward the limit a day and the monthly budget." />}
           {(plex || jelly) && s.watch_next && <NumberRow k="watch_next_count" label="Episodes ahead" min={1} max={3} />}
           {plex && <SwitchRow k="watch_stop" label="Plex stops and says when the subtitle is ready" hint="The video stops with a message on the screen. Plex may call it a playback error, but nothing is wrong. Pressing play goes on from there with the subtitle: once when the first part is ready, and once before that part runs out. Not every player listens to this; Infuse may just go on. Try it below first." />}
-          {jelly && <SwitchRow k="watch_reload" label="Jellyfin loads the subtitle by itself" hint="The video starts again at the same second, which interrupts it for a moment: once when the first part is ready, and once before that part runs out. Try it below first." />}
+          {jelly && <SwitchRow k="watch_reload" label={`${reloads.join(" and ")} ${reloads.length > 1 ? "load" : "loads"} the subtitle by ${reloads.length > 1 ? "themselves" : "itself"}`} hint="The video starts again at the same second, which interrupts it for a moment: once when the first part is ready, and once before that part runs out. Try it below first." />}
           {plex && <p className="text-sm text-mute">To have Plex turn the subtitle on by itself, open your Plex account settings, Audio and subtitles. Choose your language for subtitles and Always enabled. Each person does this once.</p>}
           {(plex || jelly) && <Try />}
         </>
@@ -38,7 +40,7 @@ export function WatchCard() {
   );
 }
 
-/** The app that plays it, when that isn't Plex's or Jellyfin's own. */
+/** The app that plays it, when that isn't the media server's own. */
 const other = (p: OnNow) => (p.app && !p.app.startsWith(p.server) ? p.app : "");
 
 /** What is on, and a free try of loading a subtitle on that television. */

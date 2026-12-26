@@ -28,7 +28,8 @@ const EXTRAS = [
   { app: "bazarr", name: "Bazarr", text: "Knows when TransArr made a subtitle, so it doesn't look for another one." },
   { app: "overseerr", name: "Overseerr or Jellyseerr", text: "Shows TransArr what people asked for." },
   { app: "plex", name: "Plex", text: "Shows a new subtitle right away." },
-  { app: "jellyfin", name: "Jellyfin or Emby", text: "Shows a new subtitle right away." },
+  { app: "jellyfin", name: "Jellyfin", text: "Shows a new subtitle right away." },
+  { app: "emby", name: "Emby", text: "Shows a new subtitle right away." },
 ] as const;
 
 function Extra({ app, name, text, connected }: (typeof EXTRAS)[number] & { connected: boolean }) {

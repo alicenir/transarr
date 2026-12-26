@@ -46,6 +46,11 @@ def _servers(on_deck: str, requested_tmdb: int):
             return httpx.Response(200, json=[{"Id": "u1"}])
         if host == "jelly.test":
             return httpx.Response(200, json={"Items": []})
+        if host == "emby.test" and path == "/emby/Users/Query":
+            return httpx.Response(200, json={"Items": [{"Id": "e1"}], "TotalRecordCount": 1})
+        if host == "emby.test" and path in ("/emby/Shows/NextUp", "/emby/Users/e1/Items/Resume"):
+            assert req.headers["X-Emby-Token"] == "emby-key-1"
+            return httpx.Response(200, json={"Items": [{"Type": "Movie", "Path": "/emby-films/B.mkv"}] if path.endswith("Resume") else []})
         if host == "seerr.test" and path == "/api/v1/request":
             return httpx.Response(200, json={"results": [
                 {"createdAt": "2099-01-01T00:00:00Z", "status": 2, "media": {"mediaType": "movie", "tmdbId": requested_tmdb}},
@@ -99,4 +104,14 @@ async def test_off_by_default_and_a_server_down_is_not_fatal(services, world):
         await s.execute(TranslationRequest.__table__.delete())
         await s.commit()
     assert (await services.automation.run(budget=5)).queued == 1 and calls
+    await http.aclose()
+
+
+async def test_emby_says_what_is_next_too(services):
+    await services.store.update({"emby_url": "http://emby.test/emby/", "emby_api_key": "emby-key-1"})
+    http = _servers("", 0)
+    watching = WatchingNext(services.sessionmaker, services.store, http)
+    assert await watching._gather() == [Upcoming("movie", "/emby-films/B.mkv", source="Emby Next Up")]
+    await services.store.update({"next_emby": False})
+    assert await watching._gather() == []
     await http.aclose()

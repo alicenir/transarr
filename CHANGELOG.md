@@ -2,6 +2,12 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 4.0.2 (2026-12-26)
+
+- **Emby has its own connection** in Settings, Connections, and in the quick start. New subtitles show up in Emby right
+  away, and it works with *Watching next first*, *Watch now* and posters for your media folders.
+- If you connected Emby under *Jellyfin* before, connect it on the new card and disconnect it there.
+
 ## 4.0.1 (2026-12-26)
 
 - **A new version is easier to notice:** in Settings, About and backups, a blinking green *New* stands beside the version

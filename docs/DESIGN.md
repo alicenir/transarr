@@ -82,7 +82,7 @@ the whole video, minutes on a NAS, so it is only done when there is no file.
 ## Watch now (beta)
 
 - Players read a subtitle file once, when the video starts. So the file is saved in parts, and someone has to load it
-  again; there is no way to add lines to a film that is on. Jellyfin can be told to start the video again at the same
+  again; there is no way to add lines to a film that is on. Jellyfin and Emby can be told to start the video again at the same
   second with the subtitle on, but clients differ, so it's off until the free try on that player worked. TransArr looks
   afterwards whether the subtitle is really on, and otherwise puts a line on the screen. In Plex, starting a video from
   outside depends on the player, but the server can stop one with a message. TransArr does that only after Plex lists the
@@ -190,13 +190,15 @@ Keys and passwords are removed before anything is written.
   done.
 - Text direction follows the language of each line, not the page.
 
-## Plex and Jellyfin
+## Plex, Jellyfin and Emby
 
-- After a subtitle is written, Plex or Jellyfin (Emby too) is asked to look at that one folder again, so
+- After a subtitle is written, the media server is asked to look at that one folder again, so
   the subtitle shows up without waiting for the next library scan.
 - Each sees the files under its own folders. The folder is used as TransArr or Radarr/Sonarr see it when
   that is inside one of the server's libraries; otherwise the title's own folder ("Movie (2020)",
   "Show/Season 01") is tried under each movie or TV library. No path mapping to set up.
+- Emby has its own connection. Jellyfin grew out of it, but signing in, listing libraries and users, showing a message
+  and starting a video differ (`EmbyClient`, written after Emby's documentation).
 - A server that doesn't answer never holds up anything; it is noted in the server log.
 
 ## Finding your way

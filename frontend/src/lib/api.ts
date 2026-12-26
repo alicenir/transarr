@@ -72,7 +72,7 @@ export interface Service {
 export interface Provider { id: string; name: string; needs_key: boolean; needs_base_url?: boolean; default_model: string; models: string[]; prices: Record<string, { in: number; out: number }>; note: string; key_url?: string }
 export interface Secret { set: boolean; masked: string | null }
 export interface Settings {
-  radarr_url: string; radarr_api_key: Secret; plex_url: string; plex_api_key: Secret; jellyfin_url: string; jellyfin_api_key: Secret; overseerr_url: string; overseerr_api_key: Secret; sonarr_url: string; sonarr_api_key: Secret; bazarr_url: string; bazarr_api_key: Secret;
+  radarr_url: string; radarr_api_key: Secret; plex_url: string; plex_api_key: Secret; jellyfin_url: string; jellyfin_api_key: Secret; emby_url: string; emby_api_key: Secret; overseerr_url: string; overseerr_api_key: Secret; sonarr_url: string; sonarr_api_key: Secret; bazarr_url: string; bazarr_api_key: Secret;
   radarr_default_include: boolean; sonarr_default_include: boolean; skip_unmonitored: boolean;
   source_languages: string[]; target_languages: string[]; first_target_only: boolean;
   output_format: string; rtl_mode: RtlMode; write_bom: boolean; max_line_chars: number; max_lines: number; subtitle_tag: string; add_credit: boolean; check_timing: boolean; match_track: boolean;
@@ -90,7 +90,7 @@ export interface Settings {
   ui_theme: Theme;
   batch_api: "off" | "automatic" | "everything";
   listen_mode: "off" | "ask" | "auto"; listen_url: string; listen_api_key: Secret; listen_model: string; listen_price: number;
-  next_enabled: boolean; next_plex: boolean; next_jellyfin: boolean; next_requests: boolean; next_episodes_ahead: number; next_request_days: number;
+  next_enabled: boolean; next_plex: boolean; next_jellyfin: boolean; next_emby: boolean; next_requests: boolean; next_episodes_ahead: number; next_request_days: number;
   watch_mode: "off" | "ask" | "auto"; watch_minutes: number; watch_per_day: number; watch_at_once: number; watch_reload: boolean; watch_stop: boolean; watch_next: boolean; watch_next_count: number; notify_watch: boolean; notify_watch_limit: boolean;
   recommend_enabled: boolean; compare_enabled: boolean; learn_enabled: boolean; learn_min_count: number;
   human_arrival: "off" | "ask" | "human"; upgrade_check: "off" | "check" | "fix"; forced_enabled: boolean; dual_enabled: boolean; dual_original_on_top: boolean;

@@ -571,13 +571,10 @@ class LibraryService:
         await self.tell_media_servers(movie, ep, show)
 
     def media_servers(self) -> list[mediaserver.PlexClient | mediaserver.JellyfinClient]:
-        s = self.store
-        return [cls(s[f"{k}_url"], s[f"{k}_api_key"], client=self.http)
-                for k, cls in (("plex", mediaserver.PlexClient), ("jellyfin", mediaserver.JellyfinClient))
-                if s[f"{k}_url"] and s[f"{k}_api_key"]]
+        return mediaserver.connected(self.store, self.http)
 
     async def tell_media_servers(self, movie: Movie | None, ep: Episode | None, show: Show | None) -> None:
-        """Plex and Jellyfin look at this title's folder again, so the new subtitle shows up now."""
+        """Plex, Jellyfin and Emby look at this title's folder again, so the new subtitle shows up now."""
         owner = movie or ep
         if owner is None or not owner.file_path:
             return

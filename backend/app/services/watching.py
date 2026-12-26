@@ -1,6 +1,6 @@
 """Watching next first: what people are about to watch, or asked for, goes to the front of automation.
 
-Sources (each optional): Plex On Deck, Jellyfin Next Up and Continue watching, Overseerr or Jellyseerr requests.
+Sources (each optional): Plex On Deck, Next Up and Continue watching in Jellyfin and Emby, Overseerr or Jellyseerr requests.
 Videos are matched by file name, requests by TMDB or TVDB id. Nothing here translates by itself: automation still
 applies its rules (delay, cap, existing files) to these titles before the rest.
 """
@@ -10,6 +10,7 @@ import json
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import PurePosixPath, PureWindowsPath
 
 import httpx
@@ -85,10 +86,9 @@ class WatchingNext:
         s = self.store
         found: list[ms.Upcoming] = []
         jobs = []
-        if s["next_plex"] and s["plex_url"] and s["plex_api_key"]:
-            jobs.append(("Plex", lambda: ms.plex_on_deck(ms.PlexClient(s["plex_url"], s["plex_api_key"], client=self.http)), s["plex_api_key"]))
-        if s["next_jellyfin"] and s["jellyfin_url"] and s["jellyfin_api_key"]:
-            jobs.append(("Jellyfin", lambda: ms.jellyfin_next_up(ms.JellyfinClient(s["jellyfin_url"], s["jellyfin_api_key"], client=self.http)), s["jellyfin_api_key"]))
+        for c in ms.connected(s, self.http):
+            if s[f"next_{c.name.lower()}"]:
+                jobs.append((c.name, partial(ms.plex_on_deck if isinstance(c, ms.PlexClient) else ms.jellyfin_next_up, c), c.api_key))  # type: ignore[arg-type]
         if s["next_requests"] and s["overseerr_url"] and s["overseerr_api_key"]:
             since = (datetime.now(timezone.utc) - timedelta(days=int(s["next_request_days"]))).isoformat()
             jobs.append(("Overseerr", lambda: ms.OverseerrClient(s["overseerr_url"], s["overseerr_api_key"], client=self.http).requested(since), s["overseerr_api_key"]))

@@ -21,7 +21,7 @@ const THEMES = { dim: "Dim", dark: "Dark", black: "Black" } as const;
 const SECTIONS: { id: keyof typeof PAGE_HELP; title: string; icon: IconName; summary: Summary }[] = [
   { id: "general", title: "General", icon: "globe", summary: (s, { name }) => ({ text: `${s.source_languages.map(name).join(", ")} to ${s.target_languages.map(name).join(", ")} · ${THEMES[s.ui_theme]}` }) },
   { id: "connections", title: "Connections", icon: "link", summary: (s, { folders }) => {
-    const on = (["radarr", "sonarr", "bazarr", "plex", "jellyfin", "overseerr"] as const).filter((k) => s[`${k}_url`] && s[`${k}_api_key`].set).map((k) => k[0].toUpperCase() + k.slice(1));
+    const on = (["radarr", "sonarr", "bazarr", "plex", "jellyfin", "emby", "overseerr"] as const).filter((k) => s[`${k}_url`] && s[`${k}_api_key`].set).map((k) => k[0].toUpperCase() + k.slice(1));
     if (folders) on.unshift("Media folders");
     return on.length ? { text: on.join(", ") } : { text: "Connect Radarr or Sonarr, or add a folder", todo: true };
   } },

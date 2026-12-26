@@ -24,7 +24,7 @@ uses; don't use it again. Subtitles and test clips from that time still carry it
 ## Layout
 ```
 backend/app/{main,config,db,models,schemas,settings_store,languages}.py
-backend/app/connectors/  radarr, sonarr, bazarr, mediaserver (Plex, Jellyfin), probe (ffprobe), tmdb (posters)
+backend/app/connectors/  radarr, sonarr, bazarr, mediaserver (Plex, Jellyfin, Emby), probe (ffprobe), tmdb (posters)
 backend/app/services/    library (sync + path mapping), selection (what's missing, best source),
                          automation (scheduled runs), bulk (estimate + batches), tasks (cron),
                          translator (queue + workers), router (AI services), story (context),
@@ -35,8 +35,8 @@ backend/app/services/    library (sync + path mapping), selection (what's missin
                          budget (monthly limit), backup, upgrade (video replaced), arrivals (a person's
                          subtitle turns up), learn (terms from edits), compare (services side by side),
                          advice (which model to use and why), blind (the test without names),
-                         watching (Plex/Jellyfin/Overseerr first), listen (subtitles from the sound),
-                         watchnow (beta: what is on in Plex/Jellyfin, first part first, loading it on the player), ahead (its order),
+                         watching (Plex/Jellyfin/Emby/Overseerr first), listen (subtitles from the sound),
+                         watchnow (beta: what is on in Plex/Jellyfin/Emby, first part first, loading it on the player), ahead (its order),
                          undo (30 days of replaced and deleted files), checkup (nightly look at the files
                          already there), updates (is there a new version, and installing it through Portainer's webhook),
                          notes (release notes from CHANGELOG.md),

@@ -49,6 +49,8 @@ SPECS: dict[str, Spec] = {
     "plex_api_key": Spec("", "secret"),  # the X-Plex-Token
     "jellyfin_url": Spec("", "url"),
     "jellyfin_api_key": Spec("", "secret"),
+    "emby_url": Spec("", "url"),
+    "emby_api_key": Spec("", "secret"),
     "radarr_default_include": Spec(True, "bool"),
     "sonarr_default_include": Spec(True, "bool"),
     "skip_unmonitored": Spec(True, "bool"),
@@ -133,6 +135,7 @@ SPECS: dict[str, Spec] = {
     "next_enabled": Spec(False, "bool"),
     "next_plex": Spec(True, "bool"),
     "next_jellyfin": Spec(True, "bool"),
+    "next_emby": Spec(True, "bool"),
     "next_requests": Spec(True, "bool"),
     "next_episodes_ahead": Spec(2, "int", min=1, max=10),
     "next_request_days": Spec(14, "int", min=1, max=90),
@@ -143,7 +146,7 @@ SPECS: dict[str, Spec] = {
     "watch_minutes": Spec(10, "int", min=3, max=60),  # of film, translated before it is saved
     "watch_at_once": Spec(8, "int", min=2, max=20),  # requests to the AI service while someone waits; its own number may be lower
     "watch_per_day": Spec(5, "int", min=1, max=50),  # started by themselves
-    "watch_reload": Spec(False, "bool"),  # Jellyfin starts the video again at the same second to load the subtitle
+    "watch_reload": Spec(False, "bool"),  # Jellyfin or Emby starts the video again at the same second to load the subtitle
     "watch_stop": Spec(False, "bool"),  # Plex stops the video and says that the subtitle is ready
     "watch_next": Spec(False, "bool"),  # while an episode is on, the next ones are translated
     "watch_next_count": Spec(1, "int", min=1, max=3),
@@ -338,12 +341,6 @@ class SettingsStore:
 
     def sonarr_configured(self) -> bool:
         return bool(self.get("sonarr_url") and self.get("sonarr_api_key"))
-
-    def plex_configured(self) -> bool:
-        return bool(self.get("plex_url") and self.get("plex_api_key"))
-
-    def jellyfin_configured(self) -> bool:
-        return bool(self.get("jellyfin_url") and self.get("jellyfin_api_key"))
 
     def bazarr_configured(self) -> bool:
         return bool(self.get("bazarr_url") and self.get("bazarr_api_key"))

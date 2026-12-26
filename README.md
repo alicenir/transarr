@@ -8,7 +8,7 @@ Any target language works. Hebrew and other right-to-left languages get special 
 
 **[See the website](https://alicenir.github.io/transarr/)** · [User guide](docs/USER-GUIDE.md) · [Release notes](CHANGELOG.md)
 
-![Version 4](https://img.shields.io/badge/version-4.0.1-8ab4ff)
+![Version 4](https://img.shields.io/badge/version-4.0.2-8ab4ff)
 
 ## What it does
 
@@ -31,7 +31,7 @@ Any target language works. Hebrew and other right-to-left languages get special 
 - **Live progress.** Watch lines arrive, and resume after a restart without paying twice.
 - **Timing check.** Compares the subtitle with the sound of the video before anything is paid for, and
   corrects lines that come too early or too late. Uses no AI.
-- **Plex and Jellyfin.** Told to look at the title again after a subtitle is written, so it shows up right away.
+- **Plex, Jellyfin and Emby.** Told to look at the title again after a subtitle is written, so it shows up right away.
 - **Telegram and Discord.** A message with the poster when a title is ready: lines, lines to check, cost,
   model, time, timing and a sample line, with a button back to TransArr. Also failures, problems that
   need you, and one summary per bulk translation.
@@ -42,7 +42,7 @@ Any target language works. Hebrew and other right-to-left languages get special 
 - **Knows which model to use.** Names the best quality, the best value and the cheapest of your models, with the
   reason. In a blind test you read the same lines from a few models without their names and pick the best.
 - **Watch now (beta).** The first minutes of a title are translated before the rest, so you can start watching while the
-  rest follows. By a button, or by itself when something plays in Plex or Jellyfin. The next episode can be ready
+  rest follows. By a button, or by itself when something plays in Plex, Jellyfin or Emby. The next episode can be ready
   before you press play.
 - **Tasks and log.** Sync movies and shows, clean up after deleted titles, and see what failed in plain
   words with a button that fixes it.
@@ -51,7 +51,7 @@ Any target language works. Hebrew and other right-to-left languages get special 
 - **Extras, each behind its own switch:** a monthly budget, scheduled backups, a two-language file,
   lines spoken in a third language, a timing check when a video is replaced, noticing a person's
   subtitle that turns up later, names and terms learned from your corrections, comparing services on
-  one scene, translating what's watched next first (Plex, Jellyfin, Overseerr), half-price batch jobs,
+  one scene, translating what's watched next first (Plex, Jellyfin, Emby, Overseerr), half-price batch jobs,
   and subtitles made from the sound for titles that have none.
 - **Services:** OpenAI, Anthropic, Google Gemini, DeepSeek, Mistral, xAI, and anything
   OpenAI-compatible such as Ollama, LM Studio or OpenRouter.
@@ -100,7 +100,7 @@ setup detects the mapping by comparing real files.
    clip on each TV or phone and tap what you see. Files are then written to suit every player.
 7. **Optional:**
    - **Automation** (Settings): translates new titles on its own, after waiting for Bazarr.
-   - **Plex or Jellyfin** (Settings, Connections): shows a new subtitle right away.
+   - **Plex, Jellyfin or Emby** (Settings, Connections): shows a new subtitle right away.
    - **Telegram or Discord** (Settings, Notifications): a message with the poster when a title is ready.
 
 Files are saved next to the video as `Movie.he.srt`, or `Movie.he.hi.srt` when translated from a subtitle

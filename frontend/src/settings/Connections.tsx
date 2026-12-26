@@ -13,8 +13,10 @@ const APPS = {
   bazarr: { name: "Bazarr", port: 6767, what: "Optional. Told to rescan after a subtitle is written.", key: KEY },
   plex: { name: "Plex", port: 32400, what: "Optional. Looks at the title again after a subtitle is written, so it shows up right away.",
     key: { label: "Plex token", hint: () => "In Plex, open any movie, choose Get Info, then View XML. The token is at the end of the address, after X-Plex-Token=." } },
-  jellyfin: { name: "Jellyfin", port: 8096, what: "Optional, also for Emby. Looks at the title again after a subtitle is written, so it shows up right away.",
+  jellyfin: { name: "Jellyfin", port: 8096, what: "Optional. Looks at the title again after a subtitle is written, so it shows up right away.",
     key: { label: "API key", hint: () => "In Jellyfin: Dashboard, API Keys, then +." } },
+  emby: { name: "Emby", port: 8096, what: "Optional. Looks at the title again after a subtitle is written, so it shows up right away.",
+    key: { label: "API key", hint: () => "In Emby, open the server's settings. Under Advanced, open Security or API Keys and add one." } },
   overseerr: { name: "Overseerr", port: 5055, what: "Optional, also for Jellyseerr. Titles people asked for are translated first, when Watching next first is on.",
     key: { label: "API key", hint: () => "In Overseerr or Jellyseerr: Settings, General, API Key." } },
 } as const;
@@ -250,6 +252,7 @@ export function Connections() {
       <ArrCard app="bazarr" />
       <ArrCard app="plex" />
       <ArrCard app="jellyfin" />
+      <ArrCard app="emby" />
       <ArrCard app="overseerr" />
       <WebhooksCard />
       <Card title="New titles" help={HELP.new_titles}>

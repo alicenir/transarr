@@ -277,7 +277,7 @@ export function TmdbCard() {
     } catch (e) { setBad(errText(e)); }
   });
   return (
-    <Card title="Posters" badge={<span className="ml-2"><TmdbLogo /></span>} help={HELP.tmdb} sub="Optional. Posters and proper titles for your media folders, from The Movie Database (TMDB). Without a key they come from Plex or Jellyfin, if you connected one."
+    <Card title="Posters" badge={<span className="ml-2"><TmdbLogo /></span>} help={HELP.tmdb} sub="Optional. Posters and proper titles for your media folders, from The Movie Database (TMDB). Without a key they come from Plex, Jellyfin or Emby, if you connected one."
       action={on && <span className="flex min-h-8 items-center gap-1.5 text-sm text-ok"><Icon name="check" size={16} />Connected</span>}>
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         <Labeled label="TMDB API key" error={bad} hint={<>Free, with an account at TMDB. <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer" className="text-accent underline underline-offset-4">Open the page with your key</a></>}>

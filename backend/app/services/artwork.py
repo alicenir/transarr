@@ -1,6 +1,6 @@
-"""Posters and proper titles for the titles from a folder: from TMDB with the person's own free key, else from Plex or Jellyfin.
+"""Posters and proper titles for the titles from a folder: from TMDB with the person's own free key, else from Plex, Jellyfin or Emby.
 
-Without either, a title keeps the name from its file and a plain card. Pictures from Plex and Jellyfin are kept in
+Without either, a title keeps the name from its file and a plain card. Pictures from those servers are kept in
 /config/posters, because their address only works with a key that must not reach the browser.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..config import get_settings, redact
 from ..connectors.base import ArrClient, ArrError
-from ..connectors.mediaserver import JellyfinClient, PlexClient
+from ..connectors.mediaserver import JellyfinClient, PlexClient, connected
 from ..connectors.tmdb import Found, TmdbClient, best
 from ..models import Episode, Movie, Show
 from ..settings_store import SettingsStore
@@ -59,7 +59,7 @@ def _tidy(used: set[str]) -> None:
 
 @dataclass
 class Item:
-    """A movie or show in Plex or Jellyfin."""
+    """A movie or show in Plex, Jellyfin or Emby."""
 
     client: ArrClient
     kind: str
@@ -110,17 +110,13 @@ class Artwork:
         return TmdbClient(self.store["tmdb_api_key"], client=self.http) if self.store["tmdb_api_key"] else None
 
     def available(self) -> bool:
-        return bool(self.store["tmdb_api_key"]) or self.store.plex_configured() or self.store.jellyfin_configured()
+        return bool(self.store["tmdb_api_key"]) or bool(connected(self.store, self.http))
 
     async def _servers(self) -> list[Item]:
         items: list[Item] = []
-        s = self.store
-        for on, cls, k, read in ((s.plex_configured(), PlexClient, "plex", _plex_items), (s.jellyfin_configured(), JellyfinClient, "jellyfin", _jellyfin_items)):
-            if not on:
-                continue
-            client = cls(s[f"{k}_url"], s[f"{k}_api_key"], client=self.http)
+        for client in connected(self.store, self.http):
             try:
-                items += await read(client)
+                items += await (_plex_items(client) if isinstance(client, PlexClient) else _jellyfin_items(client))
             except (ArrError, httpx.HTTPError) as e:
                 log.warning("%s: no posters: %s", client.name, redact(str(e)))
         return items
@@ -218,7 +214,7 @@ class Artwork:
             return None
         c = item.client
         try:
-            r = await c.client.get(c.base_url + item.picture, headers={c.key_header: c.api_key, **c._headers()}, timeout=20)
+            r = await c.client.get(c._url(item.picture), headers={c.key_header: c.api_key, **c._headers()}, timeout=20)
         except httpx.HTTPError as e:
             log.warning("%s: no poster: %s", c.name, redact(str(e)))
             return None

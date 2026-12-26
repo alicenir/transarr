@@ -1,4 +1,6 @@
 """Plex and Jellyfin are told about a new subtitle, in the folder they know the title by."""
+import httpx
+
 from app.connectors.mediaserver import Library, folders_to_scan, tail_of
 
 from .test_translator import _movie, _sync_alpha
@@ -30,9 +32,10 @@ def test_the_title_part_of_a_folder():
     assert tail_of("/media/movies/Alpha (2020)", None, 1) == "Alpha (2020)"
 
 
-async def test_both_servers_hear_about_a_written_subtitle(services, world, sessionmaker_):
+async def test_every_server_hears_about_a_written_subtitle(services, world, sessionmaker_):
     await services.store.update({"plex_url": "http://plex.test:32400", "plex_api_key": "plex-token",
-                                 "jellyfin_url": "http://jf.test:8096", "jellyfin_api_key": "jf-key"})
+                                 "jellyfin_url": "http://jf.test:8096", "jellyfin_api_key": "jf-key",
+                                 "emby_url": "http://emby.test:8096/emby", "emby_api_key": "emby-key"})
     await _sync_alpha(services, world)
     movie = await _movie(sessionmaker_)
     await services.library.notify_written(movie.id, None)
@@ -40,7 +43,8 @@ async def test_both_servers_hear_about_a_written_subtitle(services, world, sessi
     name = folder.rsplit("/", 1)[1]
     assert ("plex.test", "/library/sections/1/refresh", {"path": f"/data/movies/{name}"}) in world.scans
     assert ("jf.test", "/Library/Media/Updated", {"Updates": [{"Path": folder, "UpdateType": "Modified"}]}) in world.scans
-    assert len(world.scans) == 2
+    assert ("emby.test", "/emby/Library/Media/Updated", {"Updates": [{"Path": folder, "UpdateType": "Modified"}]}) in world.scans
+    assert len(world.scans) == 3
 
 
 async def test_a_wrong_token_doesnt_stop_anything(services, world, sessionmaker_):
@@ -57,3 +61,15 @@ async def test_connection_test_lists_the_libraries(client):
     assert r["ok"] and r["libraries"] == ["Movies", "Shows"]
     r = (await client.post("/api/connections/test", json={"kind": "jellyfin", "url": "http://jf.test:8096", "api_key": "nope"})).json()
     assert not r["ok"] and "unauthorized" in r["error"]
+
+
+async def test_emby_has_its_own_connection(client, world):
+    test = {"kind": "emby", "url": "http://emby.test:8096", "api_key": "emby-key"}
+    r = (await client.post("/api/connections/test", json=test)).json()
+    assert r == {"ok": True, "version": "4.9.1.80", "app": "Emby", "libraries": ["Movies"]}
+    assert not (await client.post("/api/connections/test", json={**test, "api_key": "nope"})).json()["ok"]
+    world.extra["other.test"] = lambda req: httpx.Response(200, json={"ProductName": "Jellyfin Server", "Version": "10.10.7"})
+    r = (await client.post("/api/connections/test", json={**test, "url": "http://other.test"})).json()
+    assert r["app"] == "Jellyfin"  # the page says that this is the address of Jellyfin
+    await client.put("/api/settings", json={"emby_api_key": "emby-key-123456"})
+    assert "emby-key-123456" not in (await client.get("/api/settings")).text

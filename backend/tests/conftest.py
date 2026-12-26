@@ -59,7 +59,7 @@ class FakeWorld:
         self.fix = "שורה קצרה"
         self.tokens = (100, 50)
         self.commands: list[tuple[str, dict]] = []
-        self.scans: list[tuple[str, str, dict]] = []  # Plex and Jellyfin rescans
+        self.scans: list[tuple[str, str, dict]] = []  # Plex, Jellyfin and Emby rescans
         self.sent: list[tuple[str, str, str]] = []  # (host, path, body) of Telegram and Discord calls
         self.chat_answers: list[tuple[int, dict]] = []  # Telegram answers to give first, before "ok"
         self.updates: list[dict] = []
@@ -125,6 +125,17 @@ class FakeWorld:
             if path == "/Library/VirtualFolders":
                 return httpx.Response(200, json=[{"Name": "Movies", "CollectionType": "movies", "ItemId": "m1", "Locations": ["/movies"]},
                                                  {"Name": "Shows", "CollectionType": "tvshows", "ItemId": "s1", "Locations": ["/tv"]}])
+            self.scans.append((host, path, _json.loads(req.content)))
+            return httpx.Response(204)
+        if host == "emby.test":
+            if req.headers.get("X-Emby-Token") != "emby-key" or "Authorization" in req.headers:
+                return httpx.Response(401)
+            if path == "/emby/System/Info":
+                return httpx.Response(200, json={"Version": "4.9.1.80", "ServerName": "NAS"})
+            if path == "/emby/Library/VirtualFolders/Query":
+                return httpx.Response(200, json={"TotalRecordCount": 1, "Items": [{"Name": "Movies", "CollectionType": "movies", "ItemId": "5", "Locations": ["/movies"]}]})
+            if path != "/emby/Library/Media/Updated":
+                return httpx.Response(404)
             self.scans.append((host, path, _json.loads(req.content)))
             return httpx.Response(204)
         if req.method == "POST" and path.endswith("/command"):

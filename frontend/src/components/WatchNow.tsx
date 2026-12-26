@@ -46,7 +46,7 @@ export function WatchNow({ kind, titles, settings }: { kind: Kind; titles: { ite
     <section className="card grid gap-4">
       <div>
         <h2>Watch now <Beta /></h2>
-        {now && <p className="mt-1.5 max-w-[65ch] text-mute">Translates the first {settings.watch_minutes} minutes before the rest, so you can start soon. If it&apos;s already on in Plex or Jellyfin, it begins at that minute.</p>}
+        {now && <p className="mt-1.5 max-w-[65ch] text-mute">Translates the first {settings.watch_minutes} minutes before the rest, so you can start soon. If it&apos;s already on in Plex, Jellyfin or Emby, it begins at that minute.</p>}
       </div>
       {shown.map((r) => <div key={r.id} aria-live="polite" className="rounded-ctl bg-s2 p-4">{titles.length > 1 && <h3 className="mb-1.5 font-semibold">{titles.find((t) => t.item.id === idOf(r, kind))?.label}</h3>}<Ready r={r} minutes={settings.watch_minutes} /></div>)}
       {now && target && (

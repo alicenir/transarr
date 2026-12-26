@@ -433,6 +433,24 @@ async def test_posters_from_plex(fs, services, world, client, sessionmaker_):
     assert (await client.get("/api/posters/..%2Ftransarr.db")).status_code == 404 and A.local_file("/api/posters/../x") is None
 
 
+async def test_posters_from_emby(fs, services, world, sessionmaker_):
+    def emby(req: httpx.Request) -> httpx.Response:
+        assert req.headers["X-Emby-Token"] == "emby-key-1"
+        if req.url.path == "/emby/Items":
+            return httpx.Response(200, json={"Items": [{"Id": "7", "Type": "Movie", "Name": "Heat", "ProductionYear": 1995, "Path": "/films/ht95.mkv",
+                                                        "ImageTags": {"Primary": "x"}, "ProviderIds": {"Tmdb": "949"}}]})
+        assert req.url.path == "/emby/Items/7/Images/Primary"
+        return httpx.Response(200, content=b"\xff\xd8pic", headers={"content-type": "image/jpeg"})
+
+    world.extra["emby2.test"] = emby
+    await services.store.update({"emby_url": "http://emby2.test", "emby_api_key": "emby-key-1"})
+    video(services.media / "movies", "ht95")
+    await fs.add(str(services.media / "movies"), "movies")
+    await fs.look()
+    (m,) = await rows(sessionmaker_, Movie)
+    assert (m.title, m.tmdb_id, m.poster_url) == ("Heat", 949, f"/api/posters/movie-{m.id}.jpg")
+
+
 # ------------------------------------------------------------------ the page
 async def test_the_page(fs, services, client):
     video(services.media / "movies", "Heat.1995")

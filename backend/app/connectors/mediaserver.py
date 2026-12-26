@@ -1,10 +1,12 @@
-"""Plex and Jellyfin (or Emby): tell them a subtitle was written, so it shows up without waiting
+"""Plex, Jellyfin and Emby: tell them a subtitle was written, so it shows up without waiting
 for their next library scan. Only the folder of that title is looked at again."""
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
+from typing import Any
 
 import httpx
 
@@ -85,7 +87,7 @@ class PlexClient(ArrClient):
 
 class JellyfinClient(ArrClient):
     api_prefix = ""
-    key_header = "X-Emby-Token"  # Emby, and older Jellyfin; newer Jellyfin reads Authorization
+    key_header = "X-Emby-Token"  # older Jellyfin; newer Jellyfin reads Authorization
     name = "Jellyfin"
 
     def _headers(self) -> dict:
@@ -96,16 +98,68 @@ class JellyfinClient(ArrClient):
         return {"version": (data or {}).get("Version"), "appName": "Jellyfin", "name": (data or {}).get("ServerName")}
 
     async def libraries(self) -> list[Library]:
-        data = await self.get("/Library/VirtualFolders")
+        return self._libraries(await self.get("/Library/VirtualFolders"))
+
+    @staticmethod
+    def _libraries(folders: list[dict] | None) -> list[Library]:
         kinds = {"movies": "movies", "tvshows": "shows", None: "", "mixed": ""}
         return [
             Library(str(d.get("ItemId") or d.get("Name")), d.get("Name", ""), kinds.get(d.get("CollectionType"), "other"),
                     tuple(d.get("Locations") or ()))
-            for d in data or []
+            for d in folders or []
         ]
 
     async def scan(self, library: Library, folder: str) -> None:
         await self.request("POST", "/Library/Media/Updated", json={"Updates": [{"Path": folder, "UpdateType": "Modified"}]})
+
+    async def users(self) -> list[dict]:
+        return await self.get("/Users") or []
+
+    async def say(self, session: str, text: str) -> None:
+        """A line on the screen of the television."""
+        await self.request("POST", f"/Sessions/{session}/Message", json={"Header": "TransArr", "Text": text, "TimeoutMs": 10_000})
+
+    async def play(self, session: str, first: dict, tracks: dict) -> None:
+        """Start a video. `first`: which one and from where; `tracks`: with which subtitle and sound."""
+        await self.request("POST", f"/Sessions/{session}/Playing", params={**first, **tracks}, attempts=1)
+
+
+class EmbyClient(JellyfinClient):
+    """Jellyfin grew out of Emby and most of it still works the same. What differs is here."""
+
+    api_prefix = "/emby"
+    name = "Emby"
+
+    def __init__(self, base_url: str, *args: Any, **kw: Any):
+        super().__init__(re.sub(r"/emby/?$", "", base_url.strip(), flags=re.I), *args, **kw)
+
+    def _headers(self) -> dict:
+        return {}  # the key goes in X-Emby-Token
+
+    async def system_status(self) -> dict:
+        data = await self.get("/System/Info") or {}
+        # Jellyfin may answer at Emby's addresses too, and then says who it is
+        return {"version": data.get("Version"), "appName": "Jellyfin" if "jellyfin" in str(data.get("ProductName")).lower() else self.name, "name": data.get("ServerName")}
+
+    async def libraries(self) -> list[Library]:
+        return self._libraries((await self.get("/Library/VirtualFolders/Query") or {}).get("Items"))
+
+    async def users(self) -> list[dict]:
+        return (await self.get("/Users/Query") or {}).get("Items") or []
+
+    async def say(self, session: str, text: str) -> None:
+        await self.request("POST", f"/Sessions/{session}/Message", params={"Header": "TransArr", "Text": text, "TimeoutMs": 10_000})
+
+    async def play(self, session: str, first: dict, tracks: dict) -> None:
+        await self.request("POST", f"/Sessions/{session}/Playing", params=first, json=tracks, attempts=1)
+
+
+SERVERS: dict[str, type[PlexClient] | type[JellyfinClient]] = {"plex": PlexClient, "jellyfin": JellyfinClient, "emby": EmbyClient}
+
+
+def connected(store: Any, http: httpx.AsyncClient | None = None) -> list[PlexClient | JellyfinClient]:
+    """The media servers that have an address and a key in Settings."""
+    return [cls(store[f"{k}_url"], store[f"{k}_api_key"], client=http) for k, cls in SERVERS.items() if store[f"{k}_url"] and store[f"{k}_api_key"]]
 
 
 async def tell(client: PlexClient | JellyfinClient, kind: str, seen_as: list[str], tail: str) -> int:
@@ -147,7 +201,7 @@ async def plex_on_deck(client: PlexClient) -> list[Upcoming]:
 
 async def jellyfin_next_up(client: JellyfinClient, users: int = 5) -> list[Upcoming]:
     out: list[Upcoming] = []
-    for u in (await client.get("/Users") or [])[:users]:
+    for u in (await client.users())[:users]:
         uid = u.get("Id")
         if not uid:
             continue
@@ -156,7 +210,7 @@ async def jellyfin_next_up(client: JellyfinClient, users: int = 5) -> list[Upcom
         for it in (nxt or {}).get("Items", []) + (resume or {}).get("Items", []):
             kind = {"Movie": "movie", "Episode": "episode"}.get(it.get("Type", ""))
             if kind and it.get("Path"):
-                out.append(Upcoming(kind, it["Path"], source="Jellyfin Next Up"))
+                out.append(Upcoming(kind, it["Path"], source=f"{client.name} Next Up"))
     return out
 
 
@@ -189,9 +243,9 @@ class OverseerrClient(ArrClient):
 # ---------------------------------------------------------------- what is on right now
 @dataclass(frozen=True)
 class Playing:
-    """A video that is on somewhere, as Plex or Jellyfin reports it."""
+    """A video that is on somewhere, as the media server reports it."""
 
-    server: str  # "Plex" or "Jellyfin"
+    server: str  # "Plex", "Jellyfin" or "Emby"
     session: str
     kind: str  # "movie" or "episode"
     file: str
@@ -200,10 +254,10 @@ class Playing:
     duration_ms: int
     device: str
     paused: bool = False
-    remote: bool = False  # it takes orders: Jellyfin can start the video again, Plex can stop it with a message
-    media: str | None = None  # Jellyfin: which copy of the video
+    remote: bool = False  # it takes orders: Jellyfin and Emby can start the video again, Plex can stop it with a message
+    media: str | None = None  # Jellyfin and Emby: which copy of the video
     audio: int | None = None  # the how-manieth sound track is on, counted from 0
-    subtitle: int | None = None  # Jellyfin: number of the subtitle that is on
+    subtitle: int | None = None  # Jellyfin and Emby: number of the subtitle that is on
     mine: bool = False  # Plex: the server's owner is watching, whose account TransArr is connected with
     app: str = ""  # Plex: the app that plays it, such as "Plex for Apple TV" or "Infuse"
 
@@ -283,8 +337,8 @@ async def jellyfin_playing(client: JellyfinClient) -> list[Playing]:
         file = it.get("Path") or (await jellyfin_item(client, it["Id"])).get("Path") or ""
         if file:
             out.append(Playing(
-                "Jellyfin", str(s.get("Id") or ""), kind, file, str(it["Id"]), int(state.get("PositionTicks") or 0) // 10_000,
-                int(it.get("RunTimeTicks") or 0) // 10_000, s.get("DeviceName") or s.get("Client") or "Jellyfin", bool(state.get("IsPaused")),
+                client.name, str(s.get("Id") or ""), kind, file, str(it["Id"]), int(state.get("PositionTicks") or 0) // 10_000,
+                int(it.get("RunTimeTicks") or 0) // 10_000, s.get("DeviceName") or s.get("Client") or client.name, bool(state.get("IsPaused")),
                 bool(s.get("SupportsMediaControl") or s.get("SupportsRemoteControl")), state.get("MediaSourceId"),
                 _nth(it.get("MediaStreams") or [], "Audio", state.get("AudioStreamIndex")), state.get("SubtitleStreamIndex"),
             ))
@@ -292,25 +346,22 @@ async def jellyfin_playing(client: JellyfinClient) -> list[Playing]:
 
 
 async def jellyfin_item(client: JellyfinClient, item: str) -> dict:
-    data = await client.get("/Items", ids=item, fields="Path,MediaStreams")
+    data = await client.get("/Items", Ids=item, Fields="Path,MediaStreams")
     return next(iter((data or {}).get("Items") or []), {})
 
 
 async def jellyfin_look_again(client: JellyfinClient, item: str) -> None:
     """One video, at once. The usual "this folder changed" waits a minute before Jellyfin acts on it."""
-    await client.request("POST", f"/Items/{item}/Refresh", params={"metadataRefreshMode": "Default", "imageRefreshMode": "Default"})
-
-
-async def jellyfin_say(client: JellyfinClient, session: str, text: str) -> None:
-    await client.request("POST", f"/Sessions/{session}/Message", json={"Header": "TransArr", "Text": text, "TimeoutMs": 10_000})
+    await client.request("POST", f"/Items/{item}/Refresh", params={"MetadataRefreshMode": "Default", "ImageRefreshMode": "Default"})
 
 
 async def jellyfin_restart(client: JellyfinClient, p: Playing, streams: list[dict], subtitle: int) -> None:
     """Start the same video again at the same second, with this subtitle and the same sound track."""
-    params: dict = {"playCommand": "PlayNow", "itemIds": p.item, "startPositionTicks": p.position_ms * 10_000, "subtitleStreamIndex": subtitle}
+    first = {"PlayCommand": "PlayNow", "ItemIds": p.item, "StartPositionTicks": p.position_ms * 10_000}
+    tracks: dict = {"SubtitleStreamIndex": subtitle}
     sound = [s.get("Index") for s in streams if s.get("Type") == "Audio"]
     if p.audio is not None and p.audio < len(sound):
-        params["audioStreamIndex"] = sound[p.audio]
+        tracks["AudioStreamIndex"] = sound[p.audio]
     if p.media:
-        params["mediaSourceId"] = p.media
-    await client.request("POST", f"/Sessions/{p.session}/Playing", params=params, attempts=1)
+        tracks["MediaSourceId"] = p.media
+    await client.play(p.session, first, tracks)

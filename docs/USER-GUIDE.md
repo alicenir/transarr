@@ -45,7 +45,7 @@ Any language works. Hebrew is the default, and right-to-left languages get speci
    story if you want that, and sends the lines to your AI service. The timing and the order of the lines stay.
 5. **It checks every line.** A line that comes back empty, in the wrong language or far too long is asked for
    again, then sent to another service if you have one, and otherwise marked for you.
-6. **It saves the subtitle next to the video,** for example `Movie.he.srt`, and tells Plex, Jellyfin and Bazarr.
+6. **It saves the subtitle next to the video,** for example `Movie.he.srt`, and tells Plex, Jellyfin, Emby and Bazarr.
 
 ### What you can do with it
 
@@ -99,7 +99,7 @@ Any language works. Hebrew is the default, and right-to-left languages get speci
 - **An AI service** that translates: an API key for OpenAI, Anthropic, Google Gemini, DeepSeek,
   Mistral or xAI, or a local model through anything OpenAI-compatible (Ollama, LM Studio,
   OpenRouter).
-- Optional: **Bazarr**, **Plex** or **Jellyfin/Emby**, and **Telegram** or **Discord** for messages.
+- Optional: **Bazarr**, **Plex** or **Jellyfin** or **Emby**, and **Telegram** or **Discord** for messages.
 
 ## 2. Install
 
@@ -473,8 +473,10 @@ live in these sections too.
 - **Plex** (optional): told to look at that title's folder again, so the new subtitle shows up right
   away. Needs your Plex token: in Plex, open any movie, choose **Get Info**, then **View XML**; the
   token is at the end of the address after `X-Plex-Token=`.
-- **Jellyfin** (optional, also for Emby): the same, with an API key from Dashboard, API Keys.
-  Test shows the libraries it found. No folder mapping is needed for Plex or Jellyfin.
+- **Jellyfin** (optional): the same, with an API key from Dashboard, API Keys.
+- **Emby** (optional): the same, with an API key from the server's settings. Under **Advanced**, open **Security** or
+  **API Keys**, depending on your version. If you connected Emby under Jellyfin before, disconnect it there.
+- Test shows the libraries that Plex, Jellyfin or Emby has. No folder mapping is needed for them.
 - **React to new downloads** (optional): a webhook lets Radarr and Sonarr tell TransArr about a new file at once,
   instead of at the next sync. See [The webhook, step by step](#the-webhook-step-by-step).
 - **New titles:** whether new movies and shows are included in automatic translation.
@@ -509,8 +511,8 @@ and episodes from the names of your files. It never moves, renames or deletes a 
 - **Removing a folder** from the list takes its titles out of TransArr. Your files stay.
 
 **Posters and proper titles.** Under **Posters**, paste a free key from [TMDB](https://www.themoviedb.org/settings/api)
-and press **Test and save**. Only the title and year are sent there. Without a key, posters come from Plex or Jellyfin if
-you connected one. Otherwise you see a plain card with the title.
+and press **Test and save**. Only the title and year are sent there. Without a key, posters come from Plex, Jellyfin
+or Emby if you connected one. Otherwise you see a plain card with the title.
 
 ### A share on your NAS
 
@@ -925,7 +927,7 @@ month. **Make it the main service** moves the one you liked to the top.
 ### Watching next first
 
 *Settings, Automation, Watching next first.* Each automatic run starts with what people are about to
-watch: Plex On Deck, Jellyfin Next Up and Continue Watching, and the next episodes after those, plus
+watch: Plex On Deck, Next Up and Continue Watching in Jellyfin and Emby, and the next episodes after those, plus
 recent Overseerr or Jellyseerr requests (add Overseerr under Connections). The usual rules still apply:
 the wait for a human subtitle, the cap per run, and files that already exist.
 
@@ -934,7 +936,7 @@ the wait for a human subtitle, the cap per run, and files that already exist.
 *Settings, Automation, Watch now.* For a title without a subtitle that you want to see right away. This is a beta: it
 works, but it isn't tried on every player yet.
 
-1. Open the movie or show and press the button under **Watch now**. If the title is already on in Plex or Jellyfin,
+1. Open the movie or show and press the button under **Watch now**. If the title is already on in Plex, Jellyfin or Emby,
    TransArr begins at that minute.
 2. It goes before everything else in the queue. When the first 10 minutes are translated, the file is saved and the page
    says from where to where you can watch. Telegram or Discord tells you too.
@@ -945,7 +947,7 @@ works, but it isn't tried on every player yet.
 The settings:
 
 - **Use it:** never, when you press the button (the start setting), or also by itself when something without a subtitle
-  plays in Plex or Jellyfin. By itself skips titles that you left out of automatic translation, doesn't start in the
+  plays in Plex, Jellyfin or Emby. By itself skips titles that you left out of automatic translation, doesn't start in the
   last five minutes of a video, and counts toward the monthly budget.
 - **Minutes to translate first:** fewer is quicker, more gives you a longer start.
 - **Requests to the AI service at once:** 8. More is quicker and costs about the same. If the first part still takes long
@@ -953,7 +955,7 @@ The settings:
   your own server, such as Ollama.
 - **Started by itself, at most a day:** 5 unless you change it. It counts the last 24 hours, with the next episodes that
   were prepared. When a title is playing but the limit is reached, Telegram or Discord tells you.
-- **Jellyfin loads the subtitle by itself:** off. Jellyfin starts the video again at the same second with the subtitle on:
+- **Jellyfin or Emby loads the subtitle by itself:** off. Jellyfin or Emby starts the video again at the same second with the subtitle on:
   once for the first part, and once before that part runs out. Not every player does this. Play something that already
   has a subtitle, press **Look now** and then **Try it**: it's free and tells you whether yours does.
 - **For Plex, and for the next episode:** see the steps below.
@@ -966,7 +968,7 @@ video, TransArr has to read the whole video first, which can take a few minutes.
 
 #### Without opening TransArr
 
-People only press play in Plex or Jellyfin. Set this up once, in *Settings, Automation, Watch now*:
+People only press play in Plex, Jellyfin or Emby. Set this up once, in *Settings, Automation, Watch now*:
 
 1. Set **Use it** to **By itself when something plays**. TransArr sees within about 15 seconds what is on, and
    starts. Plex shows nothing until the first part is ready.

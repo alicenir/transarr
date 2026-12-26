@@ -1,9 +1,9 @@
 """Watch now (beta): the part of a film that is about to be watched is translated first, and saved before the rest.
 
-A person presses the button, or (``watch_mode`` = auto) TransArr sees in Plex or Jellyfin that something is on without a
+A person presses the button, or (``watch_mode`` = auto) TransArr sees in Plex, Jellyfin or Emby that something is on without a
 subtitle in the wanted language. The translator starts at that minute, saves what is ready and goes on. Players read a
-subtitle file once, when the video starts, so what was saved later only shows after starting the video again. Jellyfin
-can be asked to do that itself (``watch_reload``). Plex can stop the video and say that it is ready (``watch_stop``), and
+subtitle file once, when the video starts, so what was saved later only shows after starting the video again. Jellyfin and
+Emby can be asked to do that itself (``watch_reload``). Plex can stop the video and say that it is ready (``watch_stop``), and
 a person presses play. ``watch_next`` avoids all of that: while an episode is on, the next ones are translated.
 """
 from __future__ import annotations
@@ -86,7 +86,7 @@ def owner_of(file: str, owners: list[Movie | Episode]) -> Movie | Episode | None
 
 
 def subtitle_in(streams: list[dict], target: str, file: str | None = None) -> int | None:
-    """The number Jellyfin gave to our file, or to any separate subtitle in that language."""
+    """The number Jellyfin or Emby gave to our file, or to any separate subtitle in that language."""
     subs = [s for s in streams if s.get("Type") == "Subtitle" and s.get("Index") is not None]
     if file:
         return next((s["Index"] for s in subs if s.get("Path") and _tail(s["Path"])[1] == _tail(file)[1]), None)
@@ -110,7 +110,7 @@ class WatchNow:
         self.store = store
         self.automation = automation
         self.translator = translator
-        self.tell = tell  # Plex and Jellyfin look at the title's folder again
+        self.tell = tell  # Plex, Jellyfin and Emby look at the title's folder again
         self.http = http
         self.look_again = look_again  # list the title's folder: a subtitle may be gone or new since the last sync
         self.message: Callable[[int, int, int], None] | None = None  # (request, from, until): Telegram or Discord, set by main
@@ -128,22 +128,18 @@ class WatchNow:
         self._following: dict[int, asyncio.Task] = {}
 
     # ------------------------------------------------------------------ what is on
-    def _plex(self) -> ms.PlexClient | None:
-        s = self.store
-        return ms.PlexClient(s["plex_url"], s["plex_api_key"], client=self.http) if s["plex_url"] and s["plex_api_key"] else None
+    def _server(self, name: str) -> ms.PlexClient | ms.JellyfinClient | None:
+        return next((c for c in ms.connected(self.store, self.http) if c.name == name), None)
 
-    def _jellyfin(self) -> ms.JellyfinClient | None:
-        s = self.store
-        return ms.JellyfinClient(s["jellyfin_url"], s["jellyfin_api_key"], client=self.http) if s["jellyfin_url"] and s["jellyfin_api_key"] else None
+    def _plex(self) -> ms.PlexClient | None:
+        return self._server("Plex")  # type: ignore[return-value]
 
     async def playing(self) -> list[ms.Playing]:
         out: list[ms.Playing] = []
-        for client, ask in ((self._plex(), ms.plex_playing), (self._jellyfin(), ms.jellyfin_playing)):
-            if client is None:
-                continue
+        for client in ms.connected(self.store, self.http):
             register_secret(client.api_key)
             try:
-                out += await ask(client)  # type: ignore[arg-type]
+                out += await (ms.plex_playing(client) if isinstance(client, ms.PlexClient) else ms.jellyfin_playing(client))
                 self._silent.discard(client.name)
             except SPOKEN as e:
                 if client.name not in self._silent:
@@ -412,15 +408,14 @@ class WatchNow:
             await self.tell(movie, ep, show)
         if first and not whole and self.message is not None:
             self.message(request_id, start, until)
-        if owner is None or request_id in self._following or not (self._speaks("Jellyfin") or self._speaks("Plex")):
+        if owner is None or request_id in self._following or not any(self._speaks(c.name) for c in ms.connected(self.store, self.http)):
             return
         task = self._following[request_id] = asyncio.create_task(self._follow(req, owner, until, first, whole))
         task.add_done_callback(lambda _: self._following.pop(request_id, None))
 
     def _speaks(self, server: str) -> bool:
         """Can TransArr tell the person in front of that television anything?"""
-        s = self.store
-        return bool(s["jellyfin_url"] and s["jellyfin_api_key"]) if server == "Jellyfin" else bool(s["plex_url"] and s["plex_api_key"] and s["watch_stop"])
+        return self._server(server) is not None and (server != "Plex" or bool(self.store["watch_stop"]))
 
     async def _on(self, owner: Movie | Episode) -> dict[tuple[str, str, str], ms.Playing]:
         """Where this title is on: a television keeps its key when the video is stopped and started again."""
@@ -469,7 +464,7 @@ class WatchNow:
                 return
 
     async def _show(self, p: ms.Playing, req: TranslationRequest, until: int, whole: bool, more: bool) -> None:
-        client = self._plex() if p.server == "Plex" else self._jellyfin()
+        client = self._server(p.server)
         if client is None:
             return
         try:
@@ -579,7 +574,7 @@ class WatchNow:
                     break
             log.warning("watch now: %s did not load the subtitle by itself", p.device)
         ready = "is ready" if whole else f"is ready up to {clock(until)}"
-        await ms.jellyfin_say(jelly, p.session, f"{lang} {ready}. Stop and resume to turn it on.")
+        await jelly.say(p.session, f"{lang} {ready}. Stop and resume to turn it on.")
 
     async def _restart(self, jelly: ms.JellyfinClient, p: ms.Playing, streams: list[dict], index: int) -> bool:
         """Start the video again where it is, and see whether the player really shows the subtitle."""
@@ -600,7 +595,7 @@ class WatchNow:
             raise CannotWatch(f"{' and '.join(sorted(self._silent))} did not accept it. Check the connection in Settings, Connections.")
         if p is None:
             raise CannotWatch("Nothing is playing there any more.")
-        client = self._plex() if p.server == "Plex" else self._jellyfin()
+        client = self._server(p.server)
         if client is None:
             raise CannotWatch(f"Connect {p.server} in Settings, Connections first.")
         try:
@@ -608,7 +603,7 @@ class WatchNow:
         except SPOKEN as e:
             if p.server == "Plex":
                 raise CannotWatch("Plex did not stop the video. Your Plex may not allow this without Plex Pass.") from e
-            raise CannotWatch("Jellyfin did not accept it. Check the connection in Settings, Connections.") from e
+            raise CannotWatch(f"{p.server} did not accept it. Check the connection in Settings, Connections.") from e
         finally:
             await client.aclose()
 

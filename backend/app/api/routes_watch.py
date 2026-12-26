@@ -46,7 +46,7 @@ async def start(body: Title, services: Services = Depends(get_services)):
 
 @router.get("/playing")
 async def playing(services: Services = Depends(get_services)):
-    """What is on in Plex and Jellyfin right now."""
+    """What is on in Plex, Jellyfin and Emby right now."""
     return await services.watch.on_now()
 
 

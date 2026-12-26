@@ -310,16 +310,17 @@ type Watching = { at: string | null; titles: { title: string; href: string; why:
 function WatchingNext() {
   const { s } = useSettings();
   const { data } = useApi<Watching>(s.next_enabled ? "/watching" : null);
-  const plex = !!(s.plex_url && s.plex_api_key.set), jelly = !!(s.jellyfin_url && s.jellyfin_api_key.set), seerr = !!(s.overseerr_url && s.overseerr_api_key.set);
-  const none = !plex && !jelly && !seerr;
+  const plex = !!(s.plex_url && s.plex_api_key.set), jelly = !!(s.jellyfin_url && s.jellyfin_api_key.set), emby = !!(s.emby_url && s.emby_api_key.set), seerr = !!(s.overseerr_url && s.overseerr_api_key.set);
+  const none = !plex && !jelly && !emby && !seerr;
   return (
     <Card title="Watching next first" help={HELP.watching} sub="Each automatic run starts with what people are about to watch, or asked for. The usual rules still apply: the wait for a human subtitle, the cap per run, and files that already exist.">
       <SwitchRow k="next_enabled" label="Translate what's watched next first" />
       {s.next_enabled && (
         <>
-          {none && <p className="text-warn">Connect Plex, Jellyfin or Overseerr in Settings, Connections, so TransArr can see what's next.</p>}
+          {none && <p className="text-warn">Connect Plex, Jellyfin, Emby or Overseerr in Settings, Connections, so TransArr can see what's next.</p>}
           {plex && <SwitchRow k="next_plex" label="Plex On Deck" />}
           {jelly && <SwitchRow k="next_jellyfin" label="Jellyfin Next Up and Continue watching" />}
+          {emby && <SwitchRow k="next_emby" label="Emby Next Up and Continue watching" />}
           {seerr && <SwitchRow k="next_requests" label="Overseerr or Jellyseerr requests" />}
           <div className="grid gap-5 sm:grid-cols-2">
             <NumberRow k="next_episodes_ahead" label="Episodes ahead" hint="From the next episode on, how many to translate." min={1} max={10} />

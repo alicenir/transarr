@@ -596,9 +596,9 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
 
 ## 15. Updating, backups and moving
 
-- **A new version is out:** TransArr looks once a day and says so at the bottom of the menu and in
+- **A new version is out:** TransArr looks when you open it or sign in, and at least every 24 hours. It says so at the bottom of the menu and in
   Settings, About and backups. **Check for updates** on that page looks right away. It reads one public
-  file on GitHub and sends nothing about you. The switch for the daily look is on the same page. In the first
+  file on GitHub and sends nothing about you. The switch for looking by itself is on the same page. In the first
   minutes after a release it may still say that you have the newest version, or that GitHub is still building the new
   one. Try again a few minutes later.
 - **What changed:** press **Release notes** on that page. When a newer version is out, its notes are at the top, so you can read them before you update. They are also in `CHANGELOG.md` and on the
@@ -609,7 +609,8 @@ Subtitles in older Hebrew encodings (Windows-1255) are read correctly; new files
   **Editor** tab, see [the steps below](#a-stack-with-the-update-now-button). From then on, **Update now** appears when a new version is ready to download. TransArr makes a backup
   (the last three are kept), asks Portainer for the new version and is away for a few minutes. A running
   translation continues afterwards. If the new version doesn't arrive, TransArr says so and tells you what to do.
-  **Install new versions by itself** does the same every morning; it is off until you switch it on. The link is
+  **Install new versions by itself** does the same as soon as a new version is found, so also right after you open
+  TransArr. It is off until you switch it on. The link is
   stored encrypted. Keep it private: anyone who has it can restart TransArr.
 - **Update with Portainer:** open the stack, press **Pull and redeploy**, and switch on **Re-pull image**.
   GitHub builds the image, so your NAS only downloads it. If the page still looks the same, Portainer

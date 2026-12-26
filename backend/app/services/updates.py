@@ -11,6 +11,7 @@ import ipaddress
 import logging
 import re
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 import httpx
@@ -24,6 +25,8 @@ log = logging.getLogger(__name__)
 
 URL = "https://raw.githubusercontent.com/alicenir/transarr/main/backend/app/__init__.py"
 IMAGE = "alicenir/transarr"  # on ghcr.io
+LOOK_EVERY = timedelta(hours=24)  # after the last look
+LOOK_AGAIN = timedelta(minutes=5)  # opening TransArr looks too, but GitHub gives the same answer for five minutes
 _VERSION = re.compile(r'__version__ = "(\d+\.\d+\.\d+)"')
 
 
@@ -137,12 +140,12 @@ class Updater:
         can = await ready(found, self.http) if found and self.store["update_hook"] else None
         return {"version": __version__, "update": found, "ready": can}
 
-    async def daily(self) -> str:
-        """The daily look; installs too when that is switched on. No answer is not worth more than a line in Tasks."""
+    async def look(self) -> str:
+        """The look once a day and when TransArr is opened; installs too when that is switched on. No answer is not worth more than a line in Tasks."""
         try:
             found = await check(self.sessionmaker, self.store, self.http)
         except CannotLook as e:
-            return f"{e}, trying again tomorrow"
+            return f"{e}, trying again later"
         if not found:
             return "You have the newest version"
         if not (self.store["update_auto"] and self.store["update_hook"]) or self.store["update_failed"] == found:

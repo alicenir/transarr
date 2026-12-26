@@ -3,7 +3,7 @@ import { Bar, Empty, Icon, LinkButton, Loading, PageHead, Problem, UiProvider, t
 import { api, useApi, type AuthState, type Settings, type Status } from "./lib/api";
 import { applyTheme } from "./lib/theme";
 import { LangProvider, TargetProvider, useTarget } from "./lib/langs";
-import { LiveProvider, useLiveStatus } from "./lib/live";
+import { LiveProvider, useLive, useLiveStatus } from "./lib/live";
 import { Link, useLocation } from "./lib/router";
 import { BulkPage } from "./pages/Bulk";
 import { ReleaseNotesWindow } from "./components/ReleaseNotes";
@@ -59,7 +59,8 @@ function VersionNote({ status }: { status: Status | null }) {
   const [notes, setNotes] = useState(false);
   const look = "press block w-full rounded-ctl bg-info-bg p-3.5 text-left text-sm font-medium text-info";
   return (<>
-    {status?.update ? <Link href="/settings/system" className={look}>Version {status.update} is out</Link>
+    {status?.updating ? <p role="status" className="rounded-ctl bg-info-bg p-3.5 text-sm font-medium text-info">Updating to {status.updating}. TransArr is away for a few minutes, then this page opens again.</p>
+      : status?.update ? <Link href="/settings/system" className={look}>Version {status.update} is out</Link>
       : status?.whats_new && <button type="button" aria-haspopup="dialog" onClick={() => setNotes(true)} className={look}>What's new in {status.version}</button>}
     {notes && <ReleaseNotesWindow onClose={() => setNotes(false)} />}
   </>);
@@ -157,6 +158,32 @@ function PhoneMenu({ user, onSignOut }: { user: string | null; onSignOut: () => 
   );
 }
 
+/** Opening TransArr, signing in or coming back to it looks for a new version. When one is installed meanwhile, its pages load. */
+function VersionWatch() {
+  const loaded = useRef("");
+  useEffect(() => {
+    void api.get<{ version: string }>("/health").then((h) => { loaded.current ||= h.version; }).catch(() => undefined);
+    const look = () => { if (document.visibilityState === "visible") void api.post("/updates/opened").catch(() => undefined); };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, []);
+  const updating = useRef(false);
+  const tell = async () => {
+    window.dispatchEvent(new Event("transarr:settings"));
+    updating.current = !!(await api.get<Status>("/status").catch(() => null))?.updating;
+  };
+  useLive({
+    "task.state": (t) => { if (t.name === "updates" && t.status !== "running") void tell(); },
+    reconnected: async () => {
+      if (!updating.current) return;
+      const h = await api.get<{ version: string }>("/health").catch(() => null);
+      if (h && loaded.current && h.version !== loaded.current) window.location.reload();
+    },
+  });
+  return null;
+}
+
 /** Puts the chosen theme on the page, and again whenever settings change. */
 function ThemeSync() {
   const { data, reload } = useApi<Settings>("/settings");
@@ -174,6 +201,7 @@ function Shell({ children, user, onSignOut }: { children: ReactNode; user: strin
   return (
     <>
       <ThemeSync />
+      <VersionWatch />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-ctl focus:bg-s3 focus:p-3">Skip to content</a>
       <div className="md:flex">
         <SideMenu user={user} onSignOut={onSignOut} />

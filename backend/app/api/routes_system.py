@@ -187,11 +187,17 @@ async def run_task(name: str, services: Services = Depends(get_services)):
 
 @router.post("/updates/check", dependencies=[Authed])
 async def check_for_update(services: Services = Depends(get_services)):
-    """Look for a new version now. Works too when the daily look is switched off."""
+    """Look for a new version now. Works too when looking by itself is switched off."""
     try:
         return await services.updater.check()
     except updates.CannotLook as e:
         raise HTTPException(502, f"{e}. Check that TransArr can reach the internet, then try again.") from e
+
+
+@router.post("/updates/opened", dependencies=[Authed])
+async def opened(services: Services = Depends(get_services)):
+    """Someone opened TransArr or signed in: a good moment to look. The answer comes over the WebSocket, as task.state."""
+    return {"looking": services.tasks.run_if_older("updates", updates.LOOK_AGAIN)}
 
 
 @router.get("/updates/notes", dependencies=[Authed])

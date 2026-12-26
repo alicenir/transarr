@@ -1,4 +1,6 @@
 """The note that a newer version is out."""
+import asyncio
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -36,8 +38,8 @@ def test_which_version_is_newer(found, than, yes):
 async def test_says_it_once_and_can_be_switched_off(services, client, sessionmaker_):
     http = _http('__version__ = "99.1.0"\n')
     services.updater.http = http
-    assert await services.updater.daily() == "Version 99.1.0 is out"
-    await services.updater.daily()
+    assert await services.updater.look() == "Version 99.1.0 is out"
+    await services.updater.look()
     async with sessionmaker_() as s:
         notes = [e.title for e in (await s.execute(select(LogEntry))).scalars() if "99.1.0" in e.title]
     assert len(notes) == 1
@@ -49,7 +51,7 @@ async def test_says_it_once_and_can_be_switched_off(services, client, sessionmak
 
 async def test_look_now(services, client):
     services.updater.http = _http('__version__ = "99.2.0"\n')
-    await services.store.update({"update_check": False})  # the daily look is off; asking still works
+    await services.store.update({"update_check": False})  # looking by itself is off; asking still works
     assert (await client.post("/api/updates/check")).json() == {"version": __version__, "update": "99.2.0", "ready": None}
     services.updater.http = _http(f'__version__ = "{__version__}"')
     assert (await client.post("/api/updates/check")).json()["update"] is None
@@ -67,7 +69,7 @@ async def test_nothing_new_or_no_answer(services, client, sessionmaker_):
 
 async def _daily(services, http):
     services.updater.http = http
-    return await services.updater.daily()
+    return await services.updater.look()
 
 
 class World:
@@ -180,7 +182,7 @@ async def test_an_update_that_never_arrives_is_said_and_not_repeated_by_itself(s
     assert s["updating"] is None and "Pull and redeploy" in s["update_problem"]
     assert await _titles(sessionmaker_, failure=True) == ["The update to 99.0.0 did not work"]
     await services.store.update({"update_auto": True})
-    assert await services.updater.daily() == "Version 99.0.0 is out" and len(w.asked) == 1
+    assert await services.updater.look() == "Version 99.0.0 is out" and len(w.asked) == 1
     # the same after a start that is still the old version, and by hand it is allowed again
     await services.store.update({"update_pending": "99.0.0", "update_problem": ""})
     await services.updater.settle()
@@ -191,9 +193,9 @@ async def test_an_update_that_never_arrives_is_said_and_not_repeated_by_itself(s
 
 async def test_by_itself_only_when_switched_on(services, ready):
     w = await ready()
-    assert await services.updater.daily() == "Version 99.0.0 is out" and not w.asked
+    assert await services.updater.look() == "Version 99.0.0 is out" and not w.asked
     await services.store.update({"update_auto": True})
-    assert await services.updater.daily() == "Updating to 99.0.0" and len(w.asked) == 1
+    assert await services.updater.look() == "Updating to 99.0.0" and len(w.asked) == 1
 
 
 async def test_the_link_is_checked_kept_secret_and_only_ever_a_portainer_one(services, client, sessionmaker_):
@@ -224,3 +226,38 @@ def test_the_portainer_file_only_differs_in_its_network():
                                       ("https://[::1]:9443/x", True), ("https://portainer.example.com/x", False), ("https://8.8.8.8/x", False)])
 def test_its_own_certificate_is_only_accepted_at_home(url, home):
     assert updates.at_home(url) is home
+
+
+async def _looked(services):
+    while services.tasks.is_running("updates"):
+        await asyncio.sleep(0.01)
+
+
+async def test_opening_the_app_looks_but_not_every_time(services, client, ready):
+    w = await ready()
+    assert (await client.post("/api/updates/opened")).json() == {"looking": True}
+    await _looked(services)
+    assert (await client.get("/api/status")).json()["update"] == "99.0.0" and not w.asked  # it is not installed
+    assert (await client.post("/api/updates/opened")).json() == {"looking": False}  # just did
+    services.tasks._last["updates"] -= timedelta(minutes=6)
+    await services.store.update({"update_check": False})
+    assert (await client.post("/api/updates/opened")).json() == {"looking": False}
+    await services.store.update({"update_check": True, "update_auto": True})
+    assert (await client.post("/api/updates/opened")).json() == {"looking": True}
+    await _looked(services)
+    assert len(w.asked) == 1 and (await client.get("/api/status")).json()["updating"] == "99.0.0"
+
+
+async def test_and_every_24_hours_after_the_last_look(services, ready):
+    await ready()
+    t = services.tasks
+    t._compute_next()
+    assert t._next["updates"] <= datetime.now(timezone.utc)  # it never looked: now
+    t.run_now("updates")
+    await _looked(services)
+    in_a_day = datetime.now(timezone.utc) + timedelta(hours=24)
+    assert abs(t._next["updates"] - in_a_day) < timedelta(minutes=1)
+    t._last.clear()  # after a restart it still knows
+    await t._remember()
+    t._compute_next()
+    assert abs(t._next["updates"] - in_a_day) < timedelta(minutes=1)

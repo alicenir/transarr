@@ -134,7 +134,7 @@ export function System() {
       <ul className="grid gap-3">
         {rows.map(([ok, text]) => <li key={text} className="flex items-center gap-2.5"><Icon name={ok ? "check" : "warn"} size={18} className={`shrink-0 ${ok ? "text-ok" : "text-bad"}`} /><span className="min-w-0 wrap-anywhere">{text}</span></li>)}
       </ul>
-      <SwitchRow k="update_check" label="Tell me when a new version is out" hint="Looks at the project's page on GitHub once a day. Nothing about you or your library is sent." />
+      <SwitchRow k="update_check" label="Tell me when a new version is out" hint="Looks at the project's page on GitHub when you open TransArr, and at least every 24 hours. Nothing about you or your library is sent." />
       {notes && <ReleaseNotesWindow onClose={() => setNotes(false)} />}
     </Card>
   );
@@ -176,7 +176,7 @@ export function UpdateLink() {
           {saved && <Button variant="ghost" onClick={async () => { if (await save({ update_hook: "", update_auto: false })) setLink(""); }}>Turn off</Button>}
         </div>
       </form>
-      {saved && s.update_check && <SwitchRow k="update_auto" label="Install new versions by itself" hint="Every morning at 06:20, when there is one. A backup is made first. A version that didn't work is not tried again by itself." />}
+      {saved && s.update_check && <SwitchRow k="update_auto" label="Install new versions by itself" hint="As soon as one is found: when you open TransArr, or at the look every 24 hours. A backup is made first, and TransArr is away for a few minutes. A version that didn't work is not tried again by itself." />}
     </Card>
   );
 }

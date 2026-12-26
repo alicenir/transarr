@@ -167,7 +167,7 @@ async def build_services(
         backup.prune(get_settings(), updates.Updater.KEEP, "before-update")
 
     updater = updates.Updater(sm, store, before_update, http)
-    tasks.register(TaskDef("updates", "Look for a new version", updater.daily, fixed_schedule="20 6 * * *",
+    tasks.register(TaskDef("updates", "Look for a new version", updater.look, every=updates.LOOK_EVERY,
                            enabled=lambda: bool(store["update_check"]), quiet=True))
     store.on_change(tasks.on_settings_change)
     bulk = Bulk(sm, store, automation, translator)

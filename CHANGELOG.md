@@ -2,6 +2,13 @@
 
 What changed in TransArr, newest first. The app shows these notes too: Settings, About and backups.
 
+## 3.10.12 (2026-12-26)
+
+- **New versions are found sooner:** TransArr now looks when you open it, sign in or come back to it, and at least
+  every 24 hours. Before, it looked only once a day, at 06:20.
+- **Install new versions by itself** follows the same moments. If you switched it on, a new version may be installed
+  right after you open TransArr. The menu says so, and the page opens again by itself when the update is done.
+
 ## 3.10.11 (2026-12-26)
 
 - **Watch now is quicker (beta):** while you wait, TransArr asks the AI service for 8 parts at once instead of the usual 2, so

@@ -44,6 +44,7 @@ class TaskDef:
     func: Callable[[], Awaitable[str]]  # returns a one-line result message
     schedule_key: str | None = None  # settings key holding the cron expression
     fixed_schedule: str | None = None
+    every: timedelta | None = None  # this long after it last ran, whoever started it; at once when it never ran
     enabled: Callable[[], bool] = lambda: True
     quiet: bool = False  # don't note every scheduled run in the log
     at_first_start: bool = False  # don't wait for the schedule when it has never run
@@ -58,6 +59,7 @@ class TaskRunner:
         self._running: dict[str, asyncio.Task] = {}
         self._loop_task: asyncio.Task | None = None
         self._next: dict[str, datetime] = {}
+        self._last: dict[str, datetime] = {}  # when each was last started
         self._wake = asyncio.Event()
 
     def register(self, task: TaskDef) -> None:
@@ -73,7 +75,10 @@ class TaskRunner:
         self._next = {}
         for t in self.tasks.values():
             expr = self.schedule_of(t)
-            if expr and t.enabled():
+            if t.every and t.enabled():
+                last = self._last.get(t.name)
+                self._next[t.name] = last + t.every if last else utcnow()
+            elif expr and t.enabled():
                 self._next[t.name] = croniter(expr, now).get_next(datetime).astimezone(timezone.utc)
 
     async def on_settings_change(self, changed: set[str]) -> None:
@@ -81,6 +86,19 @@ class TaskRunner:
         if changed & keys:
             self._compute_next()
             self._wake.set()
+
+    async def _remember(self) -> None:
+        async with self.sessionmaker() as s:
+            for st in (await s.execute(select(TaskState).where(TaskState.last_run_at.is_not(None)))).scalars():
+                at = st.last_run_at if st.last_run_at.tzinfo else st.last_run_at.replace(tzinfo=timezone.utc)
+                self._last.setdefault(st.name, at)
+
+    def run_if_older(self, name: str, age: timedelta) -> bool:
+        """Start it when it is switched on and last ran at least this long ago."""
+        last = self._last.get(name)
+        if not self.tasks[name].enabled() or (last and utcnow() - last < age):
+            return False
+        return self.run_now(name, trigger="schedule")
 
     async def run_first(self) -> list[str]:
         """After an install or an update, run what has never run here instead of waiting hours for its turn."""
@@ -92,6 +110,7 @@ class TaskRunner:
         return names
 
     async def _loop(self) -> None:
+        await self._remember()
         self._compute_next()
         await self.run_first()
         while True:
@@ -130,6 +149,9 @@ class TaskRunner:
             raise KeyError(name)
         if name in self._running:
             return False
+        self._last[name] = utcnow()
+        if self.tasks[name].every and name in self._next:
+            self._next[name] = self._last[name] + self.tasks[name].every
         task = asyncio.create_task(self._run(self.tasks[name], trigger))
         self._running[name] = task
         task.add_done_callback(lambda _t, n=name: self._running.pop(n, None))

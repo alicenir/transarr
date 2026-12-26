@@ -111,7 +111,7 @@ export function TwoFactorCard({ auth, onChanged }: { auth: AuthState; onChanged:
   const [open, setOpen] = useState<"on" | "again" | "off" | null>(null);
   const left = auth.recovery_left;
   return (
-    <Card title="Two-step sign-in (2FA)" help={HELP.two_factor} sub="After your password, TransArr also asks for a code from an app on your phone. A stolen password alone is then not enough.">
+    <Card title="Two-step sign-in (2FA)" help={HELP.two_factor} sub="For your own account. After your password, TransArr also asks for a code from an app on your phone. A stolen password alone is then not enough.">
       {!auth.auth_enabled || !auth.user ? <p className="text-mute">Switch on the login above first, and sign in.</p>
         : auth.two_factor ? <>
           <div>

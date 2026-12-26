@@ -115,7 +115,8 @@ async def test_lost_phone_and_codes(signed_in, sessionmaker_, tmp_path, monkeypa
     async with sessionmaker_() as s:
         file = (await s.connection()).engine.url.database
     monkeypatch.setattr(unlock, "_db_file", lambda _s: __import__("pathlib").Path(file))
-    assert unlock.main() == 0 and "is off" in capsys.readouterr().out
+    assert unlock.main("nobody") == 0 and "was not on" in capsys.readouterr().out
+    assert unlock.main() == 0 and "is off for admin" in capsys.readouterr().out
     with sqlite3.connect(file) as db:
         assert db.execute("SELECT totp_on, totp_enc, recovery_json FROM users").fetchall() == [(0, None, None)]
     assert (await sign_in(signed_in)).json() == {"ok": True}

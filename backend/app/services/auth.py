@@ -69,14 +69,30 @@ async def user_count(session: AsyncSession) -> int:
 
 async def create_user(session: AsyncSession, username: str, password: str) -> User:
     username = username.strip()
-    if not username or len(password) < 8:
+    if not username or len(username) > 100 or len(password) < 8:
         raise ValueError("username required and password must be at least 8 characters")
-    if (await session.execute(select(User).where(User.username == username))).scalar_one_or_none():
+    if username.casefold() in {n.casefold() for n in (await session.execute(select(User.username))).scalars()}:
         raise ValueError("username already exists")
     u = User(username=username, password_hash=hash_password(password))
     session.add(u)
     await session.commit()
     return u
+
+
+async def set_password(session: AsyncSession, u: User, password: str, keep_token: str | None = None) -> None:
+    """Whoever knew the old password is signed out; only the device that changed it stays."""
+    if len(password) < 8:
+        raise ValueError("The new password needs at least 8 characters.")
+    u.password_hash = hash_password(password)
+    await session.execute(delete(AuthSession).where(AuthSession.user_id == u.id, AuthSession.token_hash != _token_hash(keep_token or "")))
+    await session.commit()
+
+
+async def remove_user(session: AsyncSession, u: User) -> None:
+    await session.execute(delete(AuthSession).where(AuthSession.user_id == u.id))
+    _tries.pop(u.id, None)  # the number may be given out again
+    await session.delete(u)
+    await session.commit()
 
 
 async def login(session: AsyncSession, username: str, password: str, code: str | None = None) -> str | None:

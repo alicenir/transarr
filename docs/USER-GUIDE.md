@@ -626,13 +626,25 @@ The test message uses your latest real translation, so you see exactly what will
   one each time. The pictures come from Radarr, Sonarr or TMDB; titles whose poster is from Plex, Jellyfin or Emby have
   none here. Anyone who can open the page sees them, also without signing in, so switch this off if strangers can reach the
   address and shouldn't see what you have.
+- **Users:** give others their own username and password. See [below](#users).
 - **Two-step sign-in (2FA):** after your password, TransArr also asks for six digits from an app on your phone, so a stolen
   password alone isn't enough. See [below](#two-step-sign-in).
 - **API key:** for other apps that talk to TransArr (see [Other apps: API key, webhooks, health](#16-other-apps-api-key-webhooks-health)).
 
+#### Users
+
+Switch the login on first. Then **Add a user** makes an account for someone else: choose a username and a first password,
+and give them both. Everyone can do everything you can, also change settings and start translations you pay for, so only
+add people you trust.
+
+- **Change password** is for yourself and for someone who forgot theirs. It asks for your own password first. That person is
+  signed out on their other devices.
+- The bin removes a user and signs them out everywhere. Their translations stay. You can't remove yourself, so there is
+  always someone who can sign in.
+
 #### Two-step sign-in
 
-Off by default. You need an authenticator app, such as Google Authenticator, Microsoft Authenticator, 2FAS or a password
+Off by default, and set up by each user for their own account. You need an authenticator app, such as Google Authenticator, Microsoft Authenticator, 2FAS or a password
 manager that makes codes.
 
 1. Press **Set it up** and type your password.
@@ -796,7 +808,9 @@ a name, or it's still being copied. If you just added it, press **Look now**.
 
 **I lost my phone and can't sign in.** Press **Lost your phone? Use a recovery code** on the sign-in page. Without
 recovery codes, open the console of the TransArr container (in Portainer: the container, **Console**, **Connect**) and
-run `python -m app.unlock`. That switches the second step off; your password stays the same.
+run `python -m app.unlock` with your username after it. That switches the second step off for you; your password stays the same.
+
+**I forgot my password.** Another user can give you a new one in Settings, Sign-in and access.
 
 **The codes from my authenticator app are refused.** The clock of the server or the phone is probably wrong. A code only
 counts for about a minute. Set both to get their time by themselves.

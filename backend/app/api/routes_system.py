@@ -21,6 +21,7 @@ from ..services.events import bus
 from ..services.journal import Journal
 from ..services.translator import ACTIVE, active_count
 from ..settings_store import PORTAINER_HOOK
+from .views import iso
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -99,16 +100,56 @@ async def logout(request: Request, response: Response, session: AsyncSession = D
 async def create_user(
     body: Credentials, request: Request, session: AsyncSession = Depends(get_db), services: Services = Depends(get_services)
 ):
-    """First user can be created by anyone (setup); later ones need an authenticated caller."""
+    """First user can be created by anyone (setup); later ones only by someone who is signed in."""
     if await auth.user_count(session) > 0:
         from ..deps import require_auth
 
         await require_auth(request)
+        await _me(request, session)
     try:
         u = await auth.create_user(session, body.username, body.password)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     return {"ok": True, "username": u.username}
+
+
+@router.get("/auth/users", dependencies=[Authed])
+async def list_users(request: Request, session: AsyncSession = Depends(get_db)):
+    me = await _me(request, session)
+    people = (await session.execute(select(User).order_by(User.id))).scalars()
+    return [{"id": u.id, "username": u.username, "you": u.id == me.id, "two_factor": u.totp_on, "last_login_at": iso(u.last_login_at)} for u in people]
+
+
+class NewPassword(BaseModel):
+    password: str  # of the person who asks
+    new_password: str
+
+
+async def _person(session: AsyncSession, user_id: int) -> User:
+    user = await session.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "This user was removed already.")
+    return user
+
+
+@router.post("/auth/users/{user_id}/password", dependencies=[Authed])
+async def change_password(user_id: int, body: NewPassword, request: Request, session: AsyncSession = Depends(get_db)):
+    me = await _me(request, session, body.password)
+    user = await _person(session, user_id)
+    try:
+        await auth.set_password(session, user, body.new_password, request.cookies.get(auth.SESSION_COOKIE) if user.id == me.id else None)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return {"ok": True}
+
+
+@router.delete("/auth/users/{user_id}", dependencies=[Authed])
+async def remove_user(user_id: int, request: Request, session: AsyncSession = Depends(get_db)):
+    me = await _me(request, session)
+    if user_id == me.id:  # so there is always somebody left who can sign in
+        raise HTTPException(409, "You can't remove yourself. Another user can do that.")
+    await auth.remove_user(session, await _person(session, user_id))
+    return {"ok": True}
 
 
 class SecondStep(BaseModel):

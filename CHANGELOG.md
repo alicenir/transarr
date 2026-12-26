@@ -4,6 +4,9 @@ What changed in TransArr, newest first. The app shows these notes too: Settings,
 
 ## 4.0.3 (2026-12-26)
 
+- **More users:** give everyone in your home their own username and password in Settings, Sign-in and access. Everyone can do
+  everything, so only add people you trust.
+- **Change a password** there too, your own or that of someone who forgot theirs.
 - **Two-step sign-in (2FA):** after your password, TransArr can also ask for six digits from an authenticator app on your
   phone. Set it up in Settings, Sign-in and access. You get eight recovery codes for when you lose your phone. The API
   key and the webhooks keep working as before.

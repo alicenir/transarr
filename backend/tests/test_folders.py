@@ -1,4 +1,5 @@
 """Media folders: a library without Radarr and Sonarr."""
+import asyncio
 import os
 import time
 
@@ -335,12 +336,14 @@ async def test_a_translation_from_a_folder(fs, services, client, sessionmaker_):
     r = await client.post(f"/api/movies/{wall['items'][0]['id']}/translate", json={})
     assert r.json()["queued"] == 1
     services.translator.start()
-    for _ in range(100):
-        if (services.media / "movies" / "Heat.1995.he.srt").exists():
+    for _ in range(200):  # the file is there a moment before it is noted down as ours
+        async with sessionmaker_() as s:
+            written = list((await s.execute(select(WrittenFile))).scalars())
+        if written:
             break
-        await __import__("asyncio").sleep(0.05)
-    async with sessionmaker_() as s:
-        assert (await s.execute(select(WrittenFile))).scalar_one().kind == "movie"
+        await asyncio.sleep(0.05)
+    assert [w.kind for w in written] == ["movie"]
+    assert (services.media / "movies" / "Heat.1995.he.srt").exists()
 
 
 # ------------------------------------------------------------------ TMDB, Plex and Jellyfin
